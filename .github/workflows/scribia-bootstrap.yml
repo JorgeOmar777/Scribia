@@ -1,0 +1,88 @@
+name: Bootstrap and build Scribia Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Scribia_Android_Prototype_Source.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-and-build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check source archive
+        shell: bash
+        run: |
+          test -f Scribia_Android_Prototype_Source.zip || {
+            echo "::error::Upload Scribia_Android_Prototype_Source.zip to the repository root first."
+            exit 1
+          }
+
+      - name: Extract complete Scribia project
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/scribia-source"
+          unzip -q Scribia_Android_Prototype_Source.zip -d "$RUNNER_TEMP/scribia-source"
+          test -d "$RUNNER_TEMP/scribia-source/Scribia_Android_Prototype"
+          rsync -a "$RUNNER_TEMP/scribia-source/Scribia_Android_Prototype/" "$GITHUB_WORKSPACE/"
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
+          test -f app/src/main/java/com/scribia/app/MainActivity.kt
+
+      - name: Commit imported source files
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Import Scribia Android prototype source"
+            git push origin HEAD:main
+          else
+            echo "Repository already contains the extracted Scribia source."
+          fi
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test Python rendering core
+        shell: bash
+        run: |
+          python -m pip install numpy==1.26.2 Pillow==11.0.0
+          python -m compileall -q app/src/main/python
+          python tools/test_python_core.py
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.5.0"
+
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: scribia-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
