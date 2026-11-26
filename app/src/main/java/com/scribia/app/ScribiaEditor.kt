@@ -103,6 +103,8 @@ internal fun ScribiaFullscreenPreview(
 private data class EditorLayerUi(
     val index: Int, val label: String, val x: Int, val y: Int, val w: Int, val h: Int, val overlap: Boolean
 )
+private data class DragPreviewState(val index: Int, val delta: Offset = Offset.Zero)
+
 private data class EditorUiState(
     val page: Int = 0, val pages: Int = 1, val width: Int = 1700, val height: Int = 2200,
     val selected: Int = -1, val layers: List<EditorLayerUi> = emptyList(),
@@ -142,6 +144,7 @@ internal fun ScribiaEditorDialog(
     var step by remember { mutableIntStateOf(6) }
     var stepMenu by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(false) }
+    var dragPreview by remember { mutableStateOf<DragPreviewState?>(null) }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     val state = remember(stateJson) { parseEditorUi(stateJson) }
     val touchRadiusPx = with(LocalDensity.current) { 9.dp.toPx() }
@@ -267,7 +270,7 @@ internal fun ScribiaEditorDialog(
                     Box {
                         OutlinedButton(onClick = { stepMenu = true }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("Paso: ${step} px", fontSize = 12.sp) }
                         DropdownMenu(expanded = stepMenu, onDismissRequest = { stepMenu = false }) {
-                            listOf(1, 3, 6, 12, 25).forEach { value ->
+                            listOf(1, 2, 3, 4, 6, 12, 25).forEach { value ->
                                 DropdownMenuItem(text = { Text("$value px") }, onClick = { step = value; stepMenu = false })
                             }
                         }
@@ -290,38 +293,63 @@ internal fun ScribiaEditorDialog(
                                 }
                             }
                         }
-                        .pointerInput(bitmap, state.page, viewSize, busy, following, state.width, state.height) {
+                        .pointerInput(bitmap, state.page, viewSize, busy, following, state.width, state.height, state.layers) {
                             var dragStart = Offset.Zero
                             var dragTotal = Offset.Zero
+                            var draggedIndex = -1
                             detectDragGestures(
-                                onDragStart = { dragStart = it; dragTotal = Offset.Zero },
-                                onDrag = { change, amount -> dragTotal += amount; change.consume() },
-                                onDragEnd = {
-                                    val bmp = bitmap
-                                    val mapped = imagePoint(dragStart)
-                                    val factor = bmp?.let { fitScale(it, viewSize) } ?: 0f
-                                    if (bmp != null && mapped != null && factor > 0f) {
-                                        val dxScene = (dragTotal.x / factor * state.width.toFloat() / bmp.width.toFloat()).roundToInt()
-                                        val dyScene = (dragTotal.y / factor * state.height.toFloat() / bmp.height.toFloat()).roundToInt()
-                                        val sceneScaleX = factor * bmp.width.toFloat() / state.width.toFloat()
-                                        val sceneScaleY = factor * bmp.height.toFloat() / state.height.toFloat()
-                                        val hitRadius = max(2, (touchRadiusPx / min(sceneScaleX, sceneScaleY).coerceAtLeast(0.0001f)).roundToInt())
+                                onDragStart = { point ->
+                                    dragStart = point
+                                    dragTotal = Offset.Zero
+                                    val scenePoint = imagePoint(point)
+                                    draggedIndex = if (scenePoint == null) -1 else {
+                                        state.layers.asReversed().firstOrNull { layer ->
+                                            scenePoint.x >= layer.x && scenePoint.x <= layer.x + layer.w &&
+                                                scenePoint.y >= layer.y && scenePoint.y <= layer.y + layer.h
+                                        }?.index ?: -1
+                                    }
+                                    dragPreview = if (draggedIndex >= 0) DragPreviewState(draggedIndex) else null
+                                    if (draggedIndex >= 0) {
                                         scope.launch {
-                                            busy = true
                                             runCatching {
                                                 val raw = withContext(Dispatchers.IO) {
-                                                    val mod = Python.getInstance().getModule("scribia_api")
-                                                    val selectedRaw = mod.callAttr("editor_select_at", state.page, mapped.x, mapped.y, hitRadius).toString()
-                                                    val selected = JSONObject(selectedRaw).optInt("selected", -1)
-                                                    if (selected < 0) selectedRaw
-                                                    else mod.callAttr("editor_drag_move", state.page, selected, dxScene, dyScene, following).toString()
+                                                    Python.getInstance().getModule("scribia_api")
+                                                        .callAttr("editor_select_index", state.page, draggedIndex).toString()
                                                 }
                                                 refresh(state.page, raw)
-                                            }.onFailure { onError("No se pudo mover el renglón: ${it.message}") }
-                                            busy = false
+                                            }.onFailure { onError(it.message ?: "No se pudo seleccionar el renglón.") }
                                         }
                                     }
-                                }
+                                },
+                                onDrag = { change, amount ->
+                                    dragTotal += amount
+                                    dragPreview = dragPreview?.let { it.copy(delta = dragTotal) }
+                                    change.consume()
+                                },
+                                onDragEnd = {
+                                    val bmp = bitmap
+                                    val factor = bmp?.let { fitScale(it, viewSize) } ?: 0f
+                                    val selectedIndex = draggedIndex
+                                    dragPreview = null
+                                    if (bmp != null && selectedIndex >= 0 && factor > 0f) {
+                                        val dxScene = (dragTotal.x / factor * state.width.toFloat() / bmp.width.toFloat()).roundToInt()
+                                        val dyScene = (dragTotal.y / factor * state.height.toFloat() / bmp.height.toFloat()).roundToInt()
+                                        if (dxScene != 0 || dyScene != 0) {
+                                            scope.launch {
+                                                busy = true
+                                                runCatching {
+                                                    val raw = withContext(Dispatchers.IO) {
+                                                        Python.getInstance().getModule("scribia_api")
+                                                            .callAttr("editor_drag_move", state.page, selectedIndex, dxScene, dyScene, following).toString()
+                                                    }
+                                                    refresh(state.page, raw)
+                                                }.onFailure { onError("No se pudo mover el renglón: ${it.message}") }
+                                                busy = false
+                                            }
+                                        }
+                                    }
+                                },
+                                onDragCancel = { dragPreview = null }
                             )
                         },
                     contentAlignment = Alignment.Center
@@ -332,6 +360,18 @@ internal fun ScribiaEditorDialog(
                         selectedOverlay?.let { overlay ->
                             Image(overlay.asImageBitmap(), contentDescription = "Renglón seleccionado resaltado",
                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                            dragPreview?.takeIf { it.index == state.selected }?.let { preview ->
+                                Image(
+                                    overlay.asImageBitmap(),
+                                    contentDescription = "Previsualización translúcida del renglón mientras se arrastra",
+                                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                                        translationX = preview.delta.x
+                                        translationY = preview.delta.y
+                                        alpha = 0.42f
+                                    },
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
                         }
                         Canvas(Modifier.fillMaxSize()) {
                             val factor = min(size.width / pageBitmap.width, size.height / pageBitmap.height)
@@ -425,7 +465,8 @@ internal fun ScribiaEditorDialog(
                     OutlinedButton(onClick = { scope.launch { runAction("editor_move", state.page, state.selected, step, 0, following) } }, enabled = state.selected >= 0 && !busy) { Text("→") }
                 }
                 Text(
-                    if (state.selected >= 0) "Renglón ${state.selected + 1} seleccionado · usa las flechas o arrástralo en la hoja."
+                    if (dragPreview != null) "Suelta para colocar el renglón en esa posición."
+                    else if (state.selected >= 0) "Renglón ${state.selected + 1} seleccionado · usa las flechas o arrástralo en la hoja."
                     else "Selecciona un renglón de la lista o tócalo en la hoja.",
                     color = EditorSoft, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
