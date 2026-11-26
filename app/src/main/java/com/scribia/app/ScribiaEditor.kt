@@ -303,12 +303,15 @@ internal fun ScribiaEditorDialog(
                                     if (bmp != null && mapped != null && factor > 0f) {
                                         val dxScene = (dragTotal.x / factor * state.width.toFloat() / bmp.width.toFloat()).roundToInt()
                                         val dyScene = (dragTotal.y / factor * state.height.toFloat() / bmp.height.toFloat()).roundToInt()
+                                        val sceneScaleX = factor * bmp.width.toFloat() / state.width.toFloat()
+                                        val sceneScaleY = factor * bmp.height.toFloat() / state.height.toFloat()
+                                        val hitRadius = max(2, (touchRadiusPx / min(sceneScaleX, sceneScaleY).coerceAtLeast(0.0001f)).roundToInt())
                                         scope.launch {
                                             busy = true
                                             runCatching {
                                                 val raw = withContext(Dispatchers.IO) {
                                                     val mod = Python.getInstance().getModule("scribia_api")
-                                                    val selectedRaw = mod.callAttr("editor_select_at", state.page, mapped.x, mapped.y).toString()
+                                                    val selectedRaw = mod.callAttr("editor_select_at", state.page, mapped.x, mapped.y, hitRadius).toString()
                                                     val selected = JSONObject(selectedRaw).optInt("selected", -1)
                                                     if (selected < 0) selectedRaw
                                                     else mod.callAttr("editor_drag_move", state.page, selected, dxScene, dyScene, following).toString()
