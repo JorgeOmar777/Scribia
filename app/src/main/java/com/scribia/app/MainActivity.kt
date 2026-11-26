@@ -1,6 +1,8 @@
 package com.scribia.app
 
+import android.Manifest
 import android.content.ContentValues
+import android.content.pm.PackageManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Bitmap
@@ -13,6 +15,8 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -106,6 +111,16 @@ private fun ScribiaScreen() {
     var showFullscreen by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf("") }
+    var showScanner by remember { mutableStateOf(false) }
+    var showScanReview by remember { mutableStateOf(false) }
+    var scannedText by remember { mutableStateOf("") }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) showScanner = true
+        else error = "Scribia necesita permiso de cámara para escanear una hoja."
+    }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -170,6 +185,19 @@ private fun ScribiaScreen() {
                         placeholder = { Text(if (mode == "texto") "Escribe o pega tu texto…" else "Ejemplo: \\frac{1}{2} + x^2", color = SoftText) },
                         label = { Text(if (mode == "texto") "Tu texto" else "Tu cálculo") },
                         minLines = 6,
+                        trailingIcon = {
+                            if (mode == "texto") {
+                                IconButton(onClick = {
+                                    if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                        showScanner = true
+                                    } else {
+                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                    }
+                                }) {
+                                    Icon(Icons.Default.PhotoCamera, contentDescription = "Escanear texto con la cámara", tint = Accent)
+                                }
+                            }
+                        },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = FieldBg, unfocusedContainerColor = FieldBg,
                             focusedTextColor = MainText, unfocusedTextColor = MainText,
@@ -179,6 +207,12 @@ private fun ScribiaScreen() {
                         ),
                         shape = RoundedCornerShape(14.dp)
                     )
+                    if (mode == "texto") {
+                        Text(
+                            "Toca la cámara para escanear una hoja. Podrás revisar y corregir el texto antes de generar.",
+                            color = SoftText, fontSize = 11.sp, lineHeight = 15.sp
+                        )
+                    }
                     if (mode == "calculo") {
                         OutlinedButton(
                             onClick = {
@@ -339,11 +373,44 @@ private fun ScribiaScreen() {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceBg), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Versión de prueba", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("Scribia permite generar texto y cálculos, ampliar la hoja y editar sus renglones antes de aplicar los cambios. La digitalización por cámara sigue pendiente.", color = SoftText, fontSize = 12.sp, lineHeight = 17.sp)
+                    Text("Scribia permite generar texto y cálculos, escanear texto desde la cámara, revisar la transcripción y editar los renglones de la hoja.", color = SoftText, fontSize = 12.sp, lineHeight = 17.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    if (showScanner) {
+        ScribiaCameraScannerDialog(
+            onTextRecognized = { result ->
+                scannedText = result
+                showScanner = false
+                showScanReview = true
+            },
+            onDismiss = { showScanner = false }
+        )
+    }
+
+    if (showScanReview) {
+        ScribiaScanReviewDialog(
+            recognizedText = scannedText,
+            onUse = { correctedText ->
+                text = correctedText
+                mode = "texto"
+                scannedText = ""
+                showScanReview = false
+                error = ""
+                status = "Texto transcrito. Revísalo y pulsa Generar escritura."
+            },
+            onRetake = {
+                showScanReview = false
+                showScanner = true
+            },
+            onDismiss = {
+                showScanReview = false
+                scannedText = ""
+            }
+        )
     }
 
     if (showFullscreen && preview != null) {
