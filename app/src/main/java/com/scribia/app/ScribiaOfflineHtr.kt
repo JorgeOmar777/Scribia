@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.os.SystemClock
 import androidx.exifinterface.media.ExifInterface
-import org.json.JSONArray
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
@@ -139,7 +138,7 @@ internal object HtrModelRepository {
 internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : Closeable {
     private val sessionManager: ORTSessionManager
     private val detectionEngine: DetectionEngine
-    private val recognitionEngine: RecognitionEngine
+    private val recognitionEngine: KrakenRecognitionEngine
 
     init {
         check(OpenCVUtils.init(context)) { "No se pudo iniciar el motor de imágenes del teléfono." }
