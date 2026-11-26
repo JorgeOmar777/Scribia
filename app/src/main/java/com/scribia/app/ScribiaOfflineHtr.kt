@@ -26,32 +26,35 @@ internal data class ScribiaHtrModels(
 )
 
 internal object HtrModelRepository {
-    private const val REVISION = "6309f00"
-    private const val BASE_URL = "https://huggingface.co/wycliffeassociates/docscanner-ocr/resolve/$REVISION"
+    private const val DETECTOR_REVISION = "6309f00"
+    private const val DETECTOR_BASE_URL = "https://huggingface.co/wycliffeassociates/docscanner-ocr/resolve/$DETECTOR_REVISION"
+    private const val KRAKEN_BASE_URL = "https://raw.githubusercontent.com/MaxDac/fpink/9f208853705f3f2c4fef5f94f2875fa50cc1bb1f/recognition/models/src/main/assets/recognition/kraken"
+
 
     private data class Asset(
         val fileName: String,
         val relativePath: String,
         val sha256Prefix: String,
         val minimumBytes: Long,
-        val maximumBytes: Long
+        val maximumBytes: Long,
+        val baseUrl: String = DETECTOR_BASE_URL
     )
 
     private val assets = listOf(
         Asset("det_model.onnx", "detector/det_model.onnx", "0c5eeee2", 1_000_000L, 8_000_000L),
-        Asset("rec_model.onnx", "ppocrv6/rec_model.onnx", "4078550d", 40_000_000L, 90_000_000L),
-        Asset("charset.json", "ppocrv6/charset.json", "46f80089", 20_000L, 500_000L)
+        Asset("kraken_recognition.onnx", "ppocrv6-medium-recognition.onnx", "12cfdbffa5e7243519120f177f26c716b924d9865e201b0fa459a0163979c95e", 64_204_317L, 64_204_317L, KRAKEN_BASE_URL),
+        Asset("kraken_alphabet.txt", "ppocrv6-medium-alphabet.txt", "0b7c71199be609f1ceedb20d0e2bc136ad8f2a0beee4bb80e6903b444b0560f9", 5_615L, 5_615L, KRAKEN_BASE_URL)
     )
 
     suspend fun ensureDownloaded(context: Context, onProgress: (String) -> Unit): ScribiaHtrModels {
         return withContext(Dispatchers.IO) {
-            val modelDir = File(context.filesDir, "scribia/htr/wycliffe-6309f00")
+            val modelDir = File(context.filesDir, "scribia/htr/kraken-ppocrv6-medium-01b574f")
             if (!modelDir.exists() && !modelDir.mkdirs()) error("No se pudo crear la carpeta para los modelos.")
             val ready = assets.associate { asset -> asset.fileName to ensureFile(modelDir, asset, onProgress) }
             ScribiaHtrModels(
                 detector = ready.getValue("det_model.onnx"),
-                recognizer = ready.getValue("rec_model.onnx"),
-                charset = ready.getValue("charset.json")
+                recognizer = ready.getValue("kraken_recognition.onnx"),
+                charset = ready.getValue("kraken_alphabet.txt")
             )
         }
     }
@@ -65,7 +68,7 @@ internal object HtrModelRepository {
         target.delete()
         val partial = File(dir, asset.fileName + ".part")
         partial.delete()
-        val connection = (URL("$BASE_URL/${asset.relativePath}?download=true").openConnection() as HttpURLConnection).apply {
+        val connection = (URL("${asset.baseUrl}/${asset.relativePath}?download=true").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 25_000
             readTimeout = 180_000
@@ -146,9 +149,8 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
         )
         sessionManager.loadModelsFromFiles(models.detector.absolutePath, models.recognizer.absolutePath)
 
-        val characterArray = JSONArray(models.charset.readText(Charsets.UTF_8))
-        val characters = (0 until characterArray.length()).map { characterArray.getString(it) }.toMutableList()
-        if (characters.lastOrNull() != " ") characters.add(" ")
+        val characters = models.charset.readLines(Charsets.UTF_8).filter { it.isNotEmpty() }
+        check(characters.size == 1_622) { "El alfabeto Kraken descargado no coincide con el modelo." }
 
         val config = PaddleOCRConfig(
             detImgMode = "BGR",
@@ -166,7 +168,7 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
             recBatchSize = 1
         )
         detectionEngine = DetectionEngine(sessionManager, config)
-        recognitionEngine = RecognitionEngine(sessionManager, characters)
+        recognitionEngine = KrakenRecognitionEngine(sessionManager, characters)
     }
 
     fun recognize(bitmap: Bitmap): String {
