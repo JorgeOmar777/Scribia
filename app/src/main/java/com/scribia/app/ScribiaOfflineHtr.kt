@@ -65,7 +65,7 @@ internal object HtrModelRepository {
         target.delete()
         val partial = File(dir, asset.fileName + ".part")
         partial.delete()
-        val connection = (URL("$BASE_URL/\${asset.relativePath}?download=true").openConnection() as HttpURLConnection).apply {
+        val connection = (URL("$BASE_URL/${asset.relativePath}?download=true").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 25_000
             readTimeout = 180_000
@@ -75,7 +75,7 @@ internal object HtrModelRepository {
         try {
             val status = connection.responseCode
             if (status !in 200..299) {
-                throw IllegalStateException("No se pudo descargar el modelo \${asset.fileName} (HTTP $status).")
+                throw IllegalStateException("No se pudo descargar el modelo ${asset.fileName} (HTTP $status).")
             }
             val total = connection.contentLengthLong
             var downloaded = 0L
@@ -91,7 +91,7 @@ internal object HtrModelRepository {
                         val now = SystemClock.elapsedRealtime()
                         if (now - lastUpdate > 700L) {
                             val receivedMb = downloaded / (1024 * 1024)
-                            val totalMb = if (total > 0) " / \${(total / (1024 * 1024)).coerceAtLeast(1)} MB" else " MB"
+                            val totalMb = if (total > 0) " / ${(total / (1024 * 1024)).coerceAtLeast(1)} MB" else " MB"
                             onProgress("Descargando modelos manuscritos: $receivedMb$totalMb")
                             lastUpdate = now
                         }
@@ -100,10 +100,10 @@ internal object HtrModelRepository {
                 }
             }
             if (partial.length() !in asset.minimumBytes..asset.maximumBytes) {
-                throw IllegalStateException("El archivo \${asset.fileName} llegó incompleto.")
+                throw IllegalStateException("El archivo ${asset.fileName} llegó incompleto.")
             }
             if (!sha256(partial).startsWith(asset.sha256Prefix)) {
-                throw IllegalStateException("La verificación del modelo \${asset.fileName} no coincide.")
+                throw IllegalStateException("La verificación del modelo ${asset.fileName} no coincide.")
             }
             if (!partial.renameTo(target)) {
                 partial.copyTo(target, overwrite = true)
