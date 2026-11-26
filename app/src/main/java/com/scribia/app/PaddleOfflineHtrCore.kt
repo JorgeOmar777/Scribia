@@ -526,14 +526,12 @@ object BoxSorter {
         // own height. A fixed pixel band fails on notebook photos at different scales.
         val rows = mutableListOf<MutableList<PositionedBox>>()
         for (item in positioned) {
-            val candidate = rows.map { row ->
+            val candidate = rows.mapNotNull { row ->
                 val rowCenter = row.map { it.centerY }.average().toFloat()
                 val rowHeight = row.map { it.height }.average().toFloat()
+                val distance = kotlin.math.abs(item.centerY - rowCenter)
                 val tolerance = max(14f, max(item.height, rowHeight) * 0.7f)
-                row to kotlin.math.abs(item.centerY - rowCenter)
-            }.filter { (row, distance) ->
-                val rowHeight = row.map { it.height }.average().toFloat()
-                distance <= max(14f, max(item.height, rowHeight) * 0.7f)
+                if (distance <= tolerance) row to distance else null
             }.minByOrNull { it.second }?.first
 
             if (candidate == null) rows.add(mutableListOf(item)) else candidate.add(item)
