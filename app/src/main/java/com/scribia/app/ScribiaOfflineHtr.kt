@@ -181,8 +181,10 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
             for (box in orderedBoxes) {
                 val crop = QuadTextCrop.crop(source, box)
                 try {
-                    val result = recognitionEngine.recognize(listOf(crop))
-                    val line = result.texts.firstOrNull()?.first?.trim().orEmpty()
+                    val line = java.text.Normalizer.normalize(
+                        recognitionEngine.recognize(crop),
+                        java.text.Normalizer.Form.NFC
+                    ).trim()
                     if (line.isNotBlank()) lines.add(line)
                 } finally {
                     crop.release()
