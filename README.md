@@ -13,12 +13,14 @@ Este proyecto parte del ZIP **Escritor_a_Mano_Windows_Calculo_v19**. No reemplaz
 - Conserva textos separados al cambiar entre Nuevo texto y Nuevo cálculo.
 - En Nuevo cálculo, incluye el botón original «Copiar reglas para transcribir con IA».
 - Generación directa usando Python embebido con Chaquopy, sin iniciar procesos externos.
+- Escáner integrado con cámara: lectura OCR local para texto impreso y reconocimiento HTR manuscrito con modelos ONNX gratuitos.
+- El modelo manuscrito se descarga una sola vez (aprox. 82 MB); después las fotos se procesan en el teléfono, sin subirlas a servicios externos ni pagar por foto.
 - Vista previa que se actualiza después de cada generación, navegación de páginas y visor ampliado a pantalla completa con zoom.
 - Editor táctil de renglones conectado al modelo de edición de v19: selección, movimiento táctil y con flechas, mover renglones siguientes, deshacer, rehacer, restablecer y aplicar cambios.
 - Exportación de una página a PNG, todas las páginas a PNG, ZIP multipágina y documento PDF.
 - Copia íntegra del ZIP de v19 dentro de `backup/` para restauración.
 
-Siguen pendientes: importación/cámara, HTR, captura de nuevas tipografías por el usuario y restauración de escenas desde la UI. El flujo de descarga continua publica una APK debug; la firma estable de producción se configurará más adelante.
+Siguen pendientes: importación de imágenes desde la galería, captura de nuevas tipografías por el usuario y restauración de escenas desde la UI. El reconocimiento manuscrito inicial admite texto latino y puede requerir correcciones según la letra y la calidad de la foto. El flujo de descarga continua publica una APK debug; la firma estable de producción se configurará más adelante.
 
 ## Arquitectura
 
@@ -74,6 +76,12 @@ Descarga `app-debug.apk` en el dispositivo, ábrela y permite instalar desde la 
 6. No modifiques `backup/Escritor_a_Mano_Windows_Calculo_v19.zip`: es la copia de seguridad de la versión de Windows.
 
 Para futuras actualizaciones instalables sin desinstalar, mantén el mismo `applicationId` (`com.scribia.app`) y configura una clave de firma de release persistente como secreto de GitHub Actions. No pierdas esa clave: la firma debe seguir siendo la misma en las siguientes versiones. No reutilices una APK debug como si fuera una release.
+
+## Reconocimiento manuscrito gratuito
+
+Scribia utiliza modelos ONNX abiertos de Wycliffe Associates / DocScanner basados en PaddleOCR, licencia Apache-2.0. La primera lectura manuscrita descarga el detector, el reconocedor latino y su diccionario a la carpeta privada de la app (aprox. 82 MB en total). La descarga requiere internet; después el reconocimiento de las fotos se ejecuta localmente y puede usarse sin conexión. Ninguna foto se envía a una API en la nube y no hay coste por imagen. Se conservó el reconocimiento local de texto impreso como alternativa. Revisa siempre la transcripción antes de generar la escritura.
+
+Consulta `THIRD_PARTY_NOTICES.md` para las atribuciones de software y modelos incluidos.
 
 ## Identidad de aplicación
 
