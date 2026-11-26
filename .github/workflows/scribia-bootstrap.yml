@@ -6,6 +6,11 @@ on:
     paths:
       - "Scribia_Android_Prototype_Source.zip"
       - ".github/workflows/scribia-bootstrap.yml"
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "tools/**"
   workflow_dispatch:
 
 permissions:
@@ -37,9 +42,7 @@ jobs:
             test -f "$SOURCE_DIR/app/build.gradle.kts"
             test -f "$SOURCE_DIR/app/src/main/java/com/scribia/app/MainActivity.kt"
 
-            # Keep the already-installed bootstrap workflow. The source archive
-            # also contains an APK workflow, but GITHUB_TOKEN cannot push changes
-            # under .github/workflows without the separate workflows permission.
+            # Preserve the workflow already installed in this repository.
             rsync -a --exclude='.github/' "$SOURCE_DIR/" "$GITHUB_WORKSPACE/"
 
             git config user.name "github-actions[bot]"
