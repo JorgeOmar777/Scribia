@@ -24,10 +24,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.min
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 private val EditorBg = Color(0xFF12162A)
 private val EditorCard = Color(0xFF1A2038)
@@ -133,12 +137,14 @@ internal fun ScribiaEditorDialog(
     val scope = rememberCoroutineScope()
     var stateJson by remember { mutableStateOf("") }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var selectedOverlay by remember { mutableStateOf<Bitmap?>(null) }
     var busy by remember { mutableStateOf(true) }
     var step by remember { mutableIntStateOf(6) }
     var stepMenu by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(false) }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     val state = remember(stateJson) { parseEditorUi(stateJson) }
+    val touchRadiusPx = with(LocalDensity.current) { 9.dp.toPx() }
 
     fun fitScale(bmp: Bitmap, size: IntSize): Float {
         if (size.width <= 0 || size.height <= 0) return 1f
@@ -149,23 +155,44 @@ internal fun ScribiaEditorDialog(
         val factor = fitScale(bmp, viewSize)
         val left = (viewSize.width - bmp.width * factor) / 2f
         val top = (viewSize.height - bmp.height * factor) / 2f
-        val x = (point.x - left) / factor
-        val y = (point.y - top) / factor
-        if (x < 0 || y < 0 || x > bmp.width || y > bmp.height) return null
-        return Offset(x, y)
+        val bitmapX = (point.x - left) / factor
+        val bitmapY = (point.y - top) / factor
+        if (bitmapX < 0f || bitmapY < 0f || bitmapX > bmp.width || bitmapY > bmp.height) return null
+
+        // BitmapFactory decodes this large page at 1/2 size for mobile performance.
+        // The Python editor model uses full scene coordinates (1700 x 2200), not bitmap pixels.
+        val sceneX = bitmapX * state.width.toFloat() / bmp.width.toFloat()
+        val sceneY = bitmapY * state.height.toFloat() / bmp.height.toFloat()
+        return Offset(sceneX, sceneY)
     }
 
     suspend fun refresh(page: Int, raw: String? = null) {
         val loaded = withContext(Dispatchers.IO) {
             val mod = Python.getInstance().getModule("scribia_api")
             val json = raw ?: mod.callAttr("editor_state", page).toString()
-            val path = File(context.filesDir, "scribia/editor_preview_${page + 1}.png").apply { parentFile?.mkdirs() }.absolutePath
-            mod.callAttr("editor_render_preview", page, path)
-            val opts = BitmapFactory.Options().apply { inSampleSize = 2; inPreferredConfig = Bitmap.Config.RGB_565 }
-            json to BitmapFactory.decodeFile(path, opts)
+            val pagePath = File(context.filesDir, "scribia/editor_preview_${page + 1}.png").apply { parentFile?.mkdirs() }.absolutePath
+            mod.callAttr("editor_render_preview", page, pagePath)
+            val pageOptions = BitmapFactory.Options().apply {
+                inSampleSize = 2
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val pageBitmap = BitmapFactory.decodeFile(pagePath, pageOptions)
+
+            val selected = JSONObject(json).optInt("selected", -1)
+            val overlayBitmap = if (selected >= 0) {
+                val overlayPath = File(context.filesDir, "scribia/editor_highlight_${page + 1}.png").absolutePath
+                mod.callAttr("editor_render_highlight", page, selected, overlayPath)
+                val overlayOptions = BitmapFactory.Options().apply {
+                    inSampleSize = 2
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                BitmapFactory.decodeFile(overlayPath, overlayOptions)
+            } else null
+            Triple(json, pageBitmap, overlayBitmap)
         }
         stateJson = loaded.first
         bitmap = loaded.second
+        selectedOverlay = loaded.third
     }
 
     suspend fun runAction(name: String, vararg args: Any) {
@@ -249,21 +276,33 @@ internal fun ScribiaEditorDialog(
                 Box(
                     Modifier.fillMaxWidth().weight(1f).background(Color(0xFF202437), RoundedCornerShape(14.dp)).padding(6.dp)
                         .onSizeChanged { viewSize = it }
-                        .pointerInput(bitmap, state.page, viewSize, busy) {
+                        .pointerInput(bitmap, state.page, viewSize, busy, state.width, state.height, touchRadiusPx) {
                             detectTapGestures { point ->
-                                imagePoint(point)?.let { p -> scope.launch { runAction("editor_select_at", state.page, p.x, p.y) } }
+                                val bmp = bitmap
+                                val mapped = imagePoint(point)
+                                if (bmp != null && mapped != null) {
+                                    val factor = fitScale(bmp, viewSize)
+                                    val sceneScaleX = factor * bmp.width.toFloat() / state.width.toFloat()
+                                    val sceneScaleY = factor * bmp.height.toFloat() / state.height.toFloat()
+                                    val sceneScale = min(sceneScaleX, sceneScaleY).coerceAtLeast(0.0001f)
+                                    val hitRadius = max(2, (touchRadiusPx / sceneScale).roundToInt())
+                                    scope.launch { runAction("editor_select_at", state.page, mapped.x, mapped.y, hitRadius) }
+                                }
                             }
                         }
-                        .pointerInput(bitmap, state.page, viewSize, busy, following) {
+                        .pointerInput(bitmap, state.page, viewSize, busy, following, state.width, state.height) {
                             var dragStart = Offset.Zero
                             var dragTotal = Offset.Zero
                             detectDragGestures(
                                 onDragStart = { dragStart = it; dragTotal = Offset.Zero },
                                 onDrag = { change, amount -> dragTotal += amount; change.consume() },
                                 onDragEnd = {
+                                    val bmp = bitmap
                                     val mapped = imagePoint(dragStart)
-                                    val factor = bitmap?.let { fitScale(it, viewSize) } ?: 1f
-                                    if (mapped != null && factor > 0f) {
+                                    val factor = bmp?.let { fitScale(it, viewSize) } ?: 0f
+                                    if (bmp != null && mapped != null && factor > 0f) {
+                                        val dxScene = (dragTotal.x / factor * state.width.toFloat() / bmp.width.toFloat()).roundToInt()
+                                        val dyScene = (dragTotal.y / factor * state.height.toFloat() / bmp.height.toFloat()).roundToInt()
                                         scope.launch {
                                             busy = true
                                             runCatching {
@@ -272,7 +311,7 @@ internal fun ScribiaEditorDialog(
                                                     val selectedRaw = mod.callAttr("editor_select_at", state.page, mapped.x, mapped.y).toString()
                                                     val selected = JSONObject(selectedRaw).optInt("selected", -1)
                                                     if (selected < 0) selectedRaw
-                                                    else mod.callAttr("editor_drag_move", state.page, selected, (dragTotal.x / factor).toInt(), (dragTotal.y / factor).toInt(), following).toString()
+                                                    else mod.callAttr("editor_drag_move", state.page, selected, dxScene, dyScene, following).toString()
                                                 }
                                                 refresh(state.page, raw)
                                             }.onFailure { onError("No se pudo mover el renglón: ${it.message}") }
@@ -285,22 +324,50 @@ internal fun ScribiaEditorDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     if (bitmap != null) {
-                        Image(bitmap!!.asImageBitmap(), contentDescription = "Hoja editable", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        val pageBitmap = bitmap!!
+                        Image(pageBitmap.asImageBitmap(), contentDescription = "Hoja editable", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        selectedOverlay?.let { overlay ->
+                            Image(overlay.asImageBitmap(), contentDescription = "Renglón seleccionado resaltado",
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        }
                         Canvas(Modifier.fillMaxSize()) {
-                            val factor = min(size.width / bitmap!!.width, size.height / bitmap!!.height)
-                            val left = (size.width - bitmap!!.width * factor) / 2f
-                            val top = (size.height - bitmap!!.height * factor) / 2f
+                            val factor = min(size.width / pageBitmap.width, size.height / pageBitmap.height)
+                            val left = (size.width - pageBitmap.width * factor) / 2f
+                            val top = (size.height - pageBitmap.height * factor) / 2f
+                            // Convert original scene coordinates to the downsampled bitmap coordinate space.
+                            val bitmapPerSceneX = pageBitmap.width.toFloat() / state.width.toFloat()
+                            val bitmapPerSceneY = pageBitmap.height.toFloat() / state.height.toFloat()
                             state.layers.forEach { layer ->
-                                val color = when {
-                                    layer.index == state.selected -> EditorSelected
-                                    layer.overlap -> EditorWarn
-                                    else -> Color.Transparent
+                                if (layer.overlap) {
+                                    val rectTopLeft = Offset(
+                                        left + layer.x * bitmapPerSceneX * factor,
+                                        top + layer.y * bitmapPerSceneY * factor
+                                    )
+                                    val rectSize = Size(
+                                        layer.w * bitmapPerSceneX * factor,
+                                        layer.h * bitmapPerSceneY * factor
+                                    )
+                                    drawRect(EditorWarn, rectTopLeft, rectSize, style = Stroke(width = 1.5.dp.toPx()))
                                 }
-                                if (color != Color.Transparent) {
-                                    drawRect(color, Offset(left + layer.x * factor, top + layer.y * factor),
-                                        Size(layer.w * factor, layer.h * factor),
-                                        style = Stroke(width = if (layer.index == state.selected) 3.dp.toPx() else 1.5.dp.toPx()))
-                                }
+                            }
+                            state.layers.firstOrNull { it.index == state.selected }?.let { layer ->
+                                val rectTopLeft = Offset(
+                                    left + layer.x * bitmapPerSceneX * factor,
+                                    top + layer.y * bitmapPerSceneY * factor
+                                )
+                                val rectSize = Size(
+                                    layer.w * bitmapPerSceneX * factor,
+                                    layer.h * bitmapPerSceneY * factor
+                                )
+                                drawRect(
+                                    EditorSelected,
+                                    rectTopLeft,
+                                    rectSize,
+                                    style = Stroke(
+                                        width = 1.5.dp.toPx(),
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()), 0f)
+                                    )
+                                )
                             }
                         }
                     } else {
