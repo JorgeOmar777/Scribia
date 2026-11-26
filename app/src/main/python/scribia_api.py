@@ -128,3 +128,173 @@ def diagnostics_json() -> str:
         "typefaces": json.loads(get_typefaces_json()),
         "real_paper_photos": len(escribir.fondos_reales()),
     }, ensure_ascii=False)
+
+# ---------------------------------------------------------------------------
+# Editor de renglones Android: reutiliza el mismo ModeloEdicion de v19.
+import edicion as _edicion
+
+_EDITOR_SCENE = None
+_EDITOR_MODEL = None
+_EDITOR_SCENE_PATH = None
+_EDITOR_SELECTED = None
+
+
+def _editor_required():
+    if _EDITOR_SCENE is None or _EDITOR_MODEL is None:
+        raise RuntimeError("No hay una hoja abierta en el editor.")
+    return _EDITOR_SCENE, _EDITOR_MODEL
+
+
+def _editor_state(page: int) -> str:
+    scene, model = _editor_required()
+    p = max(0, min(int(page), model.n_paginas - 1))
+    overlaps = model.encimadas(p)
+    layers = []
+    for i, capa in enumerate(model.capas(p)):
+        x, y = model.posicion(p, i)
+        layers.append({
+            "index": i, "label": model.etiqueta(p, i), "text": capa.texto,
+            "x": int(x), "y": int(y), "w": int(capa.ancho), "h": int(capa.alto),
+            "dx": int(model.desp[p][i][0]), "dy": int(model.desp[p][i][1]),
+            "overlap": i in overlaps,
+        })
+    return json.dumps({
+        "page": p, "pages": model.n_paginas, "width": scene.ancho, "height": scene.alto,
+        "selected": _EDITOR_SELECTED if _EDITOR_SELECTED is not None and _EDITOR_SELECTED < len(layers) else -1,
+        "layers": layers, "overlaps": sorted(int(i) for i in overlaps),
+        "can_undo": model.puede_deshacer(), "can_redo": model.puede_rehacer(),
+        "can_reset": any(tuple(d) != (0, 0) for d in model.desp[p]),
+        "has_changes": model.hay_cambios(),
+    }, ensure_ascii=False)
+
+
+def editor_open(scene_path: str) -> str:
+    global _EDITOR_SCENE, _EDITOR_MODEL, _EDITOR_SCENE_PATH, _EDITOR_SELECTED
+    path = Path(scene_path)
+    if not path.is_file():
+        raise FileNotFoundError("No se encontró la escena editable de esta hoja.")
+    _EDITOR_SCENE = E.cargar_escena(path)
+    if not _EDITOR_SCENE.paginas:
+        raise ValueError("La escena no contiene páginas que se puedan editar.")
+    _EDITOR_MODEL = _edicion.ModeloEdicion(_EDITOR_SCENE)
+    _EDITOR_SCENE_PATH = path
+    _EDITOR_SELECTED = None
+    return _editor_state(0)
+
+
+def editor_state(page: int) -> str:
+    return _editor_state(page)
+
+
+def editor_set_page(page: int) -> str:
+    global _EDITOR_SELECTED
+    _editor_required()
+    _EDITOR_SELECTED = None
+    return _editor_state(page)
+
+
+def editor_select_index(page: int, index: int) -> str:
+    global _EDITOR_SELECTED
+    _, model = _editor_required()
+    p = int(page)
+    if 0 <= int(index) < len(model.capas(p)):
+        _EDITOR_SELECTED = int(index)
+    else:
+        _EDITOR_SELECTED = None
+    return _editor_state(p)
+
+
+def editor_select_at(page: int, x: float, y: float) -> str:
+    global _EDITOR_SELECTED
+    _, model = _editor_required()
+    p = int(page)
+    candidates = model.candidatos(p, float(x), float(y))
+    _EDITOR_SELECTED = model.siguiente_candidato(candidates, _EDITOR_SELECTED)
+    return _editor_state(p)
+
+
+def editor_move(page: int, index: int, dx: int, dy: int, following: bool = False) -> str:
+    global _EDITOR_SELECTED
+    _, model = _editor_required()
+    p, i = int(page), int(index)
+    if not (0 <= i < len(model.capas(p))):
+        raise IndexError("Selecciona primero un renglón válido.")
+    _EDITOR_SELECTED = i
+    model.empujar(p, i, int(dx), int(dy), bool(following))
+    return _editor_state(p)
+
+
+def editor_drag_move(page: int, index: int, dx: int, dy: int, following: bool = False) -> str:
+    """Arrastre táctil: un solo paso de deshacer por gesto."""
+    global _EDITOR_SELECTED
+    _, model = _editor_required()
+    p, i = int(page), int(index)
+    if not (0 <= i < len(model.capas(p))):
+        raise IndexError("No se encontró el renglón que intentaste mover.")
+    before = model.comenzar_cambio(p)
+    model.mover_desde(p, i, before, int(dx), int(dy), bool(following))
+    model.terminar_cambio(p, before)
+    _EDITOR_SELECTED = i
+    return _editor_state(p)
+
+
+def editor_undo(page: int) -> str:
+    _, model = _editor_required()
+    model.deshacer()
+    return _editor_state(int(page))
+
+
+def editor_redo(page: int) -> str:
+    _, model = _editor_required()
+    model.rehacer()
+    return _editor_state(int(page))
+
+
+def editor_reset(page: int) -> str:
+    _, model = _editor_required()
+    model.restablecer(int(page))
+    return _editor_state(int(page))
+
+
+def editor_render_preview(page: int, output_path: str) -> str:
+    """Compone la página con los movimientos provisionales, sin cerrar el editor."""
+    scene, model = _editor_required()
+    p = int(page)
+    original = [(c.dx, c.dy) for c in scene.paginas[p].capas]
+    try:
+        for capa, displacement in zip(scene.paginas[p].capas, model.desp[p]):
+            capa.dx, capa.dy = int(displacement[0]), int(displacement[1])
+        image = escribir.componer_pagina_escena(scene, p)
+        dest = Path(output_path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        image.save(dest, dpi=(200, 200), compress_level=1)
+        return str(dest)
+    finally:
+        for capa, (dx, dy) in zip(scene.paginas[p].capas, original):
+            capa.dx, capa.dy = dx, dy
+
+
+def editor_apply() -> str:
+    global _EDITOR_SCENE, _EDITOR_MODEL, _EDITOR_SCENE_PATH, _EDITOR_SELECTED
+    scene, model = _editor_required()
+    changed = model.aplicar_a_escena()
+    out_dir = _EDITOR_SCENE_PATH.parent
+    for p in changed:
+        image = escribir.componer_pagina_escena(scene, p)
+        name = "scribia_result.png" if p == 0 else f"scribia_result_{p + 1}.png"
+        image.save(out_dir / name, dpi=(200, 200), compress_level=1)
+    E.guardar_escena(scene, _EDITOR_SCENE_PATH)
+    result = _result(out_dir, len(scene.paginas))
+    _EDITOR_SCENE = None
+    _EDITOR_MODEL = None
+    _EDITOR_SCENE_PATH = None
+    _EDITOR_SELECTED = None
+    return result
+
+
+def editor_cancel() -> None:
+    global _EDITOR_SCENE, _EDITOR_MODEL, _EDITOR_SCENE_PATH, _EDITOR_SELECTED
+    _EDITOR_SCENE = None
+    _EDITOR_MODEL = None
+    _EDITOR_SCENE_PATH = None
+    _EDITOR_SELECTED = None
