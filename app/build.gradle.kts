@@ -1,6 +1,6 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // AGP 9 provides Kotlin support itself; do not apply org.jetbrains.kotlin.android.
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.chaquo.python")
 }
