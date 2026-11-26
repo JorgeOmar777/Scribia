@@ -37,11 +37,11 @@ internal object HtrModelRepository {
         val sha256Prefix: String,
         val minimumBytes: Long,
         val maximumBytes: Long,
-        val baseUrl: String = DETECTOR_BASE_URL
+        val baseUrl: String
     )
 
     private val assets = listOf(
-        Asset("det_model.onnx", "detector/det_model.onnx", "0c5eeee2", 1_000_000L, 8_000_000L),
+        Asset("det_model.onnx", "detector/det_model.onnx", "0c5eeee2", 1_000_000L, 8_000_000L, DETECTOR_BASE_URL),
         Asset("kraken_recognition.onnx", "ppocrv6-medium-recognition.onnx", "12cfdbffa5e7243519120f177f26c716b924d9865e201b0fa459a0163979c95e", 64_204_317L, 64_204_317L, KRAKEN_BASE_URL),
         Asset("kraken_alphabet.txt", "ppocrv6-medium-alphabet.txt", "0b7c71199be609f1ceedb20d0e2bc136ad8f2a0beee4bb80e6903b444b0560f9", 5_615L, 5_615L, KRAKEN_BASE_URL)
     )
