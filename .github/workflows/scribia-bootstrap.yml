@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "Scribia_Android_Prototype_Source.zip"
+      - ".github/workflows/scribia-bootstrap.yml"
   workflow_dispatch:
 
 permissions:
@@ -21,37 +22,41 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Check source archive
+      - name: Import complete project once (without replacing repository workflows)
         shell: bash
         run: |
-          test -f Scribia_Android_Prototype_Source.zip || {
-            echo "::error::Upload Scribia_Android_Prototype_Source.zip to the repository root first."
-            exit 1
-          }
+          if [[ ! -f settings.gradle.kts || ! -f app/build.gradle.kts ]]; then
+            test -f Scribia_Android_Prototype_Source.zip || {
+              echo "::error::Scribia source archive is missing from the repository root."
+              exit 1
+            }
+            mkdir -p "$RUNNER_TEMP/scribia-source"
+            unzip -q Scribia_Android_Prototype_Source.zip -d "$RUNNER_TEMP/scribia-source"
+            SOURCE_DIR="$RUNNER_TEMP/scribia-source/Scribia_Android_Prototype"
+            test -f "$SOURCE_DIR/settings.gradle.kts"
+            test -f "$SOURCE_DIR/app/build.gradle.kts"
+            test -f "$SOURCE_DIR/app/src/main/java/com/scribia/app/MainActivity.kt"
 
-      - name: Extract complete Scribia project
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/scribia-source"
-          unzip -q Scribia_Android_Prototype_Source.zip -d "$RUNNER_TEMP/scribia-source"
-          test -d "$RUNNER_TEMP/scribia-source/Scribia_Android_Prototype"
-          rsync -a "$RUNNER_TEMP/scribia-source/Scribia_Android_Prototype/" "$GITHUB_WORKSPACE/"
+            # Keep the already-installed bootstrap workflow. The source archive
+            # also contains an APK workflow, but GITHUB_TOKEN cannot push changes
+            # under .github/workflows without the separate workflows permission.
+            rsync -a --exclude='.github/' "$SOURCE_DIR/" "$GITHUB_WORKSPACE/"
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit -m "Import Scribia Android prototype source"
+              git push origin HEAD:main
+            fi
+          else
+            echo "Scribia source is already present; keeping existing files unchanged."
+          fi
+
           test -f settings.gradle.kts
           test -f app/build.gradle.kts
           test -f app/src/main/java/com/scribia/app/MainActivity.kt
-
-      - name: Commit imported source files
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "Import Scribia Android prototype source"
-            git push origin HEAD:main
-          else
-            echo "Repository already contains the extracted Scribia source."
-          fi
+          test -f tools/test_python_core.py
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
