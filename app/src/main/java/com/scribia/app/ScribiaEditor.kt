@@ -141,7 +141,7 @@ internal fun ScribiaEditorDialog(
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var selectedOverlay by remember { mutableStateOf<Bitmap?>(null) }
     var busy by remember { mutableStateOf(true) }
-    var step by remember { mutableIntStateOf(6) }
+    var step by remember { mutableIntStateOf(2) }
     var stepMenu by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(false) }
     var dragPreview by remember { mutableStateOf<DragPreviewState?>(null) }
@@ -371,19 +371,19 @@ internal fun ScribiaEditorDialog(
                         selectedOverlay?.let { overlay ->
                             Image(overlay.asImageBitmap(), contentDescription = "Renglón seleccionado resaltado",
                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                            dragPreview?.let { preview ->
-                                dragOverlay?.let { ghost ->
-                                    Image(
-                                        ghost.asImageBitmap(),
-                                        contentDescription = "Previsualización translúcida del renglón mientras se arrastra",
-                                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                                            translationX = preview.delta.x
-                                            translationY = preview.delta.y
-                                            alpha = 0.46f
-                                        },
-                                        contentScale = ContentScale.Fit
-                                    )
-                                }
+                        }
+                        dragPreview?.let { preview ->
+                            dragOverlay?.let { ghost ->
+                                Image(
+                                    ghost.asImageBitmap(),
+                                    contentDescription = "Previsualización translúcida del renglón mientras se arrastra",
+                                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                                        translationX = preview.delta.x
+                                        translationY = preview.delta.y
+                                        alpha = 0.46f
+                                    },
+                                    contentScale = ContentScale.Fit
+                                )
                             }
                         }
                         Canvas(Modifier.fillMaxSize()) {
