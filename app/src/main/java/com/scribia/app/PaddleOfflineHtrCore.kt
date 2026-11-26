@@ -255,6 +255,64 @@ class RecognitionEngine(
 
 
 
+class KrakenRecognitionEngine(
+    private val ortManager: ORTSessionManager,
+    private val alphabet: List<String>,
+) {
+    companion object {
+        private const val INPUT_HEIGHT = 96
+        private const val HORIZONTAL_PADDING = 16
+        private const val MAX_CONTENT_WIDTH = 4096
+    }
+
+    fun recognize(crop: Mat): String {
+        require(!crop.empty() && crop.cols() > 0 && crop.rows() > 0) { "El recorte manuscrito está vacío." }
+        val contentWidth = (crop.cols().toFloat() * INPUT_HEIGHT / crop.rows())
+            .toInt().coerceIn(1, MAX_CONTENT_WIDTH)
+        val inputWidth = contentWidth + HORIZONTAL_PADDING * 2
+        val rgb = Mat()
+        val resized = Mat()
+        try {
+            Imgproc.cvtColor(crop, rgb, Imgproc.COLOR_BGR2RGB)
+            Imgproc.resize(
+                rgb,
+                resized,
+                Size(contentWidth.toDouble(), INPUT_HEIGHT.toDouble()),
+                0.0,
+                0.0,
+                Imgproc.INTER_LINEAR
+            )
+            val pixels = ByteArray(INPUT_HEIGHT * contentWidth * 3)
+            resized.get(0, 0, pixels)
+            val plane = INPUT_HEIGHT * inputWidth
+            // Kraken's pinned export expects inverted RGB in NCHW, with 16px white padding.
+            val tensor = FloatArray(3 * plane)
+            for (y in 0 until INPUT_HEIGHT) {
+                for (x in 0 until contentWidth) {
+                    val source = (y * contentWidth + x) * 3
+                    val target = y * inputWidth + x + HORIZONTAL_PADDING
+                    tensor[target] = 1f - (pixels[source].toInt() and 0xff) / 255f
+                    tensor[plane + target] = 1f - (pixels[source + 1].toInt() and 0xff) / 255f
+                    tensor[2 * plane + target] = 1f - (pixels[source + 2].toInt() and 0xff) / 255f
+                }
+            }
+            val (output, shape) = ortManager.runRecognition(
+                tensor,
+                longArrayOf(1L, 3L, INPUT_HEIGHT.toLong(), inputWidth.toLong())
+            )
+            check(shape.size == 3 && shape[0] == 1L && shape[2] == alphabet.size + 1L) {
+                "La salida del modelo Kraken no coincide con el alfabeto descargado."
+            }
+            return CTCDecoder.decode(output, shape, alphabet).firstOrNull()?.first.orEmpty()
+        } finally {
+            resized.release()
+            rgb.release()
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+
 class ORTSessionManager(
     private val context: Context,
     private val config: EngineConfig,
