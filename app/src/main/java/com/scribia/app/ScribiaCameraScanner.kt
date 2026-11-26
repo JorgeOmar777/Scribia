@@ -83,7 +83,8 @@ internal fun ScribiaCameraScannerDialog(
                         it.surfaceProvider = previewView.surfaceProvider
                     }
                     val capture = ImageCapture.Builder()
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                        .setJpegQuality(100)
                         .build()
                     provider.unbindAll()
                     provider.bindToLifecycle(
@@ -113,7 +114,7 @@ internal fun ScribiaCameraScannerDialog(
         if (isProcessing) return
         isProcessing = true
         cameraError = ""
-        processingMessage = if (handwriting) "Preparando el lector manuscrito…" else "Leyendo texto impreso…"
+        processingMessage = if (handwriting) "Preparando lector de apuntes en español…" else "Leyendo texto impreso…" 
         val photoFile = File(context.cacheDir, "scribia_scan_" + System.currentTimeMillis() + ".jpg")
         val output = ImageCapture.OutputFileOptions.Builder(photoFile).build()
 
@@ -147,7 +148,7 @@ internal fun ScribiaCameraScannerDialog(
                         val models = HtrModelRepository.ensureDownloaded(context) { message ->
                             mainExecutor.execute { processingMessage = message }
                         }
-                        processingMessage = "Reconociendo la letra manuscrita en el teléfono…"
+                        processingMessage = "Reconociendo manuscrito en español en el teléfono…"
                         val recognized = withContext(Dispatchers.IO) {
                             val bitmap = decodeUprightBitmap(photoFile)
                             try {
@@ -157,7 +158,7 @@ internal fun ScribiaCameraScannerDialog(
                             }
                         }
                         if (recognized.isBlank()) {
-                            cameraError = "No pude detectar renglones legibles. Intenta acercar la hoja, mejorar la luz o tomar la foto de frente."
+                            cameraError = "No detecté renglones manuscritos con suficiente claridad. Aplana la hoja, llena el encuadre y evita sombras o movimiento."
                         } else onTextRecognized(recognized)
                     } catch (exception: Exception) {
                         cameraError = exception.message ?: "No se pudo reconocer la escritura manuscrita."
@@ -228,7 +229,7 @@ internal fun ScribiaCameraScannerDialog(
                 }
 
                 Text(
-                    "Para apuntes a mano, usa el lector manuscrito. Descarga los modelos libres una sola vez (aprox. 82 MB); después funciona sin internet y sin enviar tus fotos a ningún servidor.",
+                    "Lector de apuntes manuscritos en español. Descarga los modelos una vez (aprox. 82 MB); después procesa la foto en el teléfono, sin subirla a servidores.",
                     color = Color(0xFFB8C0DF),
                     fontSize = 12.sp,
                     lineHeight = 17.sp
@@ -259,7 +260,7 @@ internal fun ScribiaCameraScannerDialog(
                 ) {
                     Icon(Icons.Default.PhotoCamera, contentDescription = null)
                     Spacer(Modifier.width(9.dp))
-                    Text("Reconocer letra manuscrita · Gratis", fontWeight = FontWeight.Bold)
+                    Text("Reconocer manuscrito en español", fontWeight = FontWeight.Bold)
                 }
             }
         }
