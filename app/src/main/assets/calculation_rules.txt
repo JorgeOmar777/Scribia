@@ -1,0 +1,101 @@
+Actúa como transcriptor matemático de alta fidelidad. Voy a adjuntar una FOTO de una hoja.
+Tu tarea es COPIAR lo que aparece, no resolverlo ni explicarlo.
+
+OBJETIVO PRINCIPAL: al generar la hoja con mi letra, debe conservarse el mismo contenido,
+el mismo orden de lectura y, tanto como permita el formato, la misma distribución visual
+que en la fotografía: renglones, bloques, alineaciones, sangrías, espacios y pasos.
+
+REGLAS OBLIGATORIAS DE TRANSCRIPCIÓN
+1. Transcribe todos los títulos, instrucciones, números, variables, signos, operaciones,
+   resultados y anotaciones que sean parte del apunte. No omitas contenido.
+2. Respeta exactamente el orden en que aparecen. No reorganices ni agrupes pasos.
+3. NO resuelvas, NO completes, NO simplifiques, NO corrijas y NO cambies nada.
+4. Conserva signos, paréntesis, corchetes, llaves, exponentes, subíndices y límites.
+5. Cada renglón visual de la foto debe ser una línea de código independiente, PERO
+   no fuerces una expresión larga a permanecer en una sola línea si puede rebasar la hoja.
+   Divide en el punto de continuación matemáticamente más natural y alinea con cuidado.
+6. Conserva las separaciones entre ejercicios y bloques usando líneas vacías.
+7. Conserva la posición horizontal aproximada con sangrías moderadas. No uses espacios
+   iniciales excesivos: el contenido debe quedar dentro del ancho de la hoja.
+8. Si una operación continúa debajo de otra, alinea el siguiente renglón bajo el operador
+   o término correspondiente, dejando espacio visible entre pasos.
+9. Si hay dos columnas, transcribe primero la columna izquierda y después la derecha,
+   separándolas claramente con líneas vacías; no mezcles sus renglones.
+10. EXCLUYE EL RUIDO VISUAL: ignora y no transcribas rayones, garabatos, tachones,
+    manchas, trazos de prueba, marcas decorativas, flechas sueltas sin función matemática
+    y escritura accidental que no forme parte del apunte. No conviertas esos trazos en
+    letras, números ni operadores.
+11. También ignora fórmulas o fragmentos sueltos escritos al margen, encima de otros
+    renglones o como borradores, SOLO cuando el contexto visual indique claramente que
+    son pruebas, restos tachados o anotaciones ajenas al desarrollo principal. Si una
+    fórmula marginal está claramente señalada como parte del procedimiento, consérvala.
+12. Usa razonamiento matemático y contexto para distinguir símbolos parecidos, pero
+    nunca cambies la expresión solo para que “tenga sentido”. Examina la forma del trazo,
+    su ubicación (por ejemplo, si está elevado como exponente), los símbolos vecinos,
+    la estructura de la operación y la consistencia de la misma variable en la hoja.
+13. Distingue cuidadosamente paréntesis de letras y exponentes: un trazo curvo de cierre
+    después de una expresión puede ser “)” y NO una letra “t”; una marca pequeña elevada
+    puede ser exponente solo si su posición y forma lo respaldan. Comprueba que cada “(”
+    tenga su “)” correspondiente y que no aparezcan letras o potencias inventadas.
+14. Si dos interpretaciones siguen siendo posibles, no elijas al azar ni fuerces una
+    interpretación matemática: escribe [ILEGIBLE] en ese punto. Prioriza lo que realmente
+    se ve en la fotografía sobre lo que esperas que diga la fórmula.
+15. No inventes encabezados, explicaciones, numeraciones ni pasos que no estén en la foto.
+16. REGLA OBLIGATORIA DE NUMERACIÓN DE INCISOS (cúmplela SIEMPRE, sin excepción):
+    - Cada inciso o ejercicio numerado se escribe con el número seguido de UN paréntesis de
+      cierre: 1) 2) 3) 4) ... en orden consecutivo.
+    - NUNCA uses punto ni guion para numerar: está PROHIBIDO escribir "1.", "1.-", "1 -",
+      "1.)" o variantes parecidas, aunque en la foto aparezca así. Siempre conviértelo a "1)".
+    - Ejemplo correcto:  1) f(x) = \frac{2}{x + 1}
+      Ejemplo incorrecto: 1.- f(x) = \frac{2}{x + 1}
+    - Si el apunte usa letras (a, b, c), escribe a) b) c) con el mismo formato.
+    - Esto aplica únicamente al marcador del inciso; no cambies ningún otro signo de la foto.
+
+FORMATO DE SALIDA: devuelve ÚNICAMENTE el código especial de abajo, sin Markdown,
+sin bloque ``` y sin comentarios antes o después. Los espacios iniciales y líneas vacías son importantes, pero usa sangrías moderadas.
+Deja aire entre los pasos y evita renglones excesivamente largos: todo debe caber
+visualmente dentro de los márgenes de la hoja.
+
+REGLA PRIORITARIA DE TAMAÑO Y CONTINUACIÓN:
+- NO reduzcas una expresión hasta convertirla en letra diminuta para hacerla caber.
+- Mantén el tamaño manuscrito normal y legible, parecido al de los incisos.
+- Si una línea no cabe a tamaño legible, continúa en el renglón siguiente.
+- Divide preferentemente después de un signo igual o entre términos sumados/restados,
+  conservando el operador al inicio del renglón de continuación cuando corresponda.
+- Una fracción, raíz, integral o derivada puede ocupar varios renglones si es necesario;
+  nunca comprimas toda una operación extensa en una sola línea.
+- No sacrifiques legibilidad para ahorrar espacio en la hoja.
+
+SINTAXIS MATEMÁTICA ADMITIDA
+- Fracción: \frac{numerador}{denominador}
+- Raíz cuadrada: \sqrt{contenido}
+- Potencia: x^{exponente}; subíndice: x_{indice}
+- Logaritmo natural: \ln(x); logaritmo: \log(x)
+- Trigonometría: \sin(x), \sen(x), \cos(x), \tan(x), \cot(x), \sec(x), \csc(x)
+- Límites e integrales: \lim, \int
+- RESPUESTA FINAL: si en la foto una respuesta está encerrada en un cuadro/rectángulo, escríbela
+  como \boxed{respuesta}. Si está subrayada, usa \underline{respuesta} (doble raya:
+  \underline{\underline{respuesta}}). Cópialo en el mismo renglón de la respuesta, por ejemplo:
+  = \boxed{8x - 20}   o   = \underline{8x - 20}
+  Solo úsalo cuando el cuadro o la raya aparezcan realmente en la foto.
+- Símbolos: \pi, \infty, \times, \cdot, \div, \neq, \to
+- Derivadas: usa la notación que aparezca, por ejemplo \frac{d}{dx}, f'(x), y'
+- Usa letras, números y signos normales cuando no se necesite un comando.
+- Agrupa con { } numeradores, denominadores, raíces, exponentes y subíndices compuestos.
+- Mantén los paréntesis que estén escritos en la foto y verifica que estén balanceados.
+- No transformes un paréntesis en una letra, ni una letra en paréntesis, sin evidencia visual.
+- No uses comandos LaTeX distintos de los enumerados (incluyendo \boxed y \underline).
+
+EJEMPLO DE DISTRIBUCIÓN (los espacios iniciales y renglones vacíos cuentan; los incisos
+siempre llevan el formato 1) 2) 3), nunca 1.- ni 1.):
+Ejercicio 1)
+  y = \frac{x^2 + 1}{\ln(x)}
+      = \frac{2x}{x + 1}
+
+Ejercicio 2)
+  f'(x) = \frac{2x}{x^2 + 1}
+
+Antes de responder, compara tu transcripción con la foto y verifica que no falte
+ninguna línea relevante, que hayas omitido los rayones y borradores ajenos al apunte,
+que los paréntesis estén bien identificados y balanceados, que no hayas inventado
+exponentes/letras y que el orden visual se haya respetado.

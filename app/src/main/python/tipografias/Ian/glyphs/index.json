@@ -1,0 +1,689 @@
+{
+ "dpi": 200,
+ "glifos": {
+  "lower_a": [
+   "lower_a/lower_a_1.png",
+   "lower_a/lower_a_2.png",
+   "lower_a/lower_a_3.png",
+   "lower_a/lower_a_4.png",
+   "lower_a/lower_a_5.png"
+  ],
+  "lower_b": [
+   "lower_b/lower_b_1.png",
+   "lower_b/lower_b_2.png",
+   "lower_b/lower_b_3.png",
+   "lower_b/lower_b_4.png",
+   "lower_b/lower_b_5.png"
+  ],
+  "lower_c": [
+   "lower_c/lower_c_1.png",
+   "lower_c/lower_c_2.png",
+   "lower_c/lower_c_3.png",
+   "lower_c/lower_c_4.png",
+   "lower_c/lower_c_5.png"
+  ],
+  "lower_d": [
+   "lower_d/lower_d_1.png",
+   "lower_d/lower_d_2.png",
+   "lower_d/lower_d_3.png",
+   "lower_d/lower_d_4.png",
+   "lower_d/lower_d_5.png"
+  ],
+  "lower_e": [
+   "lower_e/lower_e_1.png",
+   "lower_e/lower_e_2.png",
+   "lower_e/lower_e_3.png",
+   "lower_e/lower_e_4.png",
+   "lower_e/lower_e_5.png"
+  ],
+  "lower_f": [
+   "lower_f/lower_f_1.png",
+   "lower_f/lower_f_2.png",
+   "lower_f/lower_f_3.png",
+   "lower_f/lower_f_4.png",
+   "lower_f/lower_f_5.png"
+  ],
+  "lower_g": [
+   "lower_g/lower_g_1.png",
+   "lower_g/lower_g_2.png",
+   "lower_g/lower_g_3.png",
+   "lower_g/lower_g_4.png",
+   "lower_g/lower_g_5.png"
+  ],
+  "lower_h": [
+   "lower_h/lower_h_1.png",
+   "lower_h/lower_h_2.png",
+   "lower_h/lower_h_3.png",
+   "lower_h/lower_h_4.png",
+   "lower_h/lower_h_5.png"
+  ],
+  "lower_i": [
+   "lower_i/lower_i_1.png",
+   "lower_i/lower_i_2.png",
+   "lower_i/lower_i_3.png",
+   "lower_i/lower_i_4.png",
+   "lower_i/lower_i_5.png"
+  ],
+  "lower_j": [
+   "lower_j/lower_j_1.png",
+   "lower_j/lower_j_2.png",
+   "lower_j/lower_j_3.png",
+   "lower_j/lower_j_4.png",
+   "lower_j/lower_j_5.png"
+  ],
+  "lower_k": [
+   "lower_k/lower_k_1.png",
+   "lower_k/lower_k_2.png",
+   "lower_k/lower_k_3.png",
+   "lower_k/lower_k_4.png",
+   "lower_k/lower_k_5.png"
+  ],
+  "lower_l": [
+   "lower_l/lower_l_1.png",
+   "lower_l/lower_l_2.png",
+   "lower_l/lower_l_3.png",
+   "lower_l/lower_l_4.png",
+   "lower_l/lower_l_5.png"
+  ],
+  "lower_m": [
+   "lower_m/lower_m_1.png",
+   "lower_m/lower_m_2.png",
+   "lower_m/lower_m_3.png",
+   "lower_m/lower_m_4.png",
+   "lower_m/lower_m_5.png"
+  ],
+  "lower_n": [
+   "lower_n/lower_n_1.png",
+   "lower_n/lower_n_2.png",
+   "lower_n/lower_n_3.png",
+   "lower_n/lower_n_4.png",
+   "lower_n/lower_n_5.png"
+  ],
+  "lower_o": [
+   "lower_o/lower_o_1.png",
+   "lower_o/lower_o_2.png",
+   "lower_o/lower_o_3.png",
+   "lower_o/lower_o_4.png",
+   "lower_o/lower_o_5.png"
+  ],
+  "lower_p": [
+   "lower_p/lower_p_1.png",
+   "lower_p/lower_p_2.png",
+   "lower_p/lower_p_3.png",
+   "lower_p/lower_p_4.png",
+   "lower_p/lower_p_5.png"
+  ],
+  "lower_q": [
+   "lower_q/lower_q_1.png",
+   "lower_q/lower_q_2.png",
+   "lower_q/lower_q_3.png",
+   "lower_q/lower_q_4.png",
+   "lower_q/lower_q_5.png"
+  ],
+  "lower_r": [
+   "lower_r/lower_r_1.png",
+   "lower_r/lower_r_2.png",
+   "lower_r/lower_r_3.png",
+   "lower_r/lower_r_4.png",
+   "lower_r/lower_r_5.png"
+  ],
+  "lower_s": [
+   "lower_s/lower_s_1.png",
+   "lower_s/lower_s_2.png",
+   "lower_s/lower_s_3.png",
+   "lower_s/lower_s_4.png",
+   "lower_s/lower_s_5.png"
+  ],
+  "lower_t": [
+   "lower_t/lower_t_1.png",
+   "lower_t/lower_t_2.png",
+   "lower_t/lower_t_3.png",
+   "lower_t/lower_t_4.png",
+   "lower_t/lower_t_5.png"
+  ],
+  "lower_u": [
+   "lower_u/lower_u_1.png",
+   "lower_u/lower_u_2.png",
+   "lower_u/lower_u_3.png",
+   "lower_u/lower_u_4.png",
+   "lower_u/lower_u_5.png"
+  ],
+  "lower_v": [
+   "lower_v/lower_v_1.png",
+   "lower_v/lower_v_2.png",
+   "lower_v/lower_v_3.png",
+   "lower_v/lower_v_4.png",
+   "lower_v/lower_v_5.png"
+  ],
+  "lower_w": [
+   "lower_w/lower_w_1.png",
+   "lower_w/lower_w_2.png",
+   "lower_w/lower_w_3.png",
+   "lower_w/lower_w_4.png",
+   "lower_w/lower_w_5.png"
+  ],
+  "lower_x": [
+   "lower_x/lower_x_1.png",
+   "lower_x/lower_x_2.png",
+   "lower_x/lower_x_3.png",
+   "lower_x/lower_x_4.png",
+   "lower_x/lower_x_5.png"
+  ],
+  "lower_y": [
+   "lower_y/lower_y_1.png",
+   "lower_y/lower_y_2.png",
+   "lower_y/lower_y_3.png",
+   "lower_y/lower_y_4.png",
+   "lower_y/lower_y_5.png"
+  ],
+  "lower_z": [
+   "lower_z/lower_z_1.png",
+   "lower_z/lower_z_2.png",
+   "lower_z/lower_z_3.png",
+   "lower_z/lower_z_4.png",
+   "lower_z/lower_z_5.png"
+  ],
+  "upper_A": [
+   "upper_A/upper_A_1.png",
+   "upper_A/upper_A_2.png",
+   "upper_A/upper_A_3.png",
+   "upper_A/upper_A_4.png",
+   "upper_A/upper_A_5.png"
+  ],
+  "upper_B": [
+   "upper_B/upper_B_1.png",
+   "upper_B/upper_B_2.png",
+   "upper_B/upper_B_3.png",
+   "upper_B/upper_B_4.png",
+   "upper_B/upper_B_5.png"
+  ],
+  "upper_C": [
+   "upper_C/upper_C_1.png",
+   "upper_C/upper_C_2.png",
+   "upper_C/upper_C_3.png",
+   "upper_C/upper_C_4.png",
+   "upper_C/upper_C_5.png"
+  ],
+  "upper_D": [
+   "upper_D/upper_D_1.png",
+   "upper_D/upper_D_2.png",
+   "upper_D/upper_D_3.png",
+   "upper_D/upper_D_4.png",
+   "upper_D/upper_D_5.png"
+  ],
+  "upper_E": [
+   "upper_E/upper_E_1.png",
+   "upper_E/upper_E_2.png",
+   "upper_E/upper_E_3.png",
+   "upper_E/upper_E_4.png",
+   "upper_E/upper_E_5.png"
+  ],
+  "upper_F": [
+   "upper_F/upper_F_1.png",
+   "upper_F/upper_F_2.png",
+   "upper_F/upper_F_3.png",
+   "upper_F/upper_F_4.png",
+   "upper_F/upper_F_5.png"
+  ],
+  "upper_G": [
+   "upper_G/upper_G_1.png",
+   "upper_G/upper_G_2.png",
+   "upper_G/upper_G_3.png",
+   "upper_G/upper_G_4.png",
+   "upper_G/upper_G_5.png"
+  ],
+  "upper_H": [
+   "upper_H/upper_H_1.png",
+   "upper_H/upper_H_2.png",
+   "upper_H/upper_H_3.png",
+   "upper_H/upper_H_4.png",
+   "upper_H/upper_H_5.png"
+  ],
+  "upper_I": [
+   "upper_I/upper_I_1.png",
+   "upper_I/upper_I_2.png",
+   "upper_I/upper_I_3.png",
+   "upper_I/upper_I_4.png",
+   "upper_I/upper_I_5.png"
+  ],
+  "upper_J": [
+   "upper_J/upper_J_1.png",
+   "upper_J/upper_J_2.png",
+   "upper_J/upper_J_3.png",
+   "upper_J/upper_J_4.png",
+   "upper_J/upper_J_5.png"
+  ],
+  "upper_K": [
+   "upper_K/upper_K_1.png",
+   "upper_K/upper_K_2.png",
+   "upper_K/upper_K_3.png",
+   "upper_K/upper_K_4.png",
+   "upper_K/upper_K_5.png"
+  ],
+  "upper_L": [
+   "upper_L/upper_L_1.png",
+   "upper_L/upper_L_2.png",
+   "upper_L/upper_L_3.png",
+   "upper_L/upper_L_4.png",
+   "upper_L/upper_L_5.png"
+  ],
+  "upper_M": [
+   "upper_M/upper_M_1.png",
+   "upper_M/upper_M_2.png",
+   "upper_M/upper_M_3.png",
+   "upper_M/upper_M_4.png",
+   "upper_M/upper_M_5.png"
+  ],
+  "upper_N": [
+   "upper_N/upper_N_1.png",
+   "upper_N/upper_N_2.png",
+   "upper_N/upper_N_3.png",
+   "upper_N/upper_N_4.png",
+   "upper_N/upper_N_5.png"
+  ],
+  "upper_O": [
+   "upper_O/upper_O_1.png",
+   "upper_O/upper_O_2.png",
+   "upper_O/upper_O_3.png",
+   "upper_O/upper_O_4.png",
+   "upper_O/upper_O_5.png"
+  ],
+  "upper_P": [
+   "upper_P/upper_P_1.png",
+   "upper_P/upper_P_2.png",
+   "upper_P/upper_P_3.png",
+   "upper_P/upper_P_4.png",
+   "upper_P/upper_P_5.png"
+  ],
+  "upper_Q": [
+   "upper_Q/upper_Q_1.png",
+   "upper_Q/upper_Q_2.png",
+   "upper_Q/upper_Q_3.png",
+   "upper_Q/upper_Q_4.png",
+   "upper_Q/upper_Q_5.png"
+  ],
+  "upper_R": [
+   "upper_R/upper_R_1.png",
+   "upper_R/upper_R_2.png",
+   "upper_R/upper_R_3.png",
+   "upper_R/upper_R_4.png",
+   "upper_R/upper_R_5.png"
+  ],
+  "upper_S": [
+   "upper_S/upper_S_1.png",
+   "upper_S/upper_S_2.png",
+   "upper_S/upper_S_3.png",
+   "upper_S/upper_S_4.png",
+   "upper_S/upper_S_5.png"
+  ],
+  "upper_T": [
+   "upper_T/upper_T_1.png",
+   "upper_T/upper_T_2.png",
+   "upper_T/upper_T_3.png",
+   "upper_T/upper_T_4.png",
+   "upper_T/upper_T_5.png"
+  ],
+  "upper_U": [
+   "upper_U/upper_U_1.png",
+   "upper_U/upper_U_2.png",
+   "upper_U/upper_U_3.png",
+   "upper_U/upper_U_4.png",
+   "upper_U/upper_U_5.png"
+  ],
+  "upper_V": [
+   "upper_V/upper_V_1.png",
+   "upper_V/upper_V_2.png",
+   "upper_V/upper_V_3.png",
+   "upper_V/upper_V_4.png",
+   "upper_V/upper_V_5.png"
+  ],
+  "upper_W": [
+   "upper_W/upper_W_1.png",
+   "upper_W/upper_W_2.png",
+   "upper_W/upper_W_3.png",
+   "upper_W/upper_W_4.png",
+   "upper_W/upper_W_5.png"
+  ],
+  "upper_X": [
+   "upper_X/upper_X_1.png",
+   "upper_X/upper_X_2.png",
+   "upper_X/upper_X_3.png",
+   "upper_X/upper_X_4.png",
+   "upper_X/upper_X_5.png"
+  ],
+  "upper_Y": [
+   "upper_Y/upper_Y_1.png",
+   "upper_Y/upper_Y_2.png",
+   "upper_Y/upper_Y_3.png",
+   "upper_Y/upper_Y_4.png",
+   "upper_Y/upper_Y_5.png"
+  ],
+  "upper_Z": [
+   "upper_Z/upper_Z_1.png",
+   "upper_Z/upper_Z_2.png",
+   "upper_Z/upper_Z_3.png",
+   "upper_Z/upper_Z_4.png",
+   "upper_Z/upper_Z_5.png"
+  ],
+  "digit_0": [
+   "digit_0/digit_0_1.png",
+   "digit_0/digit_0_2.png",
+   "digit_0/digit_0_3.png",
+   "digit_0/digit_0_4.png",
+   "digit_0/digit_0_5.png"
+  ],
+  "digit_1": [
+   "digit_1/digit_1_1.png",
+   "digit_1/digit_1_2.png",
+   "digit_1/digit_1_3.png",
+   "digit_1/digit_1_4.png",
+   "digit_1/digit_1_5.png"
+  ],
+  "digit_2": [
+   "digit_2/digit_2_1.png",
+   "digit_2/digit_2_2.png",
+   "digit_2/digit_2_3.png",
+   "digit_2/digit_2_4.png",
+   "digit_2/digit_2_5.png"
+  ],
+  "digit_3": [
+   "digit_3/digit_3_1.png",
+   "digit_3/digit_3_2.png",
+   "digit_3/digit_3_3.png",
+   "digit_3/digit_3_4.png",
+   "digit_3/digit_3_5.png"
+  ],
+  "digit_4": [
+   "digit_4/digit_4_1.png",
+   "digit_4/digit_4_2.png",
+   "digit_4/digit_4_3.png",
+   "digit_4/digit_4_4.png",
+   "digit_4/digit_4_5.png"
+  ],
+  "digit_5": [
+   "digit_5/digit_5_1.png",
+   "digit_5/digit_5_2.png",
+   "digit_5/digit_5_3.png",
+   "digit_5/digit_5_4.png",
+   "digit_5/digit_5_5.png"
+  ],
+  "digit_6": [
+   "digit_6/digit_6_1.png",
+   "digit_6/digit_6_2.png",
+   "digit_6/digit_6_3.png",
+   "digit_6/digit_6_4.png",
+   "digit_6/digit_6_5.png"
+  ],
+  "digit_7": [
+   "digit_7/digit_7_1.png",
+   "digit_7/digit_7_2.png",
+   "digit_7/digit_7_3.png",
+   "digit_7/digit_7_4.png",
+   "digit_7/digit_7_5.png"
+  ],
+  "digit_8": [
+   "digit_8/digit_8_1.png",
+   "digit_8/digit_8_2.png",
+   "digit_8/digit_8_3.png",
+   "digit_8/digit_8_4.png",
+   "digit_8/digit_8_5.png"
+  ],
+  "digit_9": [
+   "digit_9/digit_9_1.png",
+   "digit_9/digit_9_2.png",
+   "digit_9/digit_9_3.png",
+   "digit_9/digit_9_4.png",
+   "digit_9/digit_9_5.png"
+  ],
+  "plus": [
+   "plus/plus_1.png",
+   "plus/plus_2.png",
+   "plus/plus_3.png",
+   "plus/plus_4.png",
+   "plus/plus_5.png"
+  ],
+  "minus": [
+   "minus/minus_1.png",
+   "minus/minus_2.png",
+   "minus/minus_3.png",
+   "minus/minus_4.png",
+   "minus/minus_5.png"
+  ],
+  "equals": [
+   "equals/equals_1.png",
+   "equals/equals_2.png",
+   "equals/equals_3.png",
+   "equals/equals_4.png",
+   "equals/equals_5.png"
+  ],
+  "noteq": [
+   "noteq/noteq_1.png",
+   "noteq/noteq_2.png",
+   "noteq/noteq_3.png",
+   "noteq/noteq_4.png",
+   "noteq/noteq_5.png"
+  ],
+  "lparen": [
+   "lparen/lparen_1.png",
+   "lparen/lparen_2.png",
+   "lparen/lparen_3.png",
+   "lparen/lparen_4.png",
+   "lparen/lparen_5.png"
+  ],
+  "rparen": [
+   "rparen/rparen_1.png",
+   "rparen/rparen_2.png",
+   "rparen/rparen_3.png",
+   "rparen/rparen_4.png",
+   "rparen/rparen_5.png"
+  ],
+  "lbracket": [
+   "lbracket/lbracket_1.png",
+   "lbracket/lbracket_2.png",
+   "lbracket/lbracket_3.png",
+   "lbracket/lbracket_4.png",
+   "lbracket/lbracket_5.png"
+  ],
+  "rbracket": [
+   "rbracket/rbracket_1.png",
+   "rbracket/rbracket_2.png",
+   "rbracket/rbracket_3.png",
+   "rbracket/rbracket_4.png",
+   "rbracket/rbracket_5.png"
+  ],
+  "lbrace": [
+   "lbrace/lbrace_1.png",
+   "lbrace/lbrace_2.png",
+   "lbrace/lbrace_3.png",
+   "lbrace/lbrace_4.png",
+   "lbrace/lbrace_5.png"
+  ],
+  "rbrace": [
+   "rbrace/rbrace_1.png",
+   "rbrace/rbrace_2.png",
+   "rbrace/rbrace_3.png",
+   "rbrace/rbrace_4.png",
+   "rbrace/rbrace_5.png"
+  ],
+  "period": [
+   "period/period_1.png",
+   "period/period_2.png",
+   "period/period_3.png",
+   "period/period_4.png",
+   "period/period_5.png"
+  ],
+  "comma": [
+   "comma/comma_1.png",
+   "comma/comma_2.png",
+   "comma/comma_3.png",
+   "comma/comma_4.png",
+   "comma/comma_5.png"
+  ],
+  "colon": [
+   "colon/colon_1.png",
+   "colon/colon_2.png",
+   "colon/colon_3.png",
+   "colon/colon_4.png",
+   "colon/colon_5.png"
+  ],
+  "semicolon": [
+   "semicolon/semicolon_1.png",
+   "semicolon/semicolon_2.png",
+   "semicolon/semicolon_3.png",
+   "semicolon/semicolon_4.png",
+   "semicolon/semicolon_5.png"
+  ],
+  "apostrophe": [
+   "apostrophe/apostrophe_1.png",
+   "apostrophe/apostrophe_2.png",
+   "apostrophe/apostrophe_3.png",
+   "apostrophe/apostrophe_4.png",
+   "apostrophe/apostrophe_5.png"
+  ],
+  "pipe": [
+   "pipe/pipe_1.png",
+   "pipe/pipe_2.png",
+   "pipe/pipe_3.png",
+   "pipe/pipe_4.png",
+   "pipe/pipe_5.png"
+  ],
+  "lt": [
+   "lt/lt_1.png",
+   "lt/lt_2.png",
+   "lt/lt_3.png",
+   "lt/lt_4.png",
+   "lt/lt_5.png"
+  ],
+  "gt": [
+   "gt/gt_1.png",
+   "gt/gt_2.png",
+   "gt/gt_3.png",
+   "gt/gt_4.png",
+   "gt/gt_5.png"
+  ],
+  "times": [
+   "times/times_1.png",
+   "times/times_2.png",
+   "times/times_3.png",
+   "times/times_4.png",
+   "times/times_5.png"
+  ],
+  "divide": [
+   "divide/divide_1.png",
+   "divide/divide_2.png",
+   "divide/divide_3.png",
+   "divide/divide_4.png",
+   "divide/divide_5.png"
+  ],
+  "pi": [
+   "pi/pi_1.png",
+   "pi/pi_2.png",
+   "pi/pi_3.png",
+   "pi/pi_4.png",
+   "pi/pi_5.png"
+  ],
+  "integral": [
+   "integral/integral_1.png",
+   "integral/integral_2.png",
+   "integral/integral_3.png",
+   "integral/integral_4.png",
+   "integral/integral_5.png"
+  ],
+  "infinity": [
+   "infinity/infinity_1.png",
+   "infinity/infinity_2.png",
+   "infinity/infinity_3.png",
+   "infinity/infinity_4.png",
+   "infinity/infinity_5.png"
+  ],
+  "rule": [
+   "rule/rule_1.png",
+   "rule/rule_2.png",
+   "rule/rule_3.png",
+   "rule/rule_4.png",
+   "rule/rule_5.png",
+   "rule/rule_6.png",
+   "rule/rule_7.png",
+   "rule/rule_8.png",
+   "rule/rule_9.png",
+   "rule/rule_10.png"
+  ],
+  "check": [
+   "check/check_1.png",
+   "check/check_2.png",
+   "check/check_3.png",
+   "check/check_4.png",
+   "check/check_5.png"
+  ],
+  "question": [
+   "question/question_1.png",
+   "question/question_2.png",
+   "question/question_3.png",
+   "question/question_4.png",
+   "question/question_5.png"
+  ],
+  "exclam": [
+   "exclam/exclam_1.png",
+   "exclam/exclam_2.png",
+   "exclam/exclam_3.png",
+   "exclam/exclam_4.png",
+   "exclam/exclam_5.png"
+  ],
+  "iquestion": [
+   "iquestion/iquestion_1.png",
+   "iquestion/iquestion_2.png",
+   "iquestion/iquestion_3.png",
+   "iquestion/iquestion_4.png",
+   "iquestion/iquestion_5.png"
+  ],
+  "iexclam": [
+   "iexclam/iexclam_1.png",
+   "iexclam/iexclam_2.png",
+   "iexclam/iexclam_3.png",
+   "iexclam/iexclam_4.png",
+   "iexclam/iexclam_5.png"
+  ],
+  "slash": [
+   "slash/slash_1.png",
+   "slash/slash_2.png",
+   "slash/slash_3.png",
+   "slash/slash_4.png",
+   "slash/slash_5.png"
+  ],
+  "asterisk": [
+   "asterisk/asterisk_1.png",
+   "asterisk/asterisk_2.png",
+   "asterisk/asterisk_3.png",
+   "asterisk/asterisk_4.png",
+   "asterisk/asterisk_5.png"
+  ],
+  "percent": [
+   "percent/percent_1.png",
+   "percent/percent_2.png",
+   "percent/percent_3.png",
+   "percent/percent_4.png",
+   "percent/percent_5.png"
+  ],
+  "quote": [
+   "quote/quote_1.png",
+   "quote/quote_2.png",
+   "quote/quote_3.png",
+   "quote/quote_4.png",
+   "quote/quote_5.png"
+  ],
+  "acute": [
+   "acute/acute_1.png",
+   "acute/acute_2.png",
+   "acute/acute_3.png",
+   "acute/acute_4.png",
+   "acute/acute_5.png"
+  ],
+  "tilde": [
+   "tilde/tilde_1.png",
+   "tilde/tilde_2.png",
+   "tilde/tilde_3.png",
+   "tilde/tilde_4.png",
+   "tilde/tilde_5.png"
+  ]
+ }
+}
