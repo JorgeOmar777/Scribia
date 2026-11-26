@@ -204,11 +204,11 @@ def editor_select_index(page: int, index: int) -> str:
     return _editor_state(p)
 
 
-def editor_select_at(page: int, x: float, y: float) -> str:
+def editor_select_at(page: int, x: float, y: float, radio: int = 4) -> str:
     global _EDITOR_SELECTED
     _, model = _editor_required()
     p = int(page)
-    candidates = model.candidatos(p, float(x), float(y))
+    candidates = model.candidatos(p, float(x), float(y), radio=max(2, int(radio)))
     _EDITOR_SELECTED = model.siguiente_candidato(candidates, _EDITOR_SELECTED)
     return _editor_state(p)
 
@@ -272,6 +272,35 @@ def editor_render_preview(page: int, output_path: str) -> str:
     finally:
         for capa, (dx, dy) in zip(scene.paginas[p].capas, original):
             capa.dx, capa.dy = dx, dy
+
+
+def editor_render_highlight(page: int, index: int, output_path: str) -> str:
+    """PNG transparente con el renglón seleccionado teñido de naranja, como en v19."""
+    import numpy as np
+    from PIL import Image
+
+    scene, model = _editor_required()
+    p, i = int(page), int(index)
+    layers = model.capas(p)
+    if not 0 <= i < len(layers):
+        raise IndexError("El renglón seleccionado ya no existe.")
+    capa = layers[i]
+    x, y = model.posicion(p, i)
+    h, w = capa.mascara.shape
+    xa, ya = max(0, x), max(0, y)
+    xb, yb = min(scene.ancho, x + w), min(scene.alto, y + h)
+    rgba = np.zeros((scene.alto, scene.ancho, 4), dtype=np.uint8)
+    if xb > xa and yb > ya:
+        alpha = capa.mascara[ya - y:yb - y, xa - x:xb - x]
+        target = rgba[ya:yb, xa:xb]
+        target[..., 0] = 240
+        target[..., 1] = 140
+        target[..., 2] = 0
+        target[..., 3] = alpha
+    dest = Path(output_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(rgba, "RGBA").save(dest, compress_level=1)
+    return str(dest)
 
 
 def editor_apply() -> str:
