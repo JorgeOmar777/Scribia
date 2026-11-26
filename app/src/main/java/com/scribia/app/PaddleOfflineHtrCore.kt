@@ -501,32 +501,47 @@ sealed class OCRError(message: String, cause: Throwable? = null) : Exception(mes
 
 
 object BoxSorter {
-    private const val ROW_THRESHOLD_Y = 10f
+    private data class PositionedBox(
+        val box: OCRBox,
+        val centerX: Float,
+        val centerY: Float,
+        val height: Float
+    )
 
     fun sortInReadingOrder(boxes: List<OCRBox>): List<OCRBox> {
         if (boxes.size <= 1) return boxes
 
-        val list = boxes.toMutableList()
-        list.sortWith(compareBy({ it.points[0].y }, { it.points[0].x }))
+        val positioned = boxes.map { box ->
+            val xs = box.points.map { it.x }
+            val ys = box.points.map { it.y }
+            PositionedBox(
+                box = box,
+                centerX = (xs.minOrNull()!! + xs.maxOrNull()!!) / 2f,
+                centerY = (ys.minOrNull()!! + ys.maxOrNull()!!) / 2f,
+                height = (ys.maxOrNull()!! - ys.minOrNull()!!).coerceAtLeast(1f)
+            )
+        }.sortedBy { it.centerY }
 
-        // Align with PaddleX SortQuadBoxes: bubble left-to-right inside a 10px row band.
-        for (i in 0 until list.size - 1) {
-            var j = i
-            while (j >= 0) {
-                val next = list[j + 1]
-                val curr = list[j]
-                if (kotlin.math.abs(next.points[0].y - curr.points[0].y) < ROW_THRESHOLD_Y &&
-                    next.points[0].x < curr.points[0].x
-                ) {
-                    list[j] = next
-                    list[j + 1] = curr
-                    j--
-                } else {
-                    break
-                }
-            }
+        // Group detected fragments by their vertical position using each box's
+        // own height. A fixed pixel band fails on notebook photos at different scales.
+        val rows = mutableListOf<MutableList<PositionedBox>>()
+        for (item in positioned) {
+            val candidate = rows.map { row ->
+                val rowCenter = row.map { it.centerY }.average().toFloat()
+                val rowHeight = row.map { it.height }.average().toFloat()
+                val tolerance = max(14f, max(item.height, rowHeight) * 0.7f)
+                row to kotlin.math.abs(item.centerY - rowCenter)
+            }.filter { (row, distance) ->
+                val rowHeight = row.map { it.height }.average().toFloat()
+                distance <= max(14f, max(item.height, rowHeight) * 0.7f)
+            }.minByOrNull { it.second }?.first
+
+            if (candidate == null) rows.add(mutableListOf(item)) else candidate.add(item)
         }
-        return list
+
+        return rows
+            .sortedBy { row -> row.map { it.centerY }.average() }
+            .flatMap { row -> row.sortedBy { it.centerX }.map { it.box } }
     }
 }
 
@@ -1186,16 +1201,18 @@ object RecPreprocessor {
         }
         resizedMats.clear()
 
-        val maxW = floatMats.maxOf { it.cols() }
+        val contentMaxW = floatMats.maxOf { it.cols() }
+        // PaddleOCR PP-OCRv6 expects the recognition width padded to a multiple of 32.
+        // Values outside the crop stay at zero after normalization (mid-grey).
+        val paddedWidth = (((contentMaxW + 31) / 32) * 32).coerceAtMost(MAX_IMG_W)
         val n = floatMats.size
 
-        // Pad to max width
         val paddedMats = mutableListOf<Mat>()
         for (mat in floatMats) {
-            if (mat.cols() == maxW) {
+            if (mat.cols() == paddedWidth) {
                 paddedMats.add(mat)
             } else {
-                val padded = Mat(FIXED_HEIGHT, maxW, CvType.CV_32FC3, org.opencv.core.Scalar(0.0))
+                val padded = Mat(FIXED_HEIGHT, paddedWidth, CvType.CV_32FC3, org.opencv.core.Scalar(0.0))
                 val roi = padded.submat(0, FIXED_HEIGHT, 0, mat.cols())
                 mat.copyTo(roi)
                 roi.release()
@@ -1206,7 +1223,7 @@ object RecPreprocessor {
         floatMats.clear()
 
         // Build tensor data
-        val channelSize = FIXED_HEIGHT * maxW
+        val channelSize = FIXED_HEIGHT * paddedWidth
         val tensorData = FloatArray(n * 3 * channelSize)
         for (b in 0 until n) {
             val mat = paddedMats[b]
@@ -1224,7 +1241,7 @@ object RecPreprocessor {
 
         return RecPreprocessResult(
             tensorData = tensorData,
-            shape = longArrayOf(n.toLong(), 3, FIXED_HEIGHT.toLong(), maxW.toLong()),
+            shape = longArrayOf(n.toLong(), 3, FIXED_HEIGHT.toLong(), paddedWidth.toLong()),
         )
     }
 }
@@ -1339,8 +1356,9 @@ object ImageUtils {
             newW = (newW * ratio).toInt()
         }
 
-        newH = maxOf(MathUtils.roundHalfToEven(newH / 32.0) * 32, 32)
-        newW = maxOf(MathUtils.roundHalfToEven(newW / 32.0) * 32, 32)
+        // Match the pinned PP-OCRv5 detector preprocessing: floor to a multiple of 32.
+        newH = maxOf((newH / 32) * 32, 32)
+        newW = maxOf((newW / 32) * 32, 32)
         val dst = Mat()
         Imgproc.resize(src, dst, Size(newW.toDouble(), newH.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
         return dst
