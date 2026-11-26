@@ -123,7 +123,8 @@ private fun ScribiaScreen() {
         }
     }
 
-    // Recarga el PNG aunque el motor reescriba las mismas rutas de archivo.\n    LaunchedEffect(files, pageIndex, previewRevision) {
+    // Recarga el PNG aunque el motor reescriba las mismas rutas de archivo.
+    LaunchedEffect(files, pageIndex, previewRevision) {
         val path = files.getOrNull(pageIndex)
         preview = if (path == null) null else withContext(Dispatchers.IO) {
             val opts = BitmapFactory.Options().apply { inSampleSize = 2; inPreferredConfig = Bitmap.Config.RGB_565 }
