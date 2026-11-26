@@ -23,6 +23,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert generated["scene"] and Path(generated["scene"]).is_file(), generated
     state = json.loads(scribia_api.editor_open(generated["scene"]))
     assert state["pages"] >= 1 and state["layers"], state
+
+    # Hit-testing receives full-resolution scene coordinates, and selected ink is returned in orange.
+    import numpy as np
+    from PIL import Image
+    first_layer = scribia_api._EDITOR_MODEL.capas(0)[0]
+    ys, xs = np.where(first_layer.mascara > 96)
+    assert len(xs) > 0, "La primera capa no contiene tinta."
+    layer_x, layer_y = scribia_api._EDITOR_MODEL.posicion(0, 0)
+    selected = json.loads(scribia_api.editor_select_at(0, layer_x + int(xs[0]), layer_y + int(ys[0]), 12))
+    assert selected["selected"] == 0, selected
+    highlight_path = Path(tmp) / "editor_highlight.png"
+    scribia_api.editor_render_highlight(0, 0, str(highlight_path))
+    highlighted = Image.open(highlight_path).convert("RGBA")
+    orange = highlighted.getpixel((layer_x + int(xs[0]), layer_y + int(ys[0])))
+    assert orange[:3] == (240, 140, 0) and orange[3] > 0, orange
+
     moved = json.loads(scribia_api.editor_move(0, 0, 4, 3, False))
     assert moved["can_undo"] and moved["has_changes"], moved
     preview_path = Path(tmp) / "editor_preview.png"
