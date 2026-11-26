@@ -145,6 +145,7 @@ internal fun ScribiaEditorDialog(
     var stepMenu by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(false) }
     var dragPreview by remember { mutableStateOf<DragPreviewState?>(null) }
+    var dragOverlay by remember { mutableStateOf<Bitmap?>(null) }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     val state = remember(stateJson) { parseEditorUi(stateJson) }
     val touchRadiusPx = with(LocalDensity.current) { 9.dp.toPx() }
@@ -309,15 +310,23 @@ internal fun ScribiaEditorDialog(
                                         }?.index ?: -1
                                     }
                                     dragPreview = if (draggedIndex >= 0) DragPreviewState(draggedIndex) else null
+                                    dragOverlay = null
                                     if (draggedIndex >= 0) {
                                         scope.launch {
                                             runCatching {
-                                                val raw = withContext(Dispatchers.IO) {
-                                                    Python.getInstance().getModule("scribia_api")
-                                                        .callAttr("editor_select_index", state.page, draggedIndex).toString()
+                                                withContext(Dispatchers.IO) {
+                                                    val mod = Python.getInstance().getModule("scribia_api")
+                                                    mod.callAttr("editor_select_index", state.page, draggedIndex)
+                                                    val overlayPath = File(context.filesDir, "scribia/editor_drag_preview_${state.page + 1}_${draggedIndex}.png").absolutePath
+                                                    mod.callAttr("editor_render_highlight", state.page, draggedIndex, overlayPath)
+                                                    val options = BitmapFactory.Options().apply {
+                                                        inSampleSize = 2
+                                                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                                                    }
+                                                    BitmapFactory.decodeFile(overlayPath, options)
                                                 }
-                                                refresh(state.page, raw)
-                                            }.onFailure { onError(it.message ?: "No se pudo seleccionar el renglón.") }
+                                            }.onSuccess { dragOverlay = it }
+                                                .onFailure { onError(it.message ?: "No se pudo preparar la previsualización.") }
                                         }
                                     }
                                 },
@@ -331,6 +340,7 @@ internal fun ScribiaEditorDialog(
                                     val factor = bmp?.let { fitScale(it, viewSize) } ?: 0f
                                     val selectedIndex = draggedIndex
                                     dragPreview = null
+                                    dragOverlay = null
                                     if (bmp != null && selectedIndex >= 0 && factor > 0f) {
                                         val dxScene = (dragTotal.x / factor * state.width.toFloat() / bmp.width.toFloat()).roundToInt()
                                         val dyScene = (dragTotal.y / factor * state.height.toFloat() / bmp.height.toFloat()).roundToInt()
@@ -339,8 +349,9 @@ internal fun ScribiaEditorDialog(
                                                 busy = true
                                                 runCatching {
                                                     val raw = withContext(Dispatchers.IO) {
-                                                        Python.getInstance().getModule("scribia_api")
-                                                            .callAttr("editor_drag_move", state.page, selectedIndex, dxScene, dyScene, following).toString()
+                                                        val mod = Python.getInstance().getModule("scribia_api")
+                                                        mod.callAttr("editor_select_index", state.page, selectedIndex)
+                                                        mod.callAttr("editor_drag_move", state.page, selectedIndex, dxScene, dyScene, following).toString()
                                                     }
                                                     refresh(state.page, raw)
                                                 }.onFailure { onError("No se pudo mover el renglón: ${it.message}") }
@@ -349,7 +360,7 @@ internal fun ScribiaEditorDialog(
                                         }
                                     }
                                 },
-                                onDragCancel = { dragPreview = null }
+                                onDragCancel = { dragPreview = null; dragOverlay = null }
                             )
                         },
                     contentAlignment = Alignment.Center
@@ -360,17 +371,19 @@ internal fun ScribiaEditorDialog(
                         selectedOverlay?.let { overlay ->
                             Image(overlay.asImageBitmap(), contentDescription = "Renglón seleccionado resaltado",
                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                            dragPreview?.takeIf { it.index == state.selected }?.let { preview ->
-                                Image(
-                                    overlay.asImageBitmap(),
-                                    contentDescription = "Previsualización translúcida del renglón mientras se arrastra",
-                                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                                        translationX = preview.delta.x
-                                        translationY = preview.delta.y
-                                        alpha = 0.42f
-                                    },
-                                    contentScale = ContentScale.Fit
-                                )
+                            dragPreview?.let { preview ->
+                                dragOverlay?.let { ghost ->
+                                    Image(
+                                        ghost.asImageBitmap(),
+                                        contentDescription = "Previsualización translúcida del renglón mientras se arrastra",
+                                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                                            translationX = preview.delta.x
+                                            translationY = preview.delta.y
+                                            alpha = 0.46f
+                                        },
+                                        contentScale = ContentScale.Fit
+                                    )
+                                }
                             }
                         }
                         Canvas(Modifier.fillMaxSize()) {
