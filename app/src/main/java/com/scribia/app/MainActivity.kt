@@ -101,6 +101,10 @@ private fun ScribiaScreen() {
     var files by remember { mutableStateOf(listOf<String>()) }
     var pageIndex by remember { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
+    var previewRevision by remember { mutableIntStateOf(0) }
+    var scenePath by remember { mutableStateOf("") }
+    var showFullscreen by remember { mutableStateOf(false) }
+    var showEditor by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
@@ -119,7 +123,7 @@ private fun ScribiaScreen() {
         }
     }
 
-    LaunchedEffect(files, pageIndex) {
+    // Recarga el PNG aunque el motor reescriba las mismas rutas de archivo.\n    LaunchedEffect(files, pageIndex, previewRevision) {
         val path = files.getOrNull(pageIndex)
         preview = if (path == null) null else withContext(Dispatchers.IO) {
             val opts = BitmapFactory.Options().apply { inSampleSize = 2; inPreferredConfig = Bitmap.Config.RGB_565 }
@@ -210,6 +214,8 @@ private fun ScribiaScreen() {
                             if (activeText.isBlank()) { error = "Escribe o pega primero el contenido que quieres convertir."; return@Button }
                             isGenerating = true
                             error = ""
+                            preview = null
+                            scenePath = ""
                             status = "Generando con la tipografía $typeface…"
                             val output = File(context.filesDir, "scribia/output").apply { mkdirs() }.absolutePath
                             val seed = Random.nextInt(1, 2_000_000_000)
@@ -221,11 +227,14 @@ private fun ScribiaScreen() {
                                         val result = mod.callAttr(fn, activeText, typeface, paper, background, ink, seed, output).toString()
                                         val obj = JSONObject(result)
                                         val arr = obj.getJSONArray("files")
-                                        (0 until arr.length()).map { arr.getString(it) } to obj
+                                        val generated = (0 until arr.length()).map { arr.getString(it) }
+                                        Triple(generated, obj, obj.optString("scene", ""))
                                     }
-                                }.onSuccess { (newFiles, obj) ->
+                                }.onSuccess { (newFiles, obj, newScene) ->
                                     files = newFiles
+                                    scenePath = newScene
                                     pageIndex = 0
+                                    previewRevision++
                                     isGenerating = false
                                     status = "${if (mode == "calculo") "Cálculo" else "Escritura"} generado · ${newFiles.size} página(s)."
                                     val missing = obj.getJSONArray("missing")
@@ -253,8 +262,12 @@ private fun ScribiaScreen() {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Vista previa", color = MainText, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Text(status, color = SoftText, fontSize = 11.sp)
+                        if (files.isNotEmpty()) {
+                            TextButton(onClick = { showFullscreen = true }) { Text("Ampliar") }
+                            TextButton(onClick = { showEditor = true }, enabled = !isGenerating && scenePath.isNotBlank()) { Text("Editar") }
+                        }
                     }
+                    Text(status, color = SoftText, fontSize = 11.sp)
                     Box(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp, max = if (isWide) 620.dp else 480.dp)
                             .background(Color(0xFF171D32), RoundedCornerShape(14.dp)).padding(10.dp),
@@ -325,11 +338,39 @@ private fun ScribiaScreen() {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceBg), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Versión de prueba", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("Esta APK valida el generador de texto y cálculo, las dos tipografías, fondos, tintas, vista previa y exportación PNG/PDF. El editor táctil de renglones y la digitalización por cámara aún no están incorporados en esta primera prueba.", color = SoftText, fontSize = 12.sp, lineHeight = 17.sp)
+                    Text("Scribia permite generar texto y cálculos, ampliar la hoja y editar sus renglones antes de aplicar los cambios. La digitalización por cámara sigue pendiente.", color = SoftText, fontSize = 12.sp, lineHeight = 17.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    if (showFullscreen && preview != null) {
+        ScribiaFullscreenPreview(
+            bitmap = preview!!,
+            page = pageIndex,
+            pages = files.size,
+            onPrevious = { pageIndex = (pageIndex - 1).coerceAtLeast(0) },
+            onNext = { pageIndex = (pageIndex + 1).coerceAtMost(files.lastIndex) },
+            onDismiss = { showFullscreen = false }
+        )
+    }
+
+    if (showEditor && scenePath.isNotBlank()) {
+        ScribiaEditorDialog(
+            scenePath = scenePath,
+            startPage = pageIndex,
+            onDismiss = { showEditor = false },
+            onApplied = { updatedFiles, updatedScene, editedPage ->
+                files = updatedFiles
+                scenePath = updatedScene
+                pageIndex = editedPage.coerceIn(0, (updatedFiles.size - 1).coerceAtLeast(0))
+                previewRevision++
+                showEditor = false
+                status = "Cambios aplicados. La vista previa ya está actualizada."
+            },
+            onError = { error = it }
+        )
     }
 }
 
