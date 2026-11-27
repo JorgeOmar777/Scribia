@@ -20,17 +20,17 @@ class SpanishContextOcrCorrectorTest {
             a 80000
         """.trimIndent()
 
-        val bigrams = """
-            el\tperro\t1200
-            perro\tcorre\t1100
-            el\tperla\t45
-            perla\tcorre\t35
-            la\tcasa\t1000
-            casa\tgrande\t900
-            la\tcosa\t30
-            cosa\tgrande\t25
-            la\tes\t1
-        """.trimIndent()
+        val bigrams = listOf(
+            "el\tperro\t1200",
+            "perro\tcorre\t1100",
+            "el\tperla\t45",
+            "perla\tcorre\t35",
+            "la\tcasa\t1000",
+            "casa\tgrande\t900",
+            "la\tcosa\t30",
+            "cosa\tgrande\t25",
+            "la\tes\t1"
+        ).joinToString("\n")
 
         return SpanishContextOcrCorrector.modelFromText(words, bigrams)
     }
