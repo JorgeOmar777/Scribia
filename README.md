@@ -14,7 +14,7 @@ Este proyecto parte del ZIP **Escritor_a_Mano_Windows_Calculo_v19**. No reemplaz
 - En Nuevo cálculo, incluye el botón original «Copiar reglas para transcribir con IA».
 - Generación directa usando Python embebido con Chaquopy, sin iniciar procesos externos.
 - Escáner integrado con cámara: lectura OCR local para texto impreso y reconocimiento HTR manuscrito con modelos ONNX gratuitos.
-- El detector y el reconocedor manuscrito Kraken se descargan bajo demanda una sola vez (aprox. 69 MB); se guardan en el almacenamiento privado y después las fotos se procesan en el teléfono, sin conexión ni envío a servidores.
+- El detector y el reconocedor manuscrito Kraken se descargan bajo demanda una sola vez (aprox. 74 MB); se guardan en el almacenamiento privado y después las fotos se procesan en el teléfono, sin conexión ni envío a servidores.
 - Vista previa que se actualiza después de cada generación, navegación de páginas y visor ampliado a pantalla completa con zoom.
 - Editor táctil de renglones conectado al modelo de edición de v19: arrastre con previsualización translúcida en tiempo real, movimiento fino con el dedo o flechas, mover renglones siguientes, deshacer, rehacer, restablecer y aplicar cambios.
 - Exportación de una página a PNG, todas las páginas a PNG, ZIP multipágina y documento PDF.
@@ -79,7 +79,7 @@ Para futuras actualizaciones instalables sin desinstalar, mantén el mismo `appl
 
 ## Reconocimiento manuscrito gratuito
 
-Scribia descarga bajo demanda un detector de renglones ONNX de Wycliffe Associates / DocScanner y el reconocedor manuscrito Kraken PP-OCRv6 Medium, junto con su alfabeto. El paquete descargado ronda los 69 MB y se guarda en almacenamiento privado; la descarga requiere internet solo la primera vez. Después, el reconocimiento se ejecuta localmente y puede usarse sin conexión. Ninguna fotografía se envía a servidores y no hay coste por imagen. El reconocedor Kraken está publicado bajo Apache-2.0 y admite varios idiomas, incluido español; su precisión puede variar con la letra y la calidad de la fotografía. Revisa siempre la transcripción antes de generar la escritura.
+Scribia descarga bajo demanda el detector de renglones PP-OCRv6 Small y el reconocedor manuscrito Kraken PP-OCRv6 Medium de la implementación Android de FPInk, junto con su alfabeto. Los archivos se guardan en almacenamiento privado; el conjunto ocupa aproximadamente 74 MB; la descarga requiere internet solo la primera vez. Después, el reconocimiento se ejecuta localmente y puede usarse sin conexión. Ninguna fotografía se envía a servidores y no hay coste por imagen. El reconocedor Kraken está publicado bajo Apache-2.0 y admite varios idiomas, incluido español; su precisión puede variar con la letra y la calidad de la fotografía. Revisa siempre la transcripción antes de generar la escritura.
 
 Nota de tamaño: el modelo ya estaba fuera del APK en la versión anterior. Este cambio reduce la descarga de modelos manuscritos y sustituye el reconocedor, pero no reduce por sí solo el APK base; su tamaño también depende del runtime Python/Chaquopy y de las bibliotecas nativas que Scribia necesita.
 
