@@ -689,7 +689,7 @@ object CTCDecoder {
 
 object DBPostProcessor {
     private const val MIN_SIZE_BEFORE_UNCLIP = 3f
-    private const val MIN_SIZE_AFTER_UNCLIP = 5f
+    private const val MIN_SIZE_AFTER_UNCLIP = 3f
 
     fun process(
         pred: FloatArray,
