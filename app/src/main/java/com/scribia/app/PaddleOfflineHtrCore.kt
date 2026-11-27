@@ -219,6 +219,15 @@ class RecognitionEngine(
         val (outputData, outputShape) = ortManager.runRecognition(preResult.tensorData, preResult.shape)
         val inferenceMs = System.currentTimeMillis() - infStart
 
+        // PaddleOCR CTC layout: blank + charset + final space class.
+        if (
+            outputShape.size != 3 ||
+            outputShape[0] != crops.size.toLong() ||
+            outputShape[2] != characterList.size.toLong() + 1L
+        ) {
+            throw OCRError.DecodeError("La salida del reconocedor no coincide con el alfabeto descargado.")
+        }
+
         // Postprocess (CTC decode)
         val postStart = System.currentTimeMillis()
         val decoded = CTCDecoder.decode(outputData, outputShape, characterList)
@@ -1412,10 +1421,10 @@ object ImageUtils {
             newW = (newW * ratio).toInt()
         }
 
-        // PP-OCRv6 small detector rounds each resized side to the nearest multiple of 32.
-        // Flooring both dimensions biases the aspect ratio and can shrink thin handwriting lines.
-        newH = maxOf(((newH + 16) / 32) * 32, 32)
-        newW = maxOf(((newW + 16) / 32) * 32, 32)
+        // DocScanner's PP-OCRv5 detector scales the long side to 960,
+        // then floors each dimension to a multiple of 32.
+        newH = maxOf((newH / 32) * 32, 32)
+        newW = maxOf((newW / 32) * 32, 32)
         val dst = Mat()
         Imgproc.resize(src, dst, Size(newW.toDouble(), newH.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
         return dst
