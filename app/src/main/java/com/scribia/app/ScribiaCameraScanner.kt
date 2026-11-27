@@ -114,13 +114,17 @@ internal fun ScribiaCameraScannerDialog(
                             mainExecutor.execute { processingMessage = message }
                         }
                         processingMessage = "Reconociendo escritura en español en el teléfono…"
-                        val recognized = withContext(Dispatchers.IO) {
+                        val rawRecognized = withContext(Dispatchers.IO) {
                             val bitmap = decodeUprightBitmap(photoFile)
                             try {
                                 ScribiaOfflineHtr(context, models).use { engine -> engine.recognize(bitmap) }
                             } finally {
                                 bitmap.recycle()
                             }
+                        }
+                        processingMessage = "Aplicando autocorrección de español…"
+                        val recognized = withContext(Dispatchers.IO) {
+                            SpanishContextOcrCorrector.correctText(context, rawRecognized)
                         }
                         if (recognized.isBlank()) {
                             cameraError = "No encontré renglones con suficiente claridad. Coloca la hoja completa, acerca un poco la cámara y evita sombras o desenfoque."
