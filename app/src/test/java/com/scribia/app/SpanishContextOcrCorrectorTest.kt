@@ -56,6 +56,18 @@ class SpanishContextOcrCorrectorTest {
     }
 
     @Test
+    fun correctsTwoEditOcrTypoWithOneClearDictionaryCandidate() {
+        val words = """
+            perspectiva 90000
+        """.trimIndent()
+        val dictionaryOnly = SpanishContextOcrCorrector.modelFromText(words, "")
+        assertEquals(
+            "perspectiva",
+            SpanishContextOcrCorrector.correctText("prespectiva", dictionaryOnly)
+        )
+    }
+
+    @Test
     fun correctsCommonSpanishSpellingErrors() {
         val words = """
             conocer 90000
