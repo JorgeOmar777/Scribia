@@ -32,3 +32,15 @@ Model card and interface details: https://huggingface.co/wycliffeassociates/docs
 - ONNX Runtime for Android: https://github.com/microsoft/onnxruntime — MIT License.
 - OpenCV Android bindings: https://github.com/QuickBirdEng/opencv-android — Maven artifact `com.quickbirdstudios:opencv:4.5.3.0`, Apache License 2.0.
 - AndroidX Camera and ExifInterface are distributed under their respective AndroidX / Google open-source terms.
+
+## Spanish word-frequency dictionary for OCR post-correction
+
+Scribia bundles the Spanish 50,000-word frequency list from the FrequencyWords project:
+
+- Project: https://github.com/hermitdave/FrequencyWords
+- Source file: `content/2016/es/es_50k.txt`
+- Pinned source commit: `525f9b560de45753a5ea01069454e72e9aa541c6`
+- Dataset content license: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), as stated by the project README.
+- Dataset file in Scribia: `app/src/main/assets/dictionaries/es_50k.txt`
+
+The dictionary is used locally to suggest conservative corrections for OCR tokens that are not recognized Spanish words. The original frequency values are retained.
