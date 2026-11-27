@@ -54,4 +54,4 @@ Scribia bundles the 50,000 most frequent ordered Spanish word pairs from the pre
 - Dataset license: Creative Commons Attribution (CC BY), as stated by the source project.
 - Bundled file: `app/src/main/assets/dictionaries/es_bigrams_50k.txt`
 
-These resources are processed locally. The corrector uses the dictionary to propose near-spelling candidates and the bigram counts to check whether each candidate fits both neighboring words. It does not replace the original OCR engine and leaves uncertain tokens unchanged.
+These resources are processed locally. A SymSpell-style delete index finds nearby Spanish spellings; word frequency supplies the default ranking, while available bigram counts improve the choice using neighboring words. The corrector does not replace the original OCR engine and protects likely proper names and valid words that already fit their context.
