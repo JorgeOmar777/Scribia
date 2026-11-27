@@ -335,14 +335,15 @@ internal object SpanishContextOcrCorrector {
             if (distance > 1) return@forEach
             val entries = model.wordsByFolded[candidateFolded].orEmpty()
             entries.forEach { entry ->
-                if (entry.word == originalLower) return@forEach
-                when {
-                    distance < nearestDistance -> {
-                        nearestDistance = distance
-                        nearest.clear()
-                        nearest.add(entry)
+                if (entry.word != originalLower) {
+                    when {
+                        distance < nearestDistance -> {
+                            nearestDistance = distance
+                            nearest.clear()
+                            nearest.add(entry)
+                        }
+                        distance == nearestDistance -> nearest.add(entry)
                     }
-                    distance == nearestDistance -> nearest.add(entry)
                 }
             }
         }
@@ -355,16 +356,18 @@ internal object SpanishContextOcrCorrector {
         for (length in (folded.length - maxDistance).coerceAtLeast(1)..(folded.length + maxDistance)) {
             val entries = model.wordsByLength[length] ?: continue
             entries.forEach { entry ->
-                if (entry.word == originalLower) return@forEach
-                val distance = editDistanceAtMost(folded, entry.folded, maxDistance)
-                if (distance > maxDistance) return@forEach
-                when {
-                    distance < nearestDistance -> {
-                        nearestDistance = distance
-                        nearest.clear()
-                        nearest.add(entry)
+                if (entry.word != originalLower) {
+                    val distance = editDistanceAtMost(folded, entry.folded, maxDistance)
+                    if (distance <= maxDistance) {
+                        when {
+                            distance < nearestDistance -> {
+                                nearestDistance = distance
+                                nearest.clear()
+                                nearest.add(entry)
+                            }
+                            distance == nearestDistance -> nearest.add(entry)
+                        }
                     }
-                    distance == nearestDistance -> nearest.add(entry)
                 }
             }
         }
