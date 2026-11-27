@@ -18,6 +18,7 @@ class SpanishContextOcrCorrectorTest {
             bonita 20000
             y 90000
             a 80000
+            q 3023
         """.trimIndent()
 
         val bigrams = listOf(
