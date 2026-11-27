@@ -1,6 +1,5 @@
 package com.scribia.app
 
-import android.net.Uri
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -31,9 +30,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -53,20 +49,12 @@ internal fun ScribiaCameraScannerDialog(
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
-    val recognizer = remember {
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    }
-
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var isProcessing by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf("") }
     var processingMessage by remember { mutableStateOf("Procesando imagen…") }
     val cameraProviderFuture = remember(context) {
         ProcessCameraProvider.getInstance(context)
-    }
-
-    DisposableEffect(recognizer) {
-        onDispose { recognizer.close() }
     }
 
     DisposableEffect(cameraProviderFuture, lifecycleOwner, previewView) {
@@ -109,46 +97,23 @@ internal fun ScribiaCameraScannerDialog(
         }
     }
 
-    fun captureAndRead(handwriting: Boolean) {
+    fun captureAndRead() {
         val capture = imageCapture ?: return
         if (isProcessing) return
         isProcessing = true
         cameraError = ""
-        processingMessage = if (handwriting) "Preparando lector de apuntes en español…" else "Leyendo texto impreso…" 
+        processingMessage = "Preparando lector manuscrito en español…"
         val photoFile = File(context.cacheDir, "scribia_scan_" + System.currentTimeMillis() + ".jpg")
         val output = ImageCapture.OutputFileOptions.Builder(photoFile).build()
 
         capture.takePicture(output, cameraExecutor, object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                if (!handwriting) {
-                    val image = runCatching { InputImage.fromFilePath(context, Uri.fromFile(photoFile)) }
-                        .getOrElse {
-                            photoFile.delete()
-                            mainExecutor.execute { isProcessing = false; cameraError = "No se pudo abrir la foto. Intenta tomarla otra vez." }
-                            return
-                        }
-                    recognizer.process(image)
-                        .addOnSuccessListener(mainExecutor) { result ->
-                            photoFile.delete()
-                            isProcessing = false
-                            val recognized = result.text.trim()
-                            if (recognized.isBlank()) cameraError = "No encontré texto. Acerca la cámara, mejora la luz y vuelve a intentarlo."
-                            else onTextRecognized(recognized)
-                        }
-                        .addOnFailureListener(mainExecutor) {
-                            photoFile.delete()
-                            isProcessing = false
-                            cameraError = "No se pudo leer el texto de esta foto. Intenta con una imagen más enfocada."
-                        }
-                    return
-                }
-
                 scope.launch {
                     try {
                         val models = HtrModelRepository.ensureDownloaded(context) { message ->
                             mainExecutor.execute { processingMessage = message }
                         }
-                        processingMessage = "Reconociendo manuscrito en español en el teléfono…"
+                        processingMessage = "Reconociendo escritura en español en el teléfono…"
                         val recognized = withContext(Dispatchers.IO) {
                             val bitmap = decodeUprightBitmap(photoFile)
                             try {
@@ -158,10 +123,13 @@ internal fun ScribiaCameraScannerDialog(
                             }
                         }
                         if (recognized.isBlank()) {
-                            cameraError = "No detecté renglones manuscritos con suficiente claridad. Aplana la hoja, llena el encuadre y evita sombras o movimiento."
-                        } else onTextRecognized(recognized)
+                            cameraError = "No encontré renglones con suficiente claridad. Coloca la hoja completa, acerca un poco la cámara y evita sombras o desenfoque."
+                        } else {
+                            onTextRecognized(recognized)
+                        }
                     } catch (exception: Exception) {
-                        cameraError = exception.message ?: "No se pudo reconocer la escritura manuscrita."
+                        cameraError = exception.message
+                            ?: "No se pudo reconocer la escritura manuscrita. Intenta con otra foto."
                     } finally {
                         photoFile.delete()
                         isProcessing = false
@@ -198,7 +166,7 @@ internal fun ScribiaCameraScannerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Escanear texto", color = Color.White, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text("Escanear escritura", color = Color.White, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         Text("Coloca la hoja dentro del encuadre", color = Color(0xFFB8C0DF), fontSize = 12.sp)
                     }
                     IconButton(onClick = onDismiss) {
@@ -229,7 +197,7 @@ internal fun ScribiaCameraScannerDialog(
                 }
 
                 Text(
-                    "Lector de apuntes manuscritos en español con Kraken. Descarga sus modelos una vez (aprox. 74 MB); después procesa la foto en el teléfono, sin subirla a servidores.",
+                    "Reconocimiento manuscrito en español. La primera vez descarga sus modelos (aprox. 78 MB); después procesa tus fotos en el teléfono, sin subirlas a servidores. Encuadra la hoja completa y procura tener buena luz.",
                     color = Color(0xFFB8C0DF),
                     fontSize = 12.sp,
                     lineHeight = 17.sp
@@ -239,20 +207,8 @@ internal fun ScribiaCameraScannerDialog(
                     Text(cameraError, color = Color(0xFFFFB4AB), fontSize = 12.sp)
                 }
 
-                OutlinedButton(
-                    onClick = { captureAndRead(handwriting = false) },
-                    enabled = imageCapture != null && !isProcessing,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFB8C0DF))
-                ) {
-                    Icon(Icons.Default.PhotoCamera, contentDescription = null)
-                    Spacer(Modifier.width(9.dp))
-                    Text("Leer texto impreso")
-                }
-
                 Button(
-                    onClick = { captureAndRead(handwriting = true) },
+                    onClick = { captureAndRead() },
                     enabled = imageCapture != null && !isProcessing,
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                     shape = RoundedCornerShape(14.dp),
@@ -260,7 +216,7 @@ internal fun ScribiaCameraScannerDialog(
                 ) {
                     Icon(Icons.Default.PhotoCamera, contentDescription = null)
                     Spacer(Modifier.width(9.dp))
-                    Text("Reconocer manuscrito en español", fontWeight = FontWeight.Bold)
+                    Text("Escanear escritura", fontWeight = FontWeight.Bold)
                 }
             }
         }
