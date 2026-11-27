@@ -193,7 +193,9 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
 
     init {
         check(OpenCVUtils.init(context)) {
-            "No se pudo iniciar el motor de imágenes del teléfono."
+            val detail = OpenCVUtils.initializationError
+                ?: "La biblioteca nativa no está disponible para este dispositivo."
+            "No se pudo iniciar el motor de imágenes de Scribia. Detalle: $detail"
         }
 
         val manager = ORTSessionManager(
