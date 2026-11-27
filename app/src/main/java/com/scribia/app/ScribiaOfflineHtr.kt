@@ -269,7 +269,7 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
             }
 
             val rawText = lines.joinToString("\n")
-            // Preserve the OCR output unless neighboring words strongly support a correction.
+            // Correct likely spelling errors after OCR; uncertain words and names remain editable in review.
             return SpanishContextOcrCorrector.correctText(appContext, rawText)
         } finally {
             source.release()
