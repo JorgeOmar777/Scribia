@@ -1412,9 +1412,10 @@ object ImageUtils {
             newW = (newW * ratio).toInt()
         }
 
-        // Match the pinned PP-OCRv5 detector preprocessing: floor to a multiple of 32.
-        newH = maxOf((newH / 32) * 32, 32)
-        newW = maxOf((newW / 32) * 32, 32)
+        // PP-OCRv6 small detector rounds each resized side to the nearest multiple of 32.
+        // Flooring both dimensions biases the aspect ratio and can shrink thin handwriting lines.
+        newH = maxOf(((newH + 16) / 32) * 32, 32)
+        newW = maxOf(((newW + 16) / 32) * 32, 32)
         val dst = Mat()
         Imgproc.resize(src, dst, Size(newW.toDouble(), newH.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
         return dst
