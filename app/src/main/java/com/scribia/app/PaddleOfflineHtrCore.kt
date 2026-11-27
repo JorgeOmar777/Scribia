@@ -19,6 +19,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
+import org.opencv.android.OpenCVLoader
 import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.CvType
@@ -1483,16 +1484,39 @@ object MathUtils {
 
 object OpenCVUtils {
 
+    @Volatile
     private var initialized = false
 
+    @Volatile
+    var initializationError: String? = null
+        private set
+
+    @Synchronized
     fun init(context: Context): Boolean {
         if (initialized) return true
-        try {
-            System.loadLibrary("opencv_java4")
-            initialized = true
-        } catch (e: UnsatisfiedLinkError) {
-            Log.e("OpenCVUtils", "Failed to initialize OpenCV: ${e.message}")
+
+        return try {
+            // QuickBird's Android artifact provides OpenCVLoader.initDebug(), which loads
+            // the packaged JNI library and runs OpenCV's native initialization routine.
+            initialized = OpenCVLoader.initDebug()
+            if (initialized) {
+                // Touch the native API so a partially loaded library cannot be reported
+                // as ready when its JNI bindings are not usable.
+                Core.getBuildInformation()
+                initializationError = null
+                Log.i("OpenCVUtils", "OpenCV loaded successfully.")
+            } else {
+                initializationError =
+                    "OpenCVLoader.initDebug() devolvió false. Comprueba que libopencv_java4.so esté empaquetada para arm64-v8a."
+                Log.e("OpenCVUtils", initializationError ?: "OpenCV initialization failed.")
+            }
+            initialized
+        } catch (failure: Throwable) {
+            initialized = false
+            initializationError =
+                "${failure.javaClass.simpleName}: ${failure.message ?: "sin detalles"}"
+            Log.e("OpenCVUtils", "Failed to initialize OpenCV", failure)
+            false
         }
-        return initialized
     }
 }
