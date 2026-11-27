@@ -187,6 +187,7 @@ internal object HtrModelRepository {
 }
 
 internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : Closeable {
+    private val appContext = context.applicationContext
     private val sessionManager: ORTSessionManager
     private val detectionEngine: DetectionEngine
     private val recognitionEngine: RecognitionEngine
@@ -261,7 +262,12 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
                         recognized,
                         java.text.Normalizer.Form.NFC
                     ).trim()
-                    if (line.isNotBlank()) lines.add(line)
+                    if (line.isNotBlank()) {
+                        // Correct only clear single-word OCR misspellings using the offline
+                        // Spanish frequency lexicon. Unknown names and valid words are preserved.
+                        val correctedLine = SpanishOcrCorrector.correctLine(appContext, line)
+                        lines.add(correctedLine)
+                    }
                 } finally {
                     crop.release()
                 }
