@@ -216,12 +216,15 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
 
             val config = PaddleOCRConfig(
                 detImgMode = "BGR",
-                detLimitSideLen = 960,
+                // Notebook pages contain small handwriting; 960px can erase thin strokes
+                // when the full sheet is resized before text detection.
+                detLimitSideLen = 1280,
                 detLimitType = "resize_long",
-                detMaxSideLimit = 960,
-                detThresh = 0.3f,
-                detBoxThresh = 0.55f,
-                detUnclipRatio = 1.5f,
+                detMaxSideLimit = 1280,
+                // Slightly more sensitive thresholds help retain faint pencil/pen lines.
+                detThresh = 0.25f,
+                detBoxThresh = 0.50f,
+                detUnclipRatio = 1.6f,
                 detMaxCandidates = 3000,
                 detUseDilation = false,
                 detScoreMode = "slow",
