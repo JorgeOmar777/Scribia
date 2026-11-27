@@ -32,3 +32,26 @@ Model card and interface details: https://huggingface.co/wycliffeassociates/docs
 - ONNX Runtime for Android: https://github.com/microsoft/onnxruntime — MIT License.
 - OpenCV Android bindings: https://github.com/QuickBirdEng/opencv-android — Maven artifact `com.quickbirdstudios:opencv:4.5.3.0`, Apache License 2.0.
 - AndroidX Camera and ExifInterface are distributed under their respective AndroidX / Google open-source terms.
+
+
+## Spanish word-frequency dictionary
+
+Scribia bundles a Spanish 50,000-word frequency list from the FrequencyWords project:
+
+- Project: https://github.com/hermitdave/FrequencyWords
+- Source file: `content/2016/es/es_50k.txt`
+- Pinned source commit: `525f9b560de45753a5ea01069454e72e9aa541c6`
+- Dataset license: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), as stated by the source project.
+- Bundled file: `app/src/main/assets/dictionaries/es_50k.txt`
+
+## Spanish contextual bigram frequencies
+
+Scribia bundles the 50,000 most frequent ordered Spanish word pairs from the predictive-bigrams project:
+
+- Project: https://github.com/synth-inc/predictive-bigrams
+- Source file: `data/es_bigrams_50k.txt`
+- Source corpus: Leipzig Corpora Collection, University of Leipzig.
+- Dataset license: Creative Commons Attribution (CC BY), as stated by the source project.
+- Bundled file: `app/src/main/assets/dictionaries/es_bigrams_50k.txt`
+
+These resources are processed locally. The corrector uses the dictionary to propose near-spelling candidates and the bigram counts to check whether each candidate fits both neighboring words. It does not replace the original OCR engine and leaves uncertain tokens unchanged.

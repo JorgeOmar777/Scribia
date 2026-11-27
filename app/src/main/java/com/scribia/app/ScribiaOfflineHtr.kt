@@ -187,6 +187,7 @@ internal object HtrModelRepository {
 }
 
 internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : Closeable {
+    private val appContext = context.applicationContext
     private val sessionManager: ORTSessionManager
     private val detectionEngine: DetectionEngine
     private val recognitionEngine: RecognitionEngine
@@ -267,7 +268,9 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
                 }
             }
 
-            return lines.joinToString("\n")
+            val rawText = lines.joinToString("\n")
+            // Preserve the OCR output unless neighboring words strongly support a correction.
+            return SpanishContextOcrCorrector.correctText(appContext, rawText)
         } finally {
             source.release()
         }

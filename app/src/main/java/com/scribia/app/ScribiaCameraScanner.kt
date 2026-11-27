@@ -238,7 +238,7 @@ internal fun ScribiaScanReviewDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Revisa la transcripción y corrige cualquier palabra que se haya leído mal. Al usarlo, reemplazará el contenido actual del campo de texto.",
+                    "Scribia corrige automáticamente solo errores respaldados por las palabras cercanas. Revisa nombres propios, términos técnicos y cualquier palabra dudosa. Al usarlo, reemplazará el contenido actual del campo de texto.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
