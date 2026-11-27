@@ -97,7 +97,10 @@ jobs:
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
           echo "Checking that the APK contains OpenCV for arm64-v8a..."
-          unzip -l "$APK" | grep -E 'lib/arm64-v8a/libopencv_java4\\.so        shell: bash
+          unzip -l "$APK" | grep -F 'lib/arm64-v8a/libopencv_java4.so'
+
+      - name: Publish or update the stable APK download
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
