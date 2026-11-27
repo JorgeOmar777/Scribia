@@ -8,11 +8,11 @@ import kotlin.math.abs
 import kotlin.math.ln
 
 /**
- * Conservative, fully offline OCR post-correction.
+ * Offline Spanish OCR post-correction.
  *
- * A replacement must be a plausible Spanish dictionary word and fit the bigram
- * context on BOTH sides. Uncertain words, names, numbers and unsupported terms
- * remain exactly as OCR produced them.
+ * Uses a SymSpell-style delete index to find nearby dictionary words, then ranks
+ * them by frequency and the available left/right word context. A typo can still
+ * be corrected when one or both bigram counts are missing from the small corpus.
  */
 internal object SpanishContextOcrCorrector {
     private const val TAG = "SpanishContextOcrCorrector"
@@ -31,6 +31,7 @@ internal object SpanishContextOcrCorrector {
         val wordsByLength: Map<Int, List<Entry>>,
         val wordsByFolded: Map<String, List<Entry>>,
         val wordFrequency: Map<String, Long>,
+        val deleteIndex: Map<String, Set<String>>,
         val bigrams: Map<String, Map<String, Long>>
     )
 
@@ -50,7 +51,7 @@ internal object SpanishContextOcrCorrector {
         return try {
             correctText(text, loadModel(context.applicationContext))
         } catch (failure: Exception) {
-            Log.w(TAG, "No se pudo cargar el modelo contextual; se conserva el OCR original.", failure)
+            Log.w(TAG, "No se pudo cargar el modelo español; se conserva el OCR original.", failure)
             text
         }
     }
@@ -78,10 +79,31 @@ internal object SpanishContextOcrCorrector {
                 !containsSentenceBoundary(text, match.range.last + 1, it.range.first)
             }?.value?.lowercase(Locale.ROOT)
 
-            val sentenceStart = isSentenceStart(text, match.range.first)
-            val replacement = correctToken(match.value, left, right, sentenceStart, model)
-            output.append(replacement)
-            copiedThrough = match.range.last + 1
+            val replacement = correctToken(
+                original = match.value,
+                left = left,
+                right = right,
+                previous = previous,
+                next = next,
+                text = text,
+                sentenceStart = isSentenceStart(text, match.range.first),
+                model = model
+            )
+
+            if (replacement == null) {
+                // Remove a stray one-letter OCR fragment without leaving doubled spaces.
+                while (output.isNotEmpty() && output.last() in charArrayOf(' ', '\t')) {
+                    output.setLength(output.length - 1)
+                }
+                output.append(' ')
+                copiedThrough = match.range.last + 1
+                while (copiedThrough < text.length && text[copiedThrough] in charArrayOf(' ', '\t')) {
+                    copiedThrough++
+                }
+            } else {
+                output.append(replacement)
+                copiedThrough = match.range.last + 1
+            }
         }
 
         output.append(text, copiedThrough, text.length)
@@ -95,7 +117,7 @@ internal object SpanishContextOcrCorrector {
             if (parts.size == 2) {
                 val word = Normalizer.normalize(parts[0].lowercase(Locale.ROOT), Normalizer.Form.NFC)
                 val frequency = parts[1].toLongOrNull() ?: 0L
-                if (frequency > 0L && word.length >= 2 && word.all { it.isLetter() }) {
+                if (frequency > 0L && word.isNotEmpty() && word.all { it.isLetter() }) {
                     val entry = Entry(word, fold(word), frequency)
                     val current = entriesByWord[word]
                     if (current == null || frequency > current.frequency) {
@@ -110,6 +132,17 @@ internal object SpanishContextOcrCorrector {
         entriesByWord.values.forEach { entry ->
             wordsByFolded.getOrPut(entry.folded) { ArrayList() }.add(entry)
             wordsByLength.getOrPut(entry.folded.length) { ArrayList() }.add(entry)
+        }
+
+        // SymSpell-style index: each dictionary spelling and all one-character deletes.
+        // It stays much smaller than indexing every two-character deletion for every word.
+        val mutableDeleteIndex = HashMap<String, MutableSet<String>>()
+        wordsByFolded.keys.forEach { folded ->
+            mutableDeleteIndex.getOrPut(folded) { LinkedHashSet() }.add(folded)
+            for (index in folded.indices) {
+                val deleted = folded.removeRange(index, index + 1)
+                mutableDeleteIndex.getOrPut(deleted) { LinkedHashSet() }.add(folded)
+            }
         }
 
         val bigrams = HashMap<String, MutableMap<String, Long>>()
@@ -135,6 +168,7 @@ internal object SpanishContextOcrCorrector {
             },
             wordsByFolded = wordsByFolded,
             wordFrequency = entriesByWord.mapValues { it.value.frequency },
+            deleteIndex = mutableDeleteIndex.mapValues { (_, values) -> values.toSet() },
             bigrams = bigrams
         )
     }
@@ -160,51 +194,149 @@ internal object SpanishContextOcrCorrector {
         }
     }
 
+    /**
+     * Returns null only for a clearly isolated one-letter OCR fragment.
+     * Common one-letter Spanish words (a, y, o, etc.) are in the dictionary and stay.
+     */
     private fun correctToken(
         original: String,
         left: String?,
         right: String?,
+        previous: MatchResult?,
+        next: MatchResult?,
+        text: String,
         sentenceStart: Boolean,
         model: Model
-    ): String {
+    ): String? {
+        val originalLower = original.lowercase(Locale.ROOT)
+
+        if (shouldRemoveNoiseLetter(original, originalLower, left, right, previous, next, text, model)) {
+            return null
+        }
+
         if (
-            left == null || right == null ||
             original.length < 3 ||
             original.any { it.isDigit() || it == '\'' || it == '’' } ||
             isAllCaps(original) ||
             (original.firstOrNull()?.isUpperCase() == true && !sentenceStart)
         ) return original
 
-        val originalLower = original.lowercase(Locale.ROOT)
         val folded = fold(originalLower)
-        val isKnown = model.wordsByFolded.containsKey(folded)
+        val isKnown = model.wordFrequency.containsKey(originalLower)
+        val originalLeft = left?.let { pairFrequency(model, it, originalLower) } ?: 0L
+        val originalRight = right?.let { pairFrequency(model, originalLower, it) } ?: 0L
 
-        val originalLeft = pairFrequency(model, left, originalLower)
-        val originalRight = pairFrequency(model, originalLower, right)
+        // A known spelling already supported by both neighboring words is not disturbed.
+        if (isKnown && originalLeft >= 21L && originalRight >= 21L) return original
 
-        // If a rare name or specialist term already fits both neighboring words,
-        // do not replace it just because it is absent from the general dictionary.
-        if (!isKnown && originalLeft >= 40L && originalRight >= 40L) return original
+        val (nearestDistance, nearest) = findNearestCandidates(
+            folded = folded,
+            originalLower = originalLower,
+            allowTwoEdits = !isKnown && folded.length >= 8,
+            model = model
+        )
+        if (nearest.isEmpty()) return original
 
-        // A common, already-valid word with strong support on both sides is left alone.
-        if (isKnown && originalLeft >= 500L && originalRight >= 500L) return original
+        val candidates = nearest.map { entry ->
+            val leftCount = left?.let { pairFrequency(model, it, entry.word) } ?: 0L
+            val rightCount = right?.let { pairFrequency(model, entry.word, it) } ?: 0L
+            // Frequency gives a useful default when bigram coverage is missing.
+            // Available context gets a strong vote, but a missing pair is not a veto.
+            val score = 0.55 * ln(entry.frequency.toDouble() + 1.0) +
+                0.95 * ln(leftCount.toDouble() + 1.0) +
+                0.95 * ln(rightCount.toDouble() + 1.0) -
+                0.9 * nearestDistance
+            Candidate(entry, nearestDistance, leftCount, rightCount, score)
+        }.sortedByDescending { it.score }
 
-        val maxDistance = when {
-            isKnown -> 1
-            folded.length >= 8 -> 2
-            else -> 1
+        val best = candidates.firstOrNull() ?: return original
+        val second = candidates.getOrNull(1)
+
+        if (isKnown) {
+            // A valid word changes only when another spelling fits BOTH sides much better.
+            if (best.leftCount == 0L || best.rightCount == 0L) return original
+            val contextGain = ln((best.leftCount.toDouble() + 1.0) /
+                (originalLeft.toDouble() + 1.0)) +
+                ln((best.rightCount.toDouble() + 1.0) /
+                    (originalRight.toDouble() + 1.0))
+            if (contextGain < ln(4.0)) return original
+            if (second != null && best.score - second.score < 0.25) return original
+        } else {
+            if (best.entry.frequency < 250L) return original
+
+            if (nearestDistance >= 2) {
+                // Two edits are riskier: require evidence on each side, plus a strong word.
+                if (
+                    best.leftCount == 0L || best.rightCount == 0L ||
+                    best.entry.frequency < 1_000L ||
+                    (second != null && best.score - second.score < ln(2.0))
+                ) return original
+            } else {
+                val hasContext = best.leftCount > 0L || best.rightCount > 0L
+                if (second != null) {
+                    val requiredLead = if (hasContext) 0.25 else 0.30
+                    if (best.score - second.score < requiredLead) return original
+                }
+            }
         }
 
-        var nearestDistance = maxDistance + 1
+        return preserveCase(original, best.entry.word)
+    }
+
+    private fun shouldRemoveNoiseLetter(
+        original: String,
+        originalLower: String,
+        left: String?,
+        right: String?,
+        previous: MatchResult?,
+        next: MatchResult?,
+        text: String,
+        model: Model
+    ): Boolean {
+        if (
+            original.length != 1 ||
+            original.first().isUpperCase() ||
+            model.wordFrequency.containsKey(originalLower) ||
+            left == null || right == null ||
+            previous == null || next == null
+        ) return false
+
+        val leftGap = text.substring(previous.range.last + 1, text.indexOf(original, previous.range.last + 1)
+            .takeIf { it >= 0 } ?: previous.range.last + 1)
+        val rightGapStart = text.indexOf(original, previous.range.last + 1)
+            .takeIf { it >= 0 } ?: return false
+        val rightGap = text.substring(rightGapStart + original.length, next.range.first)
+
+        // Only remove a lowercase letter separated from words by horizontal whitespace.
+        if (
+            leftGap.isEmpty() || rightGap.isEmpty() ||
+            leftGap.any { it != ' ' && it != '\t' } ||
+            rightGap.any { it != ' ' && it != '\t' }
+        ) return false
+
+        return pairFrequency(model, left, originalLower) == 0L &&
+            pairFrequency(model, originalLower, right) == 0L
+    }
+
+    private fun findNearestCandidates(
+        folded: String,
+        originalLower: String,
+        allowTwoEdits: Boolean,
+        model: Model
+    ): Pair<Int, List<Entry>> {
+        val possibleFolded = LinkedHashSet<String>()
+        deleteKeys(folded, maxDeletes = 1).forEach { key ->
+            model.deleteIndex[key]?.let { possibleFolded.addAll(it) }
+        }
+
+        var nearestDistance = 2
         val nearest = ArrayList<Entry>()
-
-        for (length in (folded.length - maxDistance)..(folded.length + maxDistance)) {
-            val entries = model.wordsByLength[length] ?: continue
-            for (entry in entries) {
-                if (entry.word == originalLower) continue
-                val distance = editDistanceAtMost(folded, entry.folded, maxDistance)
-                if (distance > maxDistance) continue
-
+        possibleFolded.forEach { candidateFolded ->
+            val distance = editDistanceAtMost(folded, candidateFolded, 1)
+            if (distance > 1) return@forEach
+            val entries = model.wordsByFolded[candidateFolded].orEmpty()
+            entries.forEach { entry ->
+                if (entry.word == originalLower) return@forEach
                 when {
                     distance < nearestDistance -> {
                         nearestDistance = distance
@@ -216,56 +348,39 @@ internal object SpanishContextOcrCorrector {
             }
         }
 
-        if (nearest.isEmpty()) return original
+        if (nearest.isNotEmpty()) return nearestDistance to nearest
+        if (!allowTwoEdits) return 3 to emptyList()
 
-        val supportFloor = when {
-            nearestDistance >= 2 -> 200L
-            isKnown -> 100L
-            else -> 30L
-        }
-
-        val candidates = nearest.mapNotNull { entry ->
-            val leftCount = pairFrequency(model, left, entry.word)
-            val rightCount = pairFrequency(model, entry.word, right)
-            if (leftCount < supportFloor || rightCount < supportFloor) {
-                null
-            } else {
-                val score = ln(leftCount.toDouble() + 1.0) +
-                    ln(rightCount.toDouble() + 1.0) +
-                    0.12 * ln(entry.frequency.toDouble() + 1.0)
-                Candidate(entry, nearestDistance, leftCount, rightCount, score)
+        nearestDistance = 3
+        val maxDistance = 2
+        for (length in (folded.length - maxDistance).coerceAtLeast(1)..(folded.length + maxDistance)) {
+            val entries = model.wordsByLength[length] ?: continue
+            entries.forEach { entry ->
+                if (entry.word == originalLower) return@forEach
+                val distance = editDistanceAtMost(folded, entry.folded, maxDistance)
+                if (distance > maxDistance) return@forEach
+                when {
+                    distance < nearestDistance -> {
+                        nearestDistance = distance
+                        nearest.clear()
+                        nearest.add(entry)
+                    }
+                    distance == nearestDistance -> nearest.add(entry)
+                }
             }
-        }.sortedByDescending { it.score }
-
-        val best = candidates.firstOrNull() ?: return original
-        val secondScore = candidates.getOrNull(1)?.score ?: Double.NEGATIVE_INFINITY
-
-        if (nearestDistance >= 2) {
-            // Two-character edits are risky; require frequent evidence on both sides.
-            if (
-                best.leftCount < 200L || best.rightCount < 200L ||
-                best.entry.frequency < 1_000L ||
-                (secondScore.isFinite() && best.score - secondScore < ln(5.0))
-            ) return original
-        } else if (isKnown) {
-            val sourceScore = ln(originalLeft.toDouble() + 1.0) +
-                ln(originalRight.toDouble() + 1.0) +
-                0.12 * ln((model.wordFrequency[originalLower] ?: 0L).toDouble() + 1.0)
-            val requiredLead = if (originalLeft >= 100L && originalRight >= 100L) ln(5.0) else ln(8.0)
-            if (
-                best.leftCount < 100L || best.rightCount < 100L ||
-                best.score - sourceScore < requiredLead ||
-                (secondScore.isFinite() && best.score - secondScore < ln(1.7))
-            ) return original
-        } else {
-            // Unknown words require a clear best candidate, backed by both neighbors.
-            if (
-                best.entry.frequency < 250L ||
-                (secondScore.isFinite() && best.score - secondScore < ln(2.5))
-            ) return original
         }
+        return nearestDistance to nearest
+    }
 
-        return preserveCase(original, best.entry.word)
+    private fun deleteKeys(value: String, maxDeletes: Int): Set<String> {
+        val result = LinkedHashSet<String>()
+        result.add(value)
+        if (maxDeletes >= 1) {
+            for (first in value.indices) {
+                result.add(value.removeRange(first, first + 1))
+            }
+        }
+        return result
     }
 
     private fun pairFrequency(model: Model, previous: String, next: String): Long =
@@ -313,10 +428,6 @@ internal object SpanishContextOcrCorrector {
     }
 
     private fun preserveCase(original: String, replacement: String): String {
-        val letters = original.filter { it.isLetter() }
-        if (letters.length > 1 && letters == letters.uppercase(Locale.ROOT)) {
-            return replacement.uppercase(Locale.ROOT)
-        }
         if (original.firstOrNull()?.isUpperCase() == true) {
             return replacement.replaceFirstChar { it.titlecase(Locale.ROOT) }
         }
