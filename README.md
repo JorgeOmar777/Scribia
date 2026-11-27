@@ -79,6 +79,8 @@ Para futuras actualizaciones instalables sin desinstalar, mantén el mismo `appl
 
 ## Reconocimiento manuscrito gratuito
 
+La transcripción también pasa por un corrector ortográfico español local, con un diccionario de frecuencias de 50,000 palabras. Solo sustituye palabras que no reconoce como españolas y cuando encuentra una candidata muy cercana con una frecuencia claramente superior; conserva palabras válidas, números, abreviaturas en mayúsculas y palabras desconocidas que no puede corregir con seguridad. No es una IA que reescribe el párrafo ni entiende todos los contextos, por lo que la pantalla de revisión sigue siendo importante.
+
 Scribia descarga bajo demanda un conjunto compatible de DocScanner: detector de renglones PP-OCRv5 Mobile, reconocedor PP-OCRv6 Medium para escritura latina y su tabla de caracteres. El conjunto ocupa aproximadamente 78 MiB; la descarga requiere internet solo la primera vez. Después, el reconocimiento se ejecuta localmente y puede usarse sin conexión. Ninguna fotografía se envía a servidores y no hay coste por imagen. El modelo está publicado bajo Apache-2.0 y su ficha informa resultados en ejemplos manuscritos de español y francés; son mediciones del proveedor, no una garantía para todas las letras o condiciones de cámara. Revisa siempre la transcripción antes de generar la escritura.
 
 Para mejorar el reconocimiento de apuntes, encuadra la hoja completa, evita sombras fuertes y procura que la foto esté enfocada. La fuente digital de una tipografía no reproduce por sí sola las variaciones de la escritura a mano; una personalización posterior necesitaría ejemplos manuscritos acompañados por su transcripción correcta.
