@@ -25,9 +25,7 @@ internal data class ScribiaHtrModels(
 )
 
 internal object HtrModelRepository {
-    private const val DETECTOR_REVISION = "6309f00"
-    private const val DETECTOR_BASE_URL = "https://huggingface.co/wycliffeassociates/docscanner-ocr/resolve/$DETECTOR_REVISION"
-    private const val KRAKEN_BASE_URL = "https://raw.githubusercontent.com/MaxDac/fpink/9f208853705f3f2c4fef5f94f2875fa50cc1bb1f/recognition/models/src/main/assets/recognition/kraken"
+    private const val FPINK_BASE_URL = "https://raw.githubusercontent.com/MaxDac/fpink/9f208853705f3f2c4fef5f94f2875fa50cc1bb1f/recognition/models/src/main/assets/recognition"
 
 
     private data class Asset(
@@ -40,18 +38,18 @@ internal object HtrModelRepository {
     )
 
     private val assets = listOf(
-        Asset("det_model.onnx", "detector/det_model.onnx", "0c5eeee2", 1_000_000L, 8_000_000L, DETECTOR_BASE_URL),
-        Asset("kraken_recognition.onnx", "ppocrv6-medium-recognition.onnx", "12cfdbffa5e7243519120f177f26c716b924d9865e201b0fa459a0163979c95e", 64_204_317L, 64_204_317L, KRAKEN_BASE_URL),
-        Asset("kraken_alphabet.txt", "ppocrv6-medium-alphabet.txt", "0b7c71199be609f1ceedb20d0e2bc136ad8f2a0beee4bb80e6903b444b0560f9", 5_615L, 5_615L, KRAKEN_BASE_URL)
+        Asset("ppocrv6_small_detector.onnx", "ppocrv6/PP-OCRv6_small_det.onnx", "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e", 9_880_512L, 9_880_512L, FPINK_BASE_URL),
+        Asset("kraken_recognition.onnx", "kraken/ppocrv6-medium-recognition.onnx", "12cfdbffa5e7243519120f177f26c716b924d9865e201b0fa459a0163979c95e", 64_204_317L, 64_204_317L, FPINK_BASE_URL),
+        Asset("kraken_alphabet.txt", "kraken/ppocrv6-medium-alphabet.txt", "0b7c71199be609f1ceedb20d0e2bc136ad8f2a0beee4bb80e6903b444b0560f9", 5_615L, 5_615L, FPINK_BASE_URL)
     )
 
     suspend fun ensureDownloaded(context: Context, onProgress: (String) -> Unit): ScribiaHtrModels {
         return withContext(Dispatchers.IO) {
-            val modelDir = File(context.filesDir, "scribia/htr/kraken-ppocrv6-medium-01b574f")
+            val modelDir = File(context.filesDir, "scribia/htr/fpink-ppocrv6-small-kraken-v2")
             if (!modelDir.exists() && !modelDir.mkdirs()) error("No se pudo crear la carpeta para los modelos.")
             val ready = assets.associate { asset -> asset.fileName to ensureFile(modelDir, asset, onProgress) }
             ScribiaHtrModels(
-                detector = ready.getValue("det_model.onnx"),
+                detector = ready.getValue("ppocrv6_small_detector.onnx"),
                 recognizer = ready.getValue("kraken_recognition.onnx"),
                 charset = ready.getValue("kraken_alphabet.txt")
             )
@@ -153,15 +151,15 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
 
         val config = PaddleOCRConfig(
             detImgMode = "BGR",
-            detLimitSideLen = 960,
+            detLimitSideLen = 1280,
             detLimitType = "resize_long",
-            detMaxSideLimit = 960,
-            detThresh = 0.3f,
-            detBoxThresh = 0.6f,
-            detUnclipRatio = 1.5f,
+            detMaxSideLimit = 1280,
+            detThresh = 0.2f,
+            detBoxThresh = 0.45f,
+            detUnclipRatio = 1.4f,
             detMaxCandidates = 3000,
             detUseDilation = false,
-            detScoreMode = "fast",
+            detScoreMode = "slow",
             detBoxType = "quad",
             recScoreThresh = 0.0f,
             recBatchSize = 1
