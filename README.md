@@ -14,7 +14,7 @@ Este proyecto parte del ZIP **Escritor_a_Mano_Windows_Calculo_v19**. No reemplaz
 - En Nuevo cálculo, incluye el botón original «Copiar reglas para transcribir con IA».
 - Generación directa usando Python embebido con Chaquopy, sin iniciar procesos externos.
 - Escáner integrado con cámara: un solo botón para reconocer escritura manuscrita en español con un detector y reconocedor ONNX preparados para trabajar juntos.
-- Corrección contextual local en español: combina un diccionario de frecuencia con 50,000 pares de palabras y solo reemplaza un término cuando la alternativa encaja claramente con las palabras anterior y siguiente.
+- Corrector ortográfico automático local en español: busca palabras cercanas con un índice ligero tipo SymSpell, prioriza las formas frecuentes y aprovecha hasta 50,000 pares de palabras para escoger la alternativa más natural. Puede corregir errores comunes aunque falte contexto en el corpus y elimina letras aisladas que parecen ruido, sin tocar artículos breves ni nombres capitalizados.
 - El detector PP-OCRv5 y el reconocedor manuscrito PP-OCRv6 Latin de DocScanner se descargan juntos bajo demanda una sola vez (aprox. 78 MiB); se guardan en el almacenamiento privado y después las fotos se procesan en el teléfono, sin conexión ni envío a servidores.
 - Vista previa que se actualiza después de cada generación, navegación de páginas y visor ampliado a pantalla completa con zoom.
 - Editor táctil de renglones conectado al modelo de edición de v19: arrastre con previsualización translúcida en tiempo real, movimiento fino con el dedo o flechas, mover renglones siguientes, deshacer, rehacer, restablecer y aplicar cambios.
