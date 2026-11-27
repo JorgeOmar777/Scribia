@@ -205,6 +205,7 @@ internal object SpanishContextOcrCorrector {
         left: String?,
         right: String?,
         previous: MatchResult?,
+        current: MatchResult,
         next: MatchResult?,
         text: String,
         sentenceStart: Boolean,
@@ -212,7 +213,7 @@ internal object SpanishContextOcrCorrector {
     ): String? {
         val originalLower = original.lowercase(Locale.ROOT)
 
-        if (shouldRemoveNoiseLetter(original, originalLower, left, right, previous, next, text, model)) {
+        if (shouldRemoveNoiseLetter(original, originalLower, left, right, previous, current, next, text, model)) {
             return null
         }
 
