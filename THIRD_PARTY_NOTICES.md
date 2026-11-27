@@ -30,5 +30,5 @@ Model card and interface details: https://huggingface.co/wycliffeassociates/docs
 ## Runtime dependencies
 
 - ONNX Runtime for Android: https://github.com/microsoft/onnxruntime — MIT License.
-- OpenCV Android bindings: https://github.com/quickbirdstudios/opencv-android — see the dependency's published license.
+- OpenCV Android bindings: https://github.com/QuickBirdEng/opencv-android — Maven artifact `com.quickbirdstudios:opencv:4.5.3.0`, Apache License 2.0.
 - AndroidX Camera and ExifInterface are distributed under their respective AndroidX / Google open-source terms.
