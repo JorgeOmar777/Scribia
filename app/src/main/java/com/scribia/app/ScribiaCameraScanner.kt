@@ -229,7 +229,7 @@ internal fun ScribiaCameraScannerDialog(
                 }
 
                 Text(
-                    "Lector de apuntes manuscritos en español con Kraken. Descarga sus modelos una vez (aprox. 69 MB); después procesa la foto en el teléfono, sin subirla a servidores.",
+                    "Lector de apuntes manuscritos en español con Kraken. Descarga sus modelos una vez (aprox. 74 MB); después procesa la foto en el teléfono, sin subirla a servidores.",
                     color = Color(0xFFB8C0DF),
                     fontSize = 12.sp,
                     lineHeight = 17.sp
