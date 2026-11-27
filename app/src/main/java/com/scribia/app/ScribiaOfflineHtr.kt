@@ -187,7 +187,6 @@ internal object HtrModelRepository {
 }
 
 internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : Closeable {
-    private val appContext = context.applicationContext
     private val sessionManager: ORTSessionManager
     private val detectionEngine: DetectionEngine
     private val recognitionEngine: RecognitionEngine
@@ -268,9 +267,9 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
                 }
             }
 
-            val rawText = lines.joinToString("\n")
-            // Correct likely spelling errors after OCR; uncertain words and names remain editable in review.
-            return SpanishContextOcrCorrector.correctText(appContext, rawText)
+            // Return raw OCR here. The camera flow applies the Spanish autocorrector
+            // explicitly after all detected lines have been assembled. 
+            return lines.joinToString("\n")
         } finally {
             source.release()
         }
