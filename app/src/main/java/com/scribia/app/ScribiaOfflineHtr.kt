@@ -48,6 +48,13 @@ internal object HtrModelRepository {
             val modelDir = File(context.filesDir, "scribia/htr/fpink-ppocrv6-small-kraken-v2")
             if (!modelDir.exists() && !modelDir.mkdirs()) error("No se pudo crear la carpeta para los modelos.")
             val ready = assets.associate { asset -> asset.fileName to ensureFile(modelDir, asset, onProgress) }
+
+            // Remove the previous experimental model caches only after the replacement is
+            // fully downloaded and verified, so an interrupted update never breaks scanning.
+            listOf("kraken-ppocrv6-medium-01b574f", "wycliffe-6309f00").forEach { oldVersion ->
+                File(context.filesDir, "scribia/htr/$oldVersion").deleteRecursively()
+            }
+
             ScribiaHtrModels(
                 detector = ready.getValue("ppocrv6_small_detector.onnx"),
                 recognizer = ready.getValue("kraken_recognition.onnx"),
