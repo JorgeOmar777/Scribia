@@ -128,33 +128,3 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-
-      - name: Publish or update the stable APK download
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          TAG="scribia-latest"
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          TITLE="Scribia — última versión de prueba"
-          NOTES="Descarga continua de la última compilación exitosa de Scribia para Android.
-
-          Tipo: APK debug de prueba.
-          Commit fuente: ${GITHUB_SHA}
-          Esta descarga se actualiza automáticamente cuando una compilación de main termina correctamente."
-
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES" --prerelease
-          else
-            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES" --prerelease
-          fi
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: scribia-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
