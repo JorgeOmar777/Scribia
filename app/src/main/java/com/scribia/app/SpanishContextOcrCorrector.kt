@@ -20,6 +20,7 @@ internal object SpanishContextOcrCorrector {
     private const val BIGRAMS_ASSET = "dictionaries/es_bigrams_50k.txt"
 
     private val tokenPattern = Regex("[\\p{L}\\p{M}]+(?:['’][\\p{L}\\p{M}]+)?")
+    private val validStandaloneSpanishWords = setOf("a", "y", "o", "e", "u")
 
     internal data class Entry(
         val word: String,
@@ -298,7 +299,7 @@ internal object SpanishContextOcrCorrector {
         if (
             original.length != 1 ||
             original.first().isUpperCase() ||
-            model.wordFrequency.containsKey(originalLower) ||
+            originalLower in validStandaloneSpanishWords ||
             left == null || right == null ||
             previous == null || next == null
         ) return false
