@@ -182,15 +182,27 @@ internal object SpanishContextOcrCorrector {
 
             val dictionaryText = context.assets.open(WORDS_ASSET)
                 .bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val bigramText = context.assets.open(BIGRAMS_ASSET)
-                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+
+            // Bigram coverage is useful but optional: dictionary spelling correction
+            // must still work if this secondary corpus is missing or damaged.
+            val bigramText = runCatching {
+                context.assets.open(BIGRAMS_ASSET)
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            }.onFailure {
+                Log.w(TAG, "No se pudo cargar el contexto de palabras; se usará el diccionario.", it)
+            }.getOrDefault("")
 
             val model = modelFromText(dictionaryText, bigramText)
             check(model.wordFrequency.size >= 40_000) { "El diccionario español está incompleto." }
-            check(model.bigrams.values.sumOf { it.size } >= 40_000) {
-                "El modelo de contexto español está incompleto."
+            if (model.bigrams.values.sumOf { it.size } < 40_000) {
+                Log.w(TAG, "Contexto español incompleto; se usará corrección por diccionario y frecuencia.")
             }
 
+            Log.i(
+                TAG,
+                "Autocorrector español activo: ${model.wordFrequency.size} palabras, " +
+                    "${model.bigrams.values.sumOf { it.size }} pares contextuales."
+            )
             cachedModel = model
             model
         }
@@ -256,8 +268,9 @@ internal object SpanishContextOcrCorrector {
         val second = candidates.getOrNull(1)
 
         if (isKnown) {
-            // A valid word changes only when another spelling fits BOTH sides much better.
-            if (best.leftCount == 0L || best.rightCount == 0L) return original
+            // A valid dictionary word changes only with a clear improvement from
+            // at least one available neighbor; absent bigrams are not a veto.
+            if (best.leftCount == 0L && best.rightCount == 0L) return original
             val contextGain = ln((best.leftCount.toDouble() + 1.0) /
                 (originalLeft.toDouble() + 1.0)) +
                 ln((best.rightCount.toDouble() + 1.0) /
@@ -268,11 +281,14 @@ internal object SpanishContextOcrCorrector {
             if (best.entry.frequency < 250L) return original
 
             if (nearestDistance >= 2) {
-                // Two edits are riskier: require evidence on each side, plus a strong word.
+                // Two edits are riskier, but a unique, frequent candidate can still
+                // correct without bigrams. When a second candidate exists, demand a
+                // much larger lead if no neighboring pair was found.
+                val hasContext = best.leftCount > 0L || best.rightCount > 0L
                 if (
-                    best.leftCount == 0L || best.rightCount == 0L ||
                     best.entry.frequency < 1_000L ||
-                    (second != null && best.score - second.score < ln(2.0))
+                    (second != null && best.score - second.score <
+                        if (hasContext) ln(2.0) else ln(5.0))
                 ) return original
             } else {
                 val hasContext = best.leftCount > 0L || best.rightCount > 0L
