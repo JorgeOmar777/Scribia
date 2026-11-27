@@ -84,6 +84,7 @@ internal object SpanishContextOcrCorrector {
                 left = left,
                 right = right,
                 previous = previous,
+                current = match,
                 next = next,
                 text = text,
                 sentenceStart = isSentenceStart(text, match.range.first),
@@ -289,6 +290,7 @@ internal object SpanishContextOcrCorrector {
         left: String?,
         right: String?,
         previous: MatchResult?,
+        current: MatchResult,
         next: MatchResult?,
         text: String,
         model: Model
@@ -301,11 +303,8 @@ internal object SpanishContextOcrCorrector {
             previous == null || next == null
         ) return false
 
-        val leftGap = text.substring(previous.range.last + 1, text.indexOf(original, previous.range.last + 1)
-            .takeIf { it >= 0 } ?: previous.range.last + 1)
-        val rightGapStart = text.indexOf(original, previous.range.last + 1)
-            .takeIf { it >= 0 } ?: return false
-        val rightGap = text.substring(rightGapStart + original.length, next.range.first)
+        val leftGap = text.substring(previous.range.last + 1, current.range.first)
+        val rightGap = text.substring(current.range.last + 1, next.range.first)
 
         // Only remove a lowercase letter separated from words by horizontal whitespace.
         if (
