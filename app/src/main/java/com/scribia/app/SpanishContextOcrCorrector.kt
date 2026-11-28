@@ -20,8 +20,27 @@ internal object SpanishContextOcrCorrector {
     private const val BIGRAMS_ASSET = "dictionaries/es_bigrams_50k.txt"
 
     private val tokenPattern = Regex("[\\p{L}\\p{M}]+(?:['’][\\p{L}\\p{M}]+)?")
+    private val listMarker = Regex("[\\s\\d\\p{Punct}•·–—]+|\\s*[A-Za-z][.)]\\s*")
     private val validStandaloneSpanishWords = setOf("a", "y", "o", "e", "u")
     private const val mathSymbols = "=+-−*/^<>()[]{}%×÷"
+
+    /** Unknown words are only replaced by dictionary words at least this frequent. */
+    private const val MIN_CANDIDATE_FREQUENCY = 120L
+
+    /** Spellings the current RAE norm does not accent ("solo", "este"): never produced. */
+    private val obsoleteAccentSpellings = setOf(
+        "sólo", "éste", "ése", "aquél", "ésta", "ésa", "aquélla",
+        "éstos", "ésos", "aquéllos", "éstas", "ésas", "aquéllas", "guión", "truhán"
+    )
+
+    /** Words this frequent are never taken for names when capitalised mid-sentence. */
+    private const val COMMON_WORD_FREQUENCY = 200_000L
+
+    /** Letter pairs (sorted) that handwriting and the recognizer commonly confuse. */
+    private val confusablePairs = setOf(
+        "ao", "ae", "eo", "ce", "co", "ac", "uv", "nu", "ou", "mn", "nr", "il", "it", "lt",
+        "gq", "gy", "qy", "cg", "bh", "hn", "hk", "sz", "fr", "ft", "rv", "dl", "ij"
+    )
 
     internal data class Entry(
         val word: String,
@@ -160,7 +179,9 @@ internal object SpanishContextOcrCorrector {
                     previous.all { it.isLetter() } && next.all { it.isLetter() } &&
                     frequency > 0L
                 ) {
-                    bigrams.getOrPut(previous) { HashMap() }[next] = frequency
+                    // The corpus lists some pairs twice; keep the larger count, not the last one.
+                    val row = bigrams.getOrPut(previous) { HashMap() }
+                    if (frequency > (row[next] ?: 0L)) row[next] = frequency
                 }
             }
         }
@@ -212,6 +233,10 @@ internal object SpanishContextOcrCorrector {
     /**
      * Returns null only for a clearly isolated one-letter OCR fragment.
      * Common one-letter Spanish words (a, y, o, etc.) are in the dictionary and stay.
+     *
+     * Handwriting OCR typically produces (1) words that are not in the dictionary because one
+     * or two letters were confused (o/e/a, u/v, i/l...), (2) random capital letters in the
+     * middle of a sentence, and (3) missing accents. Each case has its own rule.
      */
     private fun correctToken(
         original: String,
@@ -231,76 +256,282 @@ internal object SpanishContextOcrCorrector {
         }
 
         if (
-            original.length < 3 ||
+            original.length < 2 ||
             original.any { it.isDigit() || it == '\'' || it == '’' } ||
-            isAllCaps(original) ||
-            (original.firstOrNull()?.isUpperCase() == true && !sentenceStart)
+            isAllCaps(original)
         ) return original
 
+        val midSentenceCapital = original.first().isUpperCase() && !sentenceStart
         val folded = fold(originalLower)
-        val isKnown = model.wordFrequency.containsKey(originalLower)
+        val corrected: String? = when {
+            model.wordFrequency.containsKey(originalLower) ->
+                correctKnownWord(original, originalLower, folded, left, right, midSentenceCapital, model)
+            // The 50 000-word list lacks many valid plurals and feminines ("formados"): a form
+            // derived from a listed word is Spanish, not an OCR error.
+            isInflectionOfKnownWord(originalLower, model) -> null
+            else ->
+                correctUnknownWord(original, originalLower, folded, left, right, midSentenceCapital, model)
+        }
+        if (corrected == null) return original
+
+        return applyCase(original, corrected, midSentenceCapital)
+    }
+
+    /** A word that is in the dictionary changes only with clear evidence. */
+    private fun correctKnownWord(
+        original: String,
+        originalLower: String,
+        folded: String,
+        left: String?,
+        right: String?,
+        midSentenceCapital: Boolean,
+        model: Model
+    ): String? {
+        val originalFrequency = model.wordFrequency[originalLower] ?: 0L
+
+        // Handwriting rarely carries accents: "fisico" -> "físico" when the accented
+        // spelling is clearly the usual one.
+        if (original.length >= 3 && originalLower == folded) {
+            val accented = model.wordsByFolded[folded].orEmpty()
+                .filter {
+                    it.word != originalLower && it.word !in obsoleteAccentSpellings &&
+                        it.frequency >= 4 * originalFrequency
+                }
+                .maxByOrNull { it.frequency }
+            if (accented != null) return accented.word
+        }
+
+        // A capitalised word in the middle of a sentence may be a real name: leave it, except
+        // for very common words ("Un", "Los") where the capital is just handwriting.
+        if (midSentenceCapital) {
+            return if (originalFrequency >= COMMON_WORD_FREQUENCY) originalLower else null
+        }
+
         val originalLeft = left?.let { pairFrequency(model, it, originalLower) } ?: 0L
         val originalRight = right?.let { pairFrequency(model, originalLower, it) } ?: 0L
 
         // A known spelling already supported by both neighboring words is not disturbed.
-        if (isKnown && originalLeft >= 21L && originalRight >= 21L) return original
+        if (originalLeft >= 21L && originalRight >= 21L) return null
+        // Supported by one neighbour: it needs overwhelming evidence from the context to change.
+        val minimumGain = if (originalLeft >= 21L || originalRight >= 21L) ln(30.0) else ln(8.0)
 
-        val (nearestDistance, nearest) = findNearestCandidates(
-            folded = folded,
-            originalLower = originalLower,
-            allowTwoEdits = !isKnown && folded.length >= 8,
-            model = model
-        )
-        if (nearest.isEmpty()) return original
+        // A valid word is only swapped for one that handwriting plausibly confuses with it
+        // (a/o/e, u/v, accent only...). Any other edit would just rewrite what the person wrote.
+        val near = findNearWords(folded, originalLower, model)
+            .filter { (entry, _) ->
+                // Accent variants are handled only by the accent rule above.
+                entry.folded != folded && weightedDistance(folded, entry.folded, 0.9) <= 0.9
+            }
+        if (near.isEmpty()) return null
 
-        val candidates = nearest.map { entry ->
+        val candidates = near.map { (entry, distance) ->
             val leftCount = left?.let { pairFrequency(model, it, entry.word) } ?: 0L
             val rightCount = right?.let { pairFrequency(model, entry.word, it) } ?: 0L
-            // Frequency gives a useful default when bigram coverage is missing.
-            // Available context gets a strong vote, but a missing pair is not a veto.
             val score = 0.55 * ln(entry.frequency.toDouble() + 1.0) +
                 0.95 * ln(leftCount.toDouble() + 1.0) +
                 0.95 * ln(rightCount.toDouble() + 1.0) -
-                0.9 * nearestDistance
-            Candidate(entry, nearestDistance, leftCount, rightCount, score)
+                0.9 * distance
+            Candidate(entry, distance, leftCount, rightCount, score)
         }.sortedByDescending { it.score }
 
-        val best = candidates.firstOrNull() ?: return original
+        val best = candidates.firstOrNull() ?: return null
         val second = candidates.getOrNull(1)
 
-        if (isKnown) {
-            // A valid dictionary word changes only with a clear improvement from
-            // at least one available neighbor; absent bigrams are not a veto.
-            if (best.leftCount == 0L && best.rightCount == 0L) return original
-            val contextGain = ln((best.leftCount.toDouble() + 1.0) /
-                (originalLeft.toDouble() + 1.0)) +
-                ln((best.rightCount.toDouble() + 1.0) /
-                    (originalRight.toDouble() + 1.0))
-            if (contextGain < ln(4.0)) return original
-            if (second != null && best.score - second.score < 0.25) return original
-        } else {
-            if (best.entry.frequency < 250L) return original
+        // Absent bigrams are not a veto, but a change needs context support.
+        if (best.leftCount == 0L && best.rightCount == 0L) return null
+        val contextGain = ln((best.leftCount.toDouble() + 1.0) / (originalLeft.toDouble() + 1.0)) +
+            ln((best.rightCount.toDouble() + 1.0) / (originalRight.toDouble() + 1.0))
+        // Swapping only a grammatical ending of a valid word (explicó/explica, formados/formadas)
+        // changes tense, gender or number: bigram counts cannot justify that, so it is never done.
+        // Other one-letter swaps (explican/explicar: n and r look alike) keep the normal bar.
+        val candidateFolded = best.entry.folded
+        val endingSwap = folded.length >= 4 && candidateFolded.length == folded.length &&
+            commonPrefixLength(folded, candidateFolded) >= folded.length - 2 &&
+            (folded.length - 2 until folded.length).all { i ->
+                folded[i] == candidateFolded[i] || (folded[i] in "aoes" && candidateFolded[i] in "aoes")
+            }
+        if (endingSwap || contextGain < minimumGain) return null
+        if (second != null && best.score - second.score < 0.25) return null
+        // Never trade a pair that is well attested for one that is clearly worse on the other
+        // side ("es real" must not become "el real" because of the word before it).
+        if (right != null && originalRight >= 21L && best.rightCount * 4 < originalRight) return null
+        if (left != null && originalLeft >= 21L && best.leftCount * 4 < originalLeft) return null
 
-            if (nearestDistance >= 2) {
-                // Two edits are riskier, but a unique, frequent candidate can still
-                // correct without bigrams. When a second candidate exists, demand a
-                // much larger lead if no neighboring pair was found.
-                val hasContext = best.leftCount > 0L || best.rightCount > 0L
-                if (
-                    best.entry.frequency < 1_000L ||
-                    (second != null && best.score - second.score <
-                        if (hasContext) ln(2.0) else ln(5.0))
-                ) return original
-            } else {
-                val hasContext = best.leftCount > 0L || best.rightCount > 0L
-                if (second != null) {
-                    val requiredLead = if (hasContext) 0.25 else 0.30
-                    if (best.score - second.score < requiredLead) return original
-                }
+        if (original.length == 2) {
+            // Two-letter words ("da la" -> "de la") are the easiest to damage: demand an
+            // overwhelming, frequent pair.
+            if (contextGain < ln(100.0) || maxOf(best.leftCount, best.rightCount) < 5_000L) return null
+        }
+        return best.entry.word
+    }
+
+    /**
+     * A word that is not in the dictionary is probably an OCR error. Candidates are ranked with
+     * a weighted edit distance where letters that handwriting makes look alike are cheap to swap.
+     */
+    private fun correctUnknownWord(
+        original: String,
+        originalLower: String,
+        folded: String,
+        left: String?,
+        right: String?,
+        midSentenceCapital: Boolean,
+        model: Model
+    ): String? {
+        if (folded.length < 3) return null
+
+        var maxCost = when {
+            folded.length <= 5 -> 1.0
+            folded.length <= 8 -> 1.5
+            else -> minOf(0.3 * folded.length, 3.0)
+        }
+        // A capitalised word mid-sentence may be a real name (Newton, Darwin): only a
+        // single, very frequent substitution is accepted.
+        if (midSentenceCapital) maxCost = minOf(maxCost, 1.0)
+
+        val found = findWeightedCandidates(folded, originalLower, maxCost, model)
+        if (found.isEmpty()) return null
+
+        val scored = found.map { (entry, cost) ->
+            val leftCount = left?.let { pairFrequency(model, it, entry.word) } ?: 0L
+            val rightCount = right?.let { pairFrequency(model, entry.word, it) } ?: 0L
+            // For a word that is not Spanish the edit evidence matters more than raw
+            // frequency: "guarda" (one confusable letter) must beat "cuando" (two edits).
+            // Context counts are huge numbers: damp them so they help to choose between
+            // equally close candidates without outweighing the letters themselves.
+            val score = 0.25 * ln(entry.frequency.toDouble() + 1.0) +
+                0.6 * ln(leftCount.toDouble() + 1.0) +
+                0.6 * ln(rightCount.toDouble() + 1.0) -
+                3.0 * cost
+            Triple(entry, cost, score)
+        }.sortedByDescending { it.third }
+
+        val (best, bestCost, bestScore) = scored.first()
+        if (best.frequency < MIN_CANDIDATE_FREQUENCY) return null
+        if (midSentenceCapital && (best.frequency < 3_000L || best.folded.length != folded.length)) return null
+
+        val supported = (left != null && pairFrequency(model, left, best.word) > 0L) ||
+            (right != null && pairFrequency(model, best.word, right) > 0L)
+        val runnerUpCost = scored.drop(1).firstOrNull { it.first.folded != best.folded }?.second
+        when {
+            // Only confusable letters differ: very likely the intended word.
+            bestCost <= 0.5 -> Unit
+            // One real edit: needs a common word, since the intended one may not be in the
+            // dictionary at all.
+            bestCost <= 1.05 -> if (best.frequency < 3_000L && !supported) return null
+            // Several edits: a neighbour must support it, or it must be far closer than any
+            // other option for a long word.
+            else -> {
+                val farCloser = folded.length >= 9 && runnerUpCost != null && runnerUpCost - bestCost >= 0.9
+                if (best.frequency < 300L || !(supported || farCloser)) return null
             }
         }
 
-        return preserveCase(original, best.entry.word)
+        // Accent variants of the same word are not competitors of each other.
+        val runnerUp = scored.drop(1).firstOrNull { it.first.folded != best.folded }
+        if (runnerUp != null) {
+            val scoreLead = bestScore - runnerUp.third
+            val clearlyCloser = runnerUp.second - bestCost >= 0.9
+            // Inflections of the same stem (física/físico) cannot be told apart without more
+            // context; for a word that is not Spanish, a close variant still beats the garbage.
+            val sameStem = commonPrefixLength(best.folded, runnerUp.first.folded) >=
+                maxOf(3, folded.length - 2)
+            if (scoreLead < 0.3 && !clearlyCloser && !sameStem) return null
+        }
+        return best.word
+    }
+
+    /**
+     * Plurals ("formados" from "formado", "ciclos" from "ciclo") missing from the list. Only the
+     * plural ending is considered: o/a swaps are exactly what handwriting confuses.
+     */
+    private fun isInflectionOfKnownWord(word: String, model: Model): Boolean {
+        if (word.length < 5 || !word.endsWith("s")) return false
+        val bases = ArrayList<String>()
+        bases.add(word.dropLast(1))
+        if (word.endsWith("es")) bases.add(word.dropLast(2))
+        if (word.endsWith("ces")) bases.add(word.dropLast(3) + "z")
+        return bases.any { (model.wordFrequency[it] ?: 0L) >= 50L }
+    }
+
+    private fun commonPrefixLength(a: String, b: String): Int {
+        var i = 0
+        while (i < a.length && i < b.length && a[i] == b[i]) i++
+        return i
+    }
+
+    private fun findWeightedCandidates(
+        folded: String,
+        originalLower: String,
+        maxCost: Double,
+        model: Model
+    ): List<Pair<Entry, Double>> {
+        val result = ArrayList<Pair<Entry, Double>>()
+        for (length in (folded.length - 2).coerceAtLeast(2)..(folded.length + 2)) {
+            val entries = model.wordsByLength[length] ?: continue
+            for (entry in entries) {
+                // Lists are sorted by descending frequency: stop at very rare words.
+                if (entry.frequency < MIN_CANDIDATE_FREQUENCY) break
+                if (entry.word == originalLower || entry.word in obsoleteAccentSpellings) continue
+                val cost = weightedDistance(folded, entry.folded, maxCost)
+                if (cost <= maxCost) result.add(entry to cost)
+            }
+        }
+        return result
+    }
+
+    /**
+     * Damerau/OSA edit distance with cheap substitutions between letters that handwriting
+     * (and the recognizer) often swaps. Returns more than [limit] when it is exceeded.
+     */
+    private fun weightedDistance(a: String, b: String, limit: Double): Double {
+        if (abs(a.length - b.length) > limit) return limit + 1.0
+        val m = b.length
+        var beforePrevious = DoubleArray(m + 1)
+        var previous = DoubleArray(m + 1) { it.toDouble() }
+        var current = DoubleArray(m + 1)
+
+        for (i in 1..a.length) {
+            current[0] = i.toDouble()
+            var rowMinimum = current[0]
+            for (j in 1..m) {
+                val substitution = substitutionCost(a[i - 1], b[j - 1])
+                var best = minOf(
+                    previous[j] + 1.0,
+                    current[j - 1] + 1.0,
+                    previous[j - 1] + substitution
+                )
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
+                    best = minOf(best, beforePrevious[j - 2] + 0.8)
+                }
+                current[j] = best
+                if (best < rowMinimum) rowMinimum = best
+            }
+            if (rowMinimum > limit) return limit + 1.0
+            val recycled = beforePrevious
+            beforePrevious = previous
+            previous = current
+            current = recycled
+        }
+        return previous[m]
+    }
+
+    private fun substitutionCost(x: Char, y: Char): Double = when {
+        x == y -> 0.0
+        pairKey(x, y) in confusablePairs -> 0.45
+        else -> 1.0
+    }
+
+    private fun pairKey(x: Char, y: Char): String =
+        if (x < y) "$x$y" else "$y$x"
+
+    private fun applyCase(original: String, replacement: String, midSentenceCapital: Boolean): String {
+        if (original.first().isUpperCase()) {
+            // A random capital in the middle of a sentence is OCR noise, not a name.
+            if (midSentenceCapital) return replacement
+            return replacement.replaceFirstChar { it.titlecase(Locale.ROOT) }
+        }
+        return replacement
     }
 
     private fun shouldRemoveNoiseLetter(
@@ -341,61 +572,28 @@ internal object SpanishContextOcrCorrector {
             pairFrequency(model, originalLower, right) == 0L
     }
 
-    private fun findNearestCandidates(
+    /**
+     * Dictionary words at most one edit away (accent variants count as distance 0), so that a
+     * word with an accented twin such as "da"/"dá" can still be compared with "de".
+     */
+    private fun findNearWords(
         folded: String,
         originalLower: String,
-        allowTwoEdits: Boolean,
         model: Model
-    ): Pair<Int, List<Entry>> {
+    ): List<Pair<Entry, Int>> {
         val possibleFolded = LinkedHashSet<String>()
         deleteKeys(folded, maxDeletes = 1).forEach { key ->
             model.deleteIndex[key]?.let { possibleFolded.addAll(it) }
         }
-
-        var nearestDistance = 2
-        val nearest = ArrayList<Entry>()
+        val result = ArrayList<Pair<Entry, Int>>()
         possibleFolded.forEach { candidateFolded ->
             val distance = editDistanceAtMost(folded, candidateFolded, 1)
             if (distance > 1) return@forEach
-            val entries = model.wordsByFolded[candidateFolded].orEmpty()
-            entries.forEach { entry ->
-                if (entry.word != originalLower) {
-                    when {
-                        distance < nearestDistance -> {
-                            nearestDistance = distance
-                            nearest.clear()
-                            nearest.add(entry)
-                        }
-                        distance == nearestDistance -> nearest.add(entry)
-                    }
-                }
+            model.wordsByFolded[candidateFolded].orEmpty().forEach { entry ->
+                if (entry.word != originalLower) result.add(entry to distance)
             }
         }
-
-        if (nearest.isNotEmpty()) return nearestDistance to nearest
-        if (!allowTwoEdits) return 3 to emptyList()
-
-        nearestDistance = 3
-        val maxDistance = 2
-        for (length in (folded.length - maxDistance).coerceAtLeast(1)..(folded.length + maxDistance)) {
-            val entries = model.wordsByLength[length] ?: continue
-            entries.forEach { entry ->
-                if (entry.word != originalLower) {
-                    val distance = editDistanceAtMost(folded, entry.folded, maxDistance)
-                    if (distance <= maxDistance) {
-                        when {
-                            distance < nearestDistance -> {
-                                nearestDistance = distance
-                                nearest.clear()
-                                nearest.add(entry)
-                            }
-                            distance == nearestDistance -> nearest.add(entry)
-                        }
-                    }
-                }
-            }
-        }
-        return nearestDistance to nearest
+        return result
     }
 
     private fun deleteKeys(value: String, maxDeletes: Int): Set<String> {
@@ -467,6 +665,10 @@ internal object SpanishContextOcrCorrector {
 
     private fun isSentenceStart(text: String, start: Int): Boolean {
         if (start == 0) return true
+        // First word of a line, ignoring list markers such as "1", "2.", "-" or "a)".
+        val lineStart = text.lastIndexOf('\n', start - 1) + 1
+        val prefix = text.substring(lineStart, start)
+        if (prefix.isBlank() || listMarker.matches(prefix)) return true
         val previous = text.substring(0, start).trimEnd().lastOrNull() ?: return true
         return previous in charArrayOf('.', '!', '?', '…')
     }

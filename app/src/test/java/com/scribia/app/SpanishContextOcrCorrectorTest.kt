@@ -1,6 +1,7 @@
 package com.scribia.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpanishContextOcrCorrectorTest {
@@ -106,21 +107,21 @@ class SpanishContextOcrCorrectorTest {
     }
 
     private fun contextModel() = SpanishContextOcrCorrector.modelFromText(
-        "el 100000\nperro 90000\nperla 5000\ncorre 40000\nq 3023\nn 3000",
-        "el\tperla\t100000\nel\tperro\t10"
+        "la 100000\ncosa 90000\ncasa 5000\ncorre 40000\nq 3023\nn 3000\nel 100000\nperro 90000",
+        "la\tcasa\t100000\nla\tcosa\t10"
     )
 
     @Test
     fun usesPreviousWordAsContextOnTheSameLine() {
-        // Same-line neighbour "el" strongly favours "perla".
-        assertEquals("el perla", SpanishContextOcrCorrector.correctText("el perlo", contextModel()))
+        // "cesa" is equally close to casa and cosa; the neighbour "la" decides for casa.
+        assertEquals("la casa", SpanishContextOcrCorrector.correctText("la cesa", contextModel()))
     }
 
     @Test
     fun doesNotUseTheLastWordOfThePreviousLineAsContext() {
-        // Without the line break rule this would also become "perla".
-        assertEquals("el\nperro", SpanishContextOcrCorrector.correctText("el\nperlo", contextModel()))
-        assertEquals("el\r\nperro", SpanishContextOcrCorrector.correctText("el\r\nperlo", contextModel()))
+        // Without the line break rule this would also become "casa"; alone, the frequent "cosa" wins.
+        assertEquals("la\ncosa", SpanishContextOcrCorrector.correctText("la\ncesa", contextModel()))
+        assertEquals("la\r\ncosa", SpanishContextOcrCorrector.correctText("la\r\ncesa", contextModel()))
     }
 
     @Test
@@ -145,5 +146,89 @@ class SpanishContextOcrCorrectorTest {
     fun preservesLineBreaks() {
         val result = SpanishContextOcrCorrector.correctText("el perlo corre.\nla casa grande", model())
         assertEquals("el perro corre.\nla casa grande", result)
+    }
+
+    // ---- Tests with the real dictionary shipped in the APK -------------------------------
+
+    private val realModel by lazy {
+        val dir = listOf("src/main/assets/dictionaries", "app/src/main/assets/dictionaries")
+            .map { java.io.File(it) }.first { it.isDirectory }
+        SpanishContextOcrCorrector.modelFromText(
+            java.io.File(dir, "es_50k.txt").readText(Charsets.UTF_8),
+            java.io.File(dir, "es_bigrams_50k.txt").readText(Charsets.UTF_8)
+        )
+    }
+
+    private fun fix(text: String) = SpanishContextOcrCorrector.correctText(text, realModel)
+
+    @Test
+    fun repeatedBigramRowsKeepTheLargestCount() {
+        val model = SpanishContextOcrCorrector.modelFromText(
+            "de 100\nla 100", "de\tla\t103886\nde\tla\t686"
+        )
+        assertEquals(103886L, model.bigrams["de"]?.get("la"))
+    }
+
+    @Test
+    fun correctsTheHandwrittenNotesThatTheOldCorrectorLeftUntouched() {
+        // Real OCR output of a photographed note (random capitals, swapped letters, no accents).
+        val ocr = """
+            Falsos opuestos
+            da la Giencia Ppra
+            explican la totalidad
+            1 Todo lo que existe es fisice.
+            2 Tode lo que existe Selo se Poede
+            explicar a Portir de Sos concocentes
+            o elementos.
+            3 No todo lo que es es real.
+            4 No todo Poede exelicafse
+            en Un lenguaje literal y directo.
+        """.trimIndent()
+        val lines = fix(ocr).lines()
+        assertEquals("de la ciencia para", lines[1])
+        assertEquals("explicar la totalidad", lines[2])
+        assertTrue(lines[3], lines[3].startsWith("1 Todo lo que existe es fís"))
+        assertEquals("2 Todo lo que existe solo se puede", lines[4])
+        assertEquals("explicar a partir de Sos concocentes", lines[5]) // doubtful words are kept
+        assertEquals("3 No todo lo que es es real.", lines[7])
+        assertEquals("4 No todo puede explicarse", lines[8])
+        assertEquals("en un lenguaje literal y directo.", lines[9])
+        assertEquals(ocr.lines().size, lines.size)
+    }
+
+    @Test
+    fun restoresMissingAccents() {
+        assertEquals("la física", fix("la fisica"))
+        assertEquals("más", fix("mas").trim())
+    }
+
+    @Test
+    fun neverStripsAccentsOrRewritesCorrectSpanish() {
+        val correct = """
+            La energía no se crea ni se destruye, solo se transforma.
+            La fotosíntesis es el proceso mediante el cual las plantas convierten la luz.
+            Newton y Einstein propusieron teorías sobre la gravedad y la relatividad.
+            El profesor explicó la lección con mucha claridad.
+            Se la dio a su madre y después se fue a casa con sus amigos.
+            Marx escribió sobre economía y sociedad en el siglo diecinueve.
+            La distancia que recorre un cuerpo por unidad de tiempo es la velocidad.
+            Los átomos están formados por protones, neutrones y electrones.
+        """.trimIndent()
+        assertEquals(correct, fix(correct))
+    }
+
+    @Test
+    fun dropsRandomCapitalsInsideASentenceButKeepsRealNames() {
+        assertEquals("el perro y un lenguaje", fix("el perro y Un lenguaje"))
+        assertEquals("Pedro estudia con Newton", fix("Pedro estudia con Newton"))
+    }
+
+    @Test
+    fun keepsAWordItCannotCorrectReliably() {
+        // Without a neighbour that supports it, a many-edit guess is not made...
+        assertEquals("zxqwvy", fix("zxqwvy"))
+        assertEquals("concocentes", fix("concocentes"))
+        // ...but the same word is repaired when the neighbouring word supports the candidate.
+        assertEquals("los componentes", fix("los concocentes"))
     }
 }
