@@ -130,8 +130,18 @@ class DetectionEngine(
         }
     }
 
-    fun detect(src: Mat): DetectionResult {
-        return detect {
+    /**
+     * @param rejected optional sink for candidate regions the post-processor discarded,
+     *   with the reason. Used only by diagnostics; null keeps the normal behaviour.
+     * @param probabilitySink optional receiver of the raw detector probability map
+     *   (values, width, height). Used only by diagnostics.
+     */
+    fun detect(
+        src: Mat,
+        rejected: MutableList<RejectedBox>? = null,
+        probabilitySink: ((FloatArray, Int, Int) -> Unit)? = null,
+    ): DetectionResult {
+        return detect(rejected, probabilitySink) {
             DetPreprocessor.preprocess(
                 src,
                 config.detLimitSideLen,
@@ -142,7 +152,14 @@ class DetectionEngine(
         }
     }
 
-    private fun detect(preprocessor: () -> DetPreprocessResult): DetectionResult {
+    private fun detect(preprocessor: () -> DetPreprocessResult): DetectionResult =
+        detect(null, null, preprocessor)
+
+    private fun detect(
+        rejected: MutableList<RejectedBox>?,
+        probabilitySink: ((FloatArray, Int, Int) -> Unit)?,
+        preprocessor: () -> DetPreprocessResult,
+    ): DetectionResult {
         val preStart = System.currentTimeMillis()
         val preResult = preprocessor()
         val preprocessMs = System.currentTimeMillis() - preStart
@@ -150,6 +167,9 @@ class DetectionEngine(
         val infStart = System.currentTimeMillis()
         val (outputData, outputShape) = ortManager.runDetection(preResult.tensorData, preResult.shape)
         val inferenceMs = System.currentTimeMillis() - infStart
+        if (probabilitySink != null && outputShape.size >= 4) {
+            probabilitySink(outputData, outputShape[3].toInt(), outputShape[2].toInt())
+        }
 
         val postStart = System.currentTimeMillis()
         val boxes = DBPostProcessor.process(
@@ -164,6 +184,7 @@ class DetectionEngine(
             boxType = config.detBoxType,
             originalH = preResult.originalH,
             originalW = preResult.originalW,
+            rejected = rejected,
         )
         val postprocessMs = System.currentTimeMillis() - postStart
 
@@ -516,6 +537,13 @@ class ORTSessionManager(
 
 
 
+/** A candidate region discarded by the detector post-processing (diagnostics only). */
+data class RejectedBox(
+    val points: List<PointF>,
+    val reason: String,
+    val score: Float,
+)
+
 data class OCRBox(
     val points: List<PointF>,
 ) {
@@ -713,6 +741,7 @@ object DBPostProcessor {
         boxType: String,
         originalH: Int,
         originalW: Int,
+        rejected: MutableList<RejectedBox>? = null,
     ): List<OCRBox> {
         require(boxType == "quad") { "Only DBPostProcess box_type=quad is supported" }
 
@@ -761,17 +790,22 @@ object DBPostProcessor {
                     contour2f.release()
                 }
                 val sside = minOf(rect.size.width, rect.size.height)
-                if (sside < MIN_SIZE_BEFORE_UNCLIP) continue
-
                 val rectPoints = Array(4) { Point() }
                 rect.points(rectPoints)
                 val orderedPoints = QuadGeometry.orderMinAreaRectPoints(rectPoints)
+                if (sside < MIN_SIZE_BEFORE_UNCLIP) {
+                    rejected?.add(rejectedBox(orderedPoints, "tamaño", 0f, scaleX, scaleY, originalW, originalH))
+                    continue
+                }
                 val score = if (normalizedScoreMode == "slow") {
                     computeBoxScore(rawProb, contour.toList())
                 } else {
                     computeBoxScore(rawProb, orderedPoints)
                 }
-                if (score < boxThresh) continue
+                if (score < boxThresh) {
+                    rejected?.add(rejectedBox(orderedPoints, "puntaje", score, scaleX, scaleY, originalW, originalH))
+                    continue
+                }
 
                 val expandedPts = PolygonUnclip.unclip(orderedPoints, unclipRatio)
                 val expandedRect = MatOfPoint2f().let { expanded2f ->
@@ -783,7 +817,10 @@ object DBPostProcessor {
                     }
                 }
                 val sside2 = minOf(expandedRect.size.width, expandedRect.size.height)
-                if (sside2 < MIN_SIZE_AFTER_UNCLIP) continue
+                if (sside2 < MIN_SIZE_AFTER_UNCLIP) {
+                    rejected?.add(rejectedBox(orderedPoints, "tamaño", score, scaleX, scaleY, originalW, originalH))
+                    continue
+                }
 
                 val expandedBox = Array(4) { Point() }
                 expandedRect.points(expandedBox)
@@ -803,7 +840,10 @@ object DBPostProcessor {
                     scaled[3].x - scaled[0].x,
                     scaled[3].y - scaled[0].y,
                 )
-                if (boxW <= 3 || boxH <= 3) continue
+                if (boxW <= 3 || boxH <= 3) {
+                    rejected?.add(RejectedBox(scaled, "tamaño", score))
+                    continue
+                }
 
                 boxes.add(OCRBox(points = scaled))
             }
@@ -818,6 +858,16 @@ object DBPostProcessor {
             rawProb.release()
         }
     }
+
+    private fun rejectedBox(
+        points: List<Point>,
+        reason: String,
+        score: Float,
+        scaleX: Double,
+        scaleY: Double,
+        originalW: Int,
+        originalH: Int,
+    ) = RejectedBox(points.map { scalePoint(it, scaleX, scaleY, originalW, originalH) }, reason, score)
 
     private fun scalePoint(
         point: Point,
@@ -1055,7 +1105,11 @@ internal object QuadGeometry {
 object QuadTextCrop {
     private const val VERTICAL_CROP_RATIO = 1.5
 
-    fun crop(src: Mat, box: OCRBox): Mat {
+    /**
+     * @param allowVerticalRotation PaddleOCR rotates crops taller than 1.5x their width.
+     *   Handwritten lines are never vertical, so line splitting disables it.
+     */
+    fun crop(src: Mat, box: OCRBox, allowVerticalRotation: Boolean = true): Mat {
         // Align with PaddleX CropByPolys.get_minarea_rect_crop: recompute minAreaRect
         // from the detected quad before perspective transform.
         val rectPoints = box.points.map { Point(it.x.toDouble(), it.y.toDouble()) }
@@ -1102,7 +1156,7 @@ object QuadTextCrop {
         )
         m.release()
 
-        if (dst.rows().toDouble() / dst.cols() >= VERTICAL_CROP_RATIO) {
+        if (allowVerticalRotation && dst.rows().toDouble() / dst.cols() >= VERTICAL_CROP_RATIO) {
             val rotated = Mat()
             Core.rotate(dst, rotated, Core.ROTATE_90_COUNTERCLOCKWISE)
             dst.release()

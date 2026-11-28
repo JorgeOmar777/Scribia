@@ -7,6 +7,11 @@ import android.graphics.Matrix
 import android.os.SystemClock
 import androidx.exifinterface.media.ExifInterface
 import org.json.JSONArray
+import org.opencv.core.Core
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
@@ -187,6 +192,11 @@ internal object HtrModelRepository {
 }
 
 internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : Closeable {
+    private companion object {
+        /** A region this many times taller than a typical line is checked for merged lines. */
+        const val MERGED_REGION_FACTOR = 1.7
+    }
+
     private val sessionManager: ORTSessionManager
     private val detectionEngine: DetectionEngine
     private val recognitionEngine: RecognitionEngine
@@ -244,39 +254,175 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
         }
     }
 
-    fun recognize(bitmap: Bitmap): String {
+    private class LineBox(val box: OCRBox, val split: Boolean)
+
+    /**
+     * Reads every text line of the photo.
+     *
+     * Stages (each one is traced by [diagnostics] when given): detect regions, cut regions
+     * that swallowed several lines, sort into reading order, crop, recognize. A region whose
+     * first reading is empty is retried once with some margin instead of being dropped silently.
+     */
+    fun recognize(bitmap: Bitmap, diagnostics: ScribiaOcrDiagnostics? = null): String {
         require(bitmap.width > 0 && bitmap.height > 0) {
             "La fotografía está vacía o no se pudo abrir."
         }
 
         val source = BitmapUtils.bitmapToBGRMat(bitmap)
         try {
-            val detection = detectionEngine.detect(source)
+            diagnostics?.begin(bitmap)
+            val rejected = if (diagnostics != null) ArrayList<RejectedBox>() else null
+            val detection = detectionEngine.detect(
+                source,
+                rejected,
+                diagnostics?.let { d ->
+                    val sink: (FloatArray, Int, Int) -> Unit = { values, w, h -> d.probabilityMap(values, w, h) }
+                    sink
+                }
+            )
+            diagnostics?.detection(detection.boxes, rejected.orEmpty(), detection.timeMs)
             if (detection.boxes.isEmpty()) return ""
 
-            val orderedBoxes = BoxSorter.sortInReadingOrder(detection.boxes)
-            val lines = ArrayList<String>(orderedBoxes.size)
+            val lineBoxes = splitMergedBoxes(source, detection.boxes, diagnostics)
+            val quads = lineBoxes.map { lb -> lb.box.points.map { LinePoint(it.x, it.y) } }
+            val order = ScribiaLineLayout.readingOrder(quads)
+            diagnostics?.note(
+                "Inclinación estimada de la hoja: %.1f°.".format(
+                    Math.toDegrees(ScribiaLineLayout.estimateSkew(quads))
+                )
+            )
 
-            for (box in orderedBoxes) {
-                val crop = QuadTextCrop.crop(source, box)
+            val lines = ArrayList<String>(order.size)
+            for ((position, index) in order.withIndex()) {
+                val lineBox = lineBoxes[index]
+                val crop = QuadTextCrop.crop(source, lineBox.box)
                 try {
-                    val recognized = recognitionEngine.recognize(listOf(crop))
-                        .texts.firstOrNull()?.first.orEmpty()
-                    val line = java.text.Normalizer.normalize(
-                        recognized,
-                        java.text.Normalizer.Form.NFC
-                    ).trim()
-                    if (line.isNotBlank()) lines.add(line)
+                    var (text, confidence) = recognizeCrop(crop)
+                    var retried = false
+                    if (text.isBlank()) {
+                        retried = true
+                        val margin = (crop.rows() * 0.25).toInt().coerceAtLeast(2)
+                        val padded = Mat()
+                        try {
+                            Core.copyMakeBorder(
+                                crop, padded, margin, margin, margin, margin, Core.BORDER_REPLICATE
+                            )
+                            val second = recognizeCrop(padded)
+                            text = second.first
+                            confidence = second.second
+                        } finally {
+                            padded.release()
+                        }
+                    }
+                    if (diagnostics != null) {
+                        val cropBitmap = runCatching { BitmapUtils.bgrMatToBitmap(crop) }.getOrNull()
+                        diagnostics.line(position, lineBox.box, lineBox.split, cropBitmap, text, confidence, retried)
+                        cropBitmap?.recycle()
+                    }
+                    if (text.isNotBlank()) lines.add(text)
                 } finally {
                     crop.release()
                 }
             }
 
             // Return raw OCR here. The camera flow applies the Spanish autocorrector
-            // explicitly after all detected lines have been assembled. 
+            // explicitly after all detected lines have been assembled.
             return lines.joinToString("\n")
         } finally {
             source.release()
+        }
+    }
+
+    private fun recognizeCrop(crop: Mat): Pair<String, Float> {
+        val result = recognitionEngine.recognize(listOf(crop)).texts.firstOrNull()
+            ?: return "" to 0f
+        val normalized = java.text.Normalizer.normalize(result.first, java.text.Normalizer.Form.NFC).trim()
+        return normalized to result.second
+    }
+
+    /**
+     * A region much taller than a normal line probably swallowed several lines (neighbouring
+     * lines fuse when the detector is sensitive to faint strokes). Those regions are cut at the
+     * empty gaps between the lines; ordinary regions are never touched.
+     */
+    private fun splitMergedBoxes(
+        source: Mat,
+        boxes: List<OCRBox>,
+        diagnostics: ScribiaOcrDiagnostics?
+    ): List<LineBox> {
+        val quads = boxes.map { box -> box.points.map { LinePoint(it.x, it.y) } }
+        val typical = ScribiaLineLayout.typicalLineThickness(quads)
+        if (typical <= 0.0) return boxes.map { LineBox(it, false) }
+
+        val result = ArrayList<LineBox>(boxes.size)
+        var splitRegions = 0
+        boxes.forEachIndexed { i, box ->
+            val quad = quads[i]
+            val thickness = ScribiaLineLayout.thickness(quad)
+            val length = ScribiaLineLayout.length(quad)
+            if (thickness < typical * MERGED_REGION_FACTOR || length < thickness) {
+                result.add(LineBox(box, false))
+                return@forEachIndexed
+            }
+
+            val crop = QuadTextCrop.crop(source, box, allowVerticalRotation = false)
+            val cropHeight = crop.rows()
+            val bands = try {
+                ScribiaLineLayout.splitBands(inkProfile(crop), typical, crop.cols())
+            } finally {
+                crop.release()
+            }
+            if (bands.size < 2) {
+                result.add(LineBox(box, false))
+            } else {
+                splitRegions++
+                bands.forEach { band ->
+                    val pts = ScribiaLineLayout.bandQuad(quad, band, cropHeight)
+                        .map { android.graphics.PointF(it.x, it.y) }
+                    result.add(LineBox(OCRBox(pts), true))
+                }
+            }
+        }
+        diagnostics?.note(
+            "Altura típica de renglón: %.0f px. Regiones de varios renglones separadas: %d.".format(typical, splitRegions)
+        )
+        return result
+    }
+
+    /**
+     * Ink pixels per row of a rectified crop. Long horizontal strokes (the ruled lines of the
+     * notebook) are removed first, otherwise they would fill the gap between two text lines.
+     */
+    private fun inkProfile(crop: Mat): DoubleArray {
+        val gray = Mat()
+        val binary = Mat()
+        val ruling = Mat()
+        val sums = Mat()
+        try {
+            Imgproc.cvtColor(crop, gray, Imgproc.COLOR_BGR2GRAY)
+            Imgproc.GaussianBlur(gray, gray, Size(3.0, 3.0), 0.0)
+            val block = maxOf(15, (minOf(gray.rows(), gray.cols()) / 2) or 1)
+            Imgproc.adaptiveThreshold(
+                gray, binary, 255.0, Imgproc.ADAPTIVE_THRESH_MEAN_C, Imgproc.THRESH_BINARY_INV, block, 10.0
+            )
+            val kernel = Imgproc.getStructuringElement(
+                Imgproc.MORPH_RECT, Size(maxOf(25, gray.cols() / 4).toDouble(), 1.0)
+            )
+            try {
+                Imgproc.morphologyEx(binary, ruling, Imgproc.MORPH_OPEN, kernel)
+            } finally {
+                kernel.release()
+            }
+            Core.subtract(binary, ruling, binary)
+            Core.reduce(binary, sums, 1, Core.REDUCE_SUM, CvType.CV_32S)
+            val raw = IntArray(sums.rows())
+            sums.get(0, 0, raw)
+            return DoubleArray(raw.size) { raw[it] / 255.0 }
+        } finally {
+            gray.release()
+            binary.release()
+            ruling.release()
+            sums.release()
         }
     }
 

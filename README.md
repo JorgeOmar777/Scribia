@@ -23,6 +23,12 @@ Este proyecto parte del ZIP **Escritor_a_Mano_Windows_Calculo_v19**. No reemplaz
 
 Siguen pendientes: importación de imágenes desde la galería, captura de nuevas tipografías por el usuario y restauración de escenas desde la UI. El reconocimiento manuscrito inicial admite texto latino y puede requerir correcciones según la letra y la calidad de la foto. El flujo de descarga continua publica una APK debug; la firma estable de producción se configurará más adelante.
 
+## Diagnóstico del escáner (APK de prueba)
+
+Cada escaneo en la APK debug guarda un ZIP en **Descargas/ScribiaOCR/** con: la foto (`original.jpg`), las regiones detectadas con su orden de lectura (`regiones.jpg`: verde = detectada, naranja = separada de una caja que abarcaba varios renglones, magenta = sin texto reconocido, rojo = candidato descartado por el detector con su motivo), el mapa de probabilidad del detector, el recorte exacto de cada renglón enviado al reconocedor y `reporte.txt` con coordenadas, texto bruto y texto final tras el corrector. Nada se sube a ningún servidor. Permite saber si un renglón se pierde en la detección, el recorte, el reconocimiento o la corrección.
+
+Flujo del escáner: detectar regiones → separar cajas que fusionaron varios renglones (`ScribiaLineLayout.splitBands`) → ordenar por renglón compensando la inclinación de la hoja (`ScribiaLineLayout.readingOrder`) → recortar → reconocer (con un reintento con margen si el primer resultado sale vacío) → autocorrección española renglón por renglón.
+
 ## Arquitectura
 
 - Kotlin + Jetpack Compose: interfaz Android.

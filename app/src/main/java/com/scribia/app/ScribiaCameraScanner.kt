@@ -114,10 +114,19 @@ internal fun ScribiaCameraScannerDialog(
                             mainExecutor.execute { processingMessage = message }
                         }
                         processingMessage = "Reconociendo escritura en español en el teléfono…"
+                        // Debug builds also save a diagnostic ZIP (photo, regions, crops, raw and
+                        // corrected text) in Downloads/ScribiaOCR to see where a line gets lost.
+                        val diagnostics = if (ScribiaOcrDiagnostics.isEnabled(context)) {
+                            ScribiaOcrDiagnostics(context)
+                        } else {
+                            null
+                        }
                         val rawRecognized = withContext(Dispatchers.IO) {
                             val bitmap = decodeUprightBitmap(photoFile)
                             try {
-                                ScribiaOfflineHtr(context, models).use { engine -> engine.recognize(bitmap) }
+                                ScribiaOfflineHtr(context, models).use { engine ->
+                                    engine.recognize(bitmap, diagnostics)
+                                }
                             } finally {
                                 bitmap.recycle()
                             }
@@ -125,6 +134,9 @@ internal fun ScribiaCameraScannerDialog(
                         processingMessage = "Aplicando autocorrección de español…"
                         val recognized = withContext(Dispatchers.IO) {
                             SpanishContextOcrCorrector.correctText(context, rawRecognized)
+                        }
+                        if (diagnostics != null) {
+                            withContext(Dispatchers.IO) { diagnostics.finish(rawRecognized, recognized) }
                         }
                         if (recognized.isBlank()) {
                             cameraError = "No encontré renglones con suficiente claridad. Coloca la hoja completa, acerca un poco la cámara y evita sombras o desenfoque."

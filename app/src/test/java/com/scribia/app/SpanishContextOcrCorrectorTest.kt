@@ -105,6 +105,42 @@ class SpanishContextOcrCorrectorTest {
         assertEquals("el Ian perro corre.", result)
     }
 
+    private fun contextModel() = SpanishContextOcrCorrector.modelFromText(
+        "el 100000\nperro 90000\nperla 5000\ncorre 40000\nq 3023\nn 3000",
+        "el\tperla\t100000\nel\tperro\t10"
+    )
+
+    @Test
+    fun usesPreviousWordAsContextOnTheSameLine() {
+        // Same-line neighbour "el" strongly favours "perla".
+        assertEquals("el perla", SpanishContextOcrCorrector.correctText("el perlo", contextModel()))
+    }
+
+    @Test
+    fun doesNotUseTheLastWordOfThePreviousLineAsContext() {
+        // Without the line break rule this would also become "perla".
+        assertEquals("el\nperro", SpanishContextOcrCorrector.correctText("el\nperlo", contextModel()))
+        assertEquals("el\r\nperro", SpanishContextOcrCorrector.correctText("el\r\nperlo", contextModel()))
+    }
+
+    @Test
+    fun keepsLoneLettersOnLinesWithNumbersOrOperators() {
+        assertEquals("el n 5 perro", SpanishContextOcrCorrector.correctText("el n 5 perro", contextModel()))
+        assertEquals("el q = perro", SpanishContextOcrCorrector.correctText("el q = perro", contextModel()))
+        assertEquals("el x perro", SpanishContextOcrCorrector.correctText("el x perro", contextModel()))
+    }
+
+    @Test
+    fun neverRemovesALetterBecauseOfNeighbourOnAnotherLine() {
+        assertEquals("el\nq\nperro", SpanishContextOcrCorrector.correctText("el\nq\nperro", contextModel()))
+    }
+
+    @Test
+    fun keepsEveryLineEvenWhenALineHasNoRecognizableWords() {
+        val text = "el perro\nxqzv\n\nel perro corre"
+        assertEquals(text, SpanishContextOcrCorrector.correctText(text, contextModel()))
+    }
+
     @Test
     fun preservesLineBreaks() {
         val result = SpanishContextOcrCorrector.correctText("el perlo corre.\nla casa grande", model())

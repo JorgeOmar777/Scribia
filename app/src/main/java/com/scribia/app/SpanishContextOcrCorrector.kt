@@ -21,6 +21,7 @@ internal object SpanishContextOcrCorrector {
 
     private val tokenPattern = Regex("[\\p{L}\\p{M}]+(?:['’][\\p{L}\\p{M}]+)?")
     private val validStandaloneSpanishWords = setOf("a", "y", "o", "e", "u")
+    private const val mathSymbols = "=+-−*/^<>()[]{}%×÷"
 
     internal data class Entry(
         val word: String,
@@ -317,9 +318,14 @@ internal object SpanishContextOcrCorrector {
             original.length != 1 ||
             original.first().isUpperCase() ||
             originalLower in validStandaloneSpanishWords ||
+            originalLower == "x" ||
             left == null || right == null ||
             previous == null || next == null
         ) return false
+
+        // A lone letter in a line with digits or operators is probably a variable or unit
+        // (e.g. "valor de n = 5"), not OCR noise.
+        if (lineAround(text, current.range.first).any { it.isDigit() || it in mathSymbols }) return false
 
         val leftGap = text.substring(previous.range.last + 1, current.range.first)
         val rightGap = text.substring(current.range.last + 1, next.range.first)
@@ -465,8 +471,18 @@ internal object SpanishContextOcrCorrector {
         return previous in charArrayOf('.', '!', '?', '…')
     }
 
+    /**
+     * Context never crosses a sentence end or a line break: each scanned line is an
+     * independent unit, so the last word of one line is not the "previous word" of the next.
+     */
     private fun containsSentenceBoundary(text: String, start: Int, end: Int): Boolean =
         if (start >= end) false else text.substring(start, end).any {
-            it == '.' || it == '!' || it == '?' || it == '…'
+            it == '.' || it == '!' || it == '?' || it == '…' || it == '\n' || it == '\r'
         }
+
+    private fun lineAround(text: String, index: Int): String {
+        val start = text.lastIndexOf('\n', index - 1).let { if (it < 0) 0 else it + 1 }
+        val end = text.indexOf('\n', index).let { if (it < 0) text.length else it }
+        return text.substring(start, end)
+    }
 }
