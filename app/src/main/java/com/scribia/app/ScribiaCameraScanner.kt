@@ -1,5 +1,6 @@
 package com.scribia.app
 
+import android.graphics.Bitmap
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -14,10 +15,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.text.font.FontWeight
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +27,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -49,10 +49,17 @@ internal fun ScribiaCameraScannerDialog(
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
+
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var isProcessing by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf("") }
-    var processingMessage by remember { mutableStateOf("Procesando imagen…") }
+    var processingMessage by remember { mutableStateOf("Preparando imagen…") }
+    var capturedPhoto by remember { mutableStateOf<File?>(null) }
+    var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var cropRegion by remember { mutableStateOf(ScribiaCropRegion.Full) }
+
+    val latestPhoto = rememberUpdatedState(capturedPhoto)
+    val latestBitmap = rememberUpdatedState(capturedBitmap)
     val cameraProviderFuture = remember(context) {
         ProcessCameraProvider.getInstance(context)
     }
@@ -97,57 +104,52 @@ internal fun ScribiaCameraScannerDialog(
         }
     }
 
-    fun captureAndRead() {
+    DisposableEffect(Unit) {
+        onDispose {
+            latestPhoto.value?.delete()
+            latestBitmap.value?.takeUnless { it.isRecycled }?.recycle()
+        }
+    }
+
+    fun clearCapturedPhoto() {
+        capturedPhoto?.delete()
+        capturedBitmap?.takeUnless { it.isRecycled }?.recycle()
+        capturedPhoto = null
+        capturedBitmap = null
+        cropRegion = ScribiaCropRegion.Full
+        cameraError = ""
+    }
+
+    fun capturePhoto() {
         val capture = imageCapture ?: return
         if (isProcessing) return
+
         isProcessing = true
         cameraError = ""
-        processingMessage = "Preparando lector manuscrito en español…"
-        val photoFile = File(context.cacheDir, "scribia_scan_" + System.currentTimeMillis() + ".jpg")
+        processingMessage = "Guardando fotografía…"
+        val photoFile = File(
+            context.cacheDir,
+            "scribia_scan_" + System.currentTimeMillis() + ".jpg"
+        )
         val output = ImageCapture.OutputFileOptions.Builder(photoFile).build()
 
         capture.takePicture(output, cameraExecutor, object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                 scope.launch {
                     try {
-                        val models = HtrModelRepository.ensureDownloaded(context) { message ->
-                            mainExecutor.execute { processingMessage = message }
+                        processingMessage = "Preparando la foto para recortarla…"
+                        val bitmap = withContext(Dispatchers.IO) {
+                            decodeUprightBitmap(photoFile)
                         }
-                        processingMessage = "Reconociendo escritura en español en el teléfono…"
-                        // Debug builds also save a diagnostic ZIP (photo, regions, crops, raw and
-                        // corrected text) in Downloads/ScribiaOCR to see where a line gets lost.
-                        val diagnostics = if (ScribiaOcrDiagnostics.isEnabled(context)) {
-                            ScribiaOcrDiagnostics(context)
-                        } else {
-                            null
-                        }
-                        val rawRecognized = withContext(Dispatchers.IO) {
-                            val bitmap = decodeUprightBitmap(photoFile)
-                            try {
-                                ScribiaOfflineHtr(context, models).use { engine ->
-                                    engine.recognize(bitmap, diagnostics)
-                                }
-                            } finally {
-                                bitmap.recycle()
-                            }
-                        }
-                        processingMessage = "Aplicando autocorrección de español…"
-                        val recognized = withContext(Dispatchers.IO) {
-                            SpanishContextOcrCorrector.correctText(context, rawRecognized)
-                        }
-                        if (diagnostics != null) {
-                            withContext(Dispatchers.IO) { diagnostics.finish(rawRecognized, recognized) }
-                        }
-                        if (recognized.isBlank()) {
-                            cameraError = "No encontré renglones con suficiente claridad. Coloca la hoja completa, acerca un poco la cámara y evita sombras o desenfoque."
-                        } else {
-                            onTextRecognized(recognized)
-                        }
+                        clearCapturedPhoto()
+                        capturedPhoto = photoFile
+                        capturedBitmap = bitmap
+                        cropRegion = ScribiaCropRegion.Full
                     } catch (exception: Exception) {
-                        cameraError = exception.message
-                            ?: "No se pudo reconocer la escritura manuscrita. Intenta con otra foto."
-                    } finally {
                         photoFile.delete()
+                        cameraError = exception.message
+                            ?: "No se pudo abrir la fotografía. Intenta tomarla otra vez."
+                    } finally {
                         isProcessing = false
                     }
                 }
@@ -162,8 +164,73 @@ internal fun ScribiaCameraScannerDialog(
             }
         })
     }
+
+    fun recognizeSelectedArea() {
+        val sourceBitmap = capturedBitmap ?: return
+        val sourceFile = capturedPhoto ?: return
+        if (isProcessing) return
+
+        isProcessing = true
+        cameraError = ""
+        processingMessage = "Recortando el área seleccionada…"
+        val selectedRegion = cropRegion
+
+        scope.launch {
+            var croppedBitmap: Bitmap? = null
+            try {
+                croppedBitmap = withContext(Dispatchers.IO) {
+                    cropBitmap(sourceBitmap, selectedRegion)
+                }
+
+                val models = HtrModelRepository.ensureDownloaded(context) { message ->
+                    mainExecutor.execute { processingMessage = message }
+                }
+                processingMessage = "Reconociendo escritura en español en el teléfono…"
+
+                val diagnostics = if (ScribiaOcrDiagnostics.isEnabled(context)) {
+                    ScribiaOcrDiagnostics(context)
+                } else {
+                    null
+                }
+
+                val rawRecognized = withContext(Dispatchers.IO) {
+                    ScribiaOfflineHtr(context, models).use { engine ->
+                        engine.recognize(croppedBitmap!!, diagnostics)
+                    }
+                }
+
+                processingMessage = "Corrigiendo palabras y limpiando símbolos extraños…"
+                val recognized = withContext(Dispatchers.IO) {
+                    SpanishContextOcrCorrector.correctText(context, rawRecognized)
+                }
+
+                if (diagnostics != null) {
+                    withContext(Dispatchers.IO) {
+                        diagnostics.finish(rawRecognized, recognized)
+                    }
+                }
+
+                if (recognized.isBlank()) {
+                    cameraError = "No encontré texto claro en esa zona. Amplía el recuadro para incluir los renglones completos o vuelve a tomar la foto."
+                } else {
+                    sourceFile.delete()
+                    sourceBitmap.takeUnless { it.isRecycled }?.recycle()
+                    capturedPhoto = null
+                    capturedBitmap = null
+                    onTextRecognized(recognized)
+                }
+            } catch (exception: Exception) {
+                cameraError = exception.message
+                    ?: "No se pudo reconocer la escritura manuscrita. Intenta con otra foto."
+            } finally {
+                croppedBitmap?.takeUnless { it.isRecycled }?.recycle()
+                isProcessing = false
+            }
+        }
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isProcessing) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false
@@ -173,70 +240,149 @@ internal fun ScribiaCameraScannerDialog(
             modifier = Modifier.fillMaxSize(),
             color = Color(0xFF101426)
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+            Box(Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Escanear escritura", color = Color.White, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text("Coloca la hoja dentro del encuadre", color = Color(0xFFB8C0DF), fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (capturedBitmap == null) "Escanear escritura" else "Enmarcar texto",
+                                color = Color.White,
+                                fontSize = 20.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            )
+                            Text(
+                                if (capturedBitmap == null) "Coloca la hoja dentro del encuadre"
+                                else "La foto quedó guardada. Selecciona qué parte quieres leer.",
+                                color = Color(0xFFB8C0DF),
+                                fontSize = 12.sp
+                            )
+                        }
+                        IconButton(onClick = onDismiss, enabled = !isProcessing) {
+                            Icon(Icons.Default.Close, contentDescription = "Cerrar cámara", tint = Color.White)
+                        }
                     }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Cerrar cámara", tint = Color.White)
+
+                    val photo = capturedBitmap
+                    if (photo == null) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.Black)
+                        ) {
+                            AndroidView(
+                                factory = { previewView },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        Text(
+                            "Toma una foto de la hoja. Después podrás marcar con el dedo el área exacta que quieres reconocer. La primera vez se descargan los modelos (aprox. 78 MB); el procesamiento posterior es local y no sube tus fotos a servidores.",
+                            color = Color(0xFFB8C0DF),
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+
+                        if (cameraError.isNotBlank()) {
+                            Text(cameraError, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+                        }
+
+                        Button(
+                            onClick = { capturePhoto() },
+                            enabled = imageCapture != null && !isProcessing,
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5A7BFF))
+                        ) {
+                            Icon(Icons.Default.PhotoCamera, contentDescription = null)
+                            Spacer(Modifier.width(9.dp))
+                            Text("Tomar foto", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    } else {
+                        Text(
+                            "Arrastra el dedo sobre la foto para enmarcar los renglones que quieres leer. La selección inicial incluye toda la imagen.",
+                            color = Color(0xFFB8C0DF),
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+
+                        ScribiaPhotoCropSelector(
+                            bitmap = photo,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            onCropChanged = { cropRegion = it }
+                        )
+
+                        if (cameraError.isNotBlank()) {
+                            Text(cameraError, color = Color(0xFFFFB4AB), fontSize = 12.sp)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { clearCapturedPhoto() },
+                                enabled = !isProcessing,
+                                modifier = Modifier.weight(1f).height(54.dp),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("Volver a tomar")
+                            }
+                            Button(
+                                onClick = { recognizeSelectedArea() },
+                                enabled = !isProcessing,
+                                modifier = Modifier.weight(1.25f).height(54.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5A7BFF))
+                            ) {
+                                Text("Hecho · leer selección", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            }
+                        }
                     }
                 }
 
-                Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.Black)
-                ) {
-                    AndroidView(
-                        factory = { previewView },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    if (isProcessing) {
-                        Box(
-                            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)),
-                            contentAlignment = Alignment.Center
+                if (isProcessing) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            color = Color(0xFF202846),
+                            shape = RoundedCornerShape(18.dp)
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(
+                                modifier = Modifier.padding(22.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
                                 CircularProgressIndicator(color = Color.White)
                                 Text(processingMessage, color = Color.White)
                             }
                         }
                     }
                 }
-
-                Text(
-                    "Reconocimiento manuscrito en español. La primera vez descarga sus modelos (aprox. 78 MB); después procesa tus fotos en el teléfono, sin subirlas a servidores. Encuadra la hoja completa y procura tener buena luz.",
-                    color = Color(0xFFB8C0DF),
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
-                )
-
-                if (cameraError.isNotBlank()) {
-                    Text(cameraError, color = Color(0xFFFFB4AB), fontSize = 12.sp)
-                }
-
-                Button(
-                    onClick = { captureAndRead() },
-                    enabled = imageCapture != null && !isProcessing,
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5A7BFF))
-                ) {
-                    Icon(Icons.Default.PhotoCamera, contentDescription = null)
-                    Spacer(Modifier.width(9.dp))
-                    Text("Escanear escritura", fontWeight = FontWeight.Bold)
-                }
             }
         }
     }
+}
+
+private fun cropBitmap(source: Bitmap, region: ScribiaCropRegion): Bitmap {
+    val left = (region.left * source.width).toInt().coerceIn(0, source.width - 1)
+    val top = (region.top * source.height).toInt().coerceIn(0, source.height - 1)
+    val right = (region.right * source.width).toInt().coerceIn(left + 1, source.width)
+    val bottom = (region.bottom * source.height).toInt().coerceIn(top + 1, source.height)
+    val width = right - left
+    val height = bottom - top
+
+    require(width >= 48 && height >= 48) {
+        "El recuadro es demasiado pequeño. Selecciona un área más amplia."
+    }
+    return Bitmap.createBitmap(source, left, top, width, height)
 }
 
 @Composable
@@ -254,7 +400,7 @@ internal fun ScribiaScanReviewDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Autocorrección española aplicada automáticamente: Scribia busca la palabra correcta más probable y usa el contexto para elegir. Revisa nombres propios, términos técnicos y cualquier palabra dudosa. Al usarlo, reemplazará el contenido actual del campo de texto.",
+                    "Scribia aplicó la corrección española y quitó símbolos que no parecen texto. Revisa nombres propios, términos técnicos y cualquier palabra dudosa. Puedes editar el resultado antes de usarlo.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
