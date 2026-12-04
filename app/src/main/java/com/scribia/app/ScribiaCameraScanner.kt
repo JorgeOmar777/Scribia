@@ -214,9 +214,9 @@ internal fun ScribiaCameraScannerDialog(
                     cameraError = "No encontré texto claro en esa zona. Amplía el recuadro para incluir los renglones completos o vuelve a tomar la foto."
                 } else {
                     sourceFile.delete()
-                    sourceBitmap.takeUnless { it.isRecycled }?.recycle()
                     capturedPhoto = null
-                    capturedBitmap = null
+                    // Keep the preview bitmap alive until the dialog is disposed. The
+                    // DisposableEffect then releases it after Compose stops drawing it.
                     onTextRecognized(recognized)
                 }
             } catch (exception: Exception) {
