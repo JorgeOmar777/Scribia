@@ -95,9 +95,10 @@ class SpanishContextOcrCorrectorTest {
     }
 
     @Test
-    fun keepsAmbiguousOrUnsupportedWords() {
+    fun removesClearlyImpossibleFragmentsButKeepsPlausibleUnknownWords() {
         val result = SpanishContextOcrCorrector.correctText("la xqz grande", model())
-        assertEquals("la xqz grande", result)
+        assertEquals("la grande", result)
+        assertEquals("la lumbre grande", SpanishContextOcrCorrector.correctText("la lumbre grande", model()))
     }
 
     @Test
@@ -132,14 +133,22 @@ class SpanishContextOcrCorrectorTest {
     }
 
     @Test
-    fun neverRemovesALetterBecauseOfNeighbourOnAnotherLine() {
-        assertEquals("el\nq\nperro", SpanishContextOcrCorrector.correctText("el\nq\nperro", contextModel()))
+    fun removesAnIsolatedNoiseLetterWithoutUsingContextFromAnotherLine() {
+        assertEquals("el\nperro", SpanishContextOcrCorrector.correctText("el\nq\nperro", contextModel()))
     }
 
     @Test
-    fun keepsEveryLineEvenWhenALineHasNoRecognizableWords() {
-        val text = "el perro\nxqzv\n\nel perro corre"
+    fun removesAnObviousGibberishRowButKeepsANameLikeUnknownWord() {
+        val text = "el perro\nXochitl\n\nel perro corre"
         assertEquals(text, SpanishContextOcrCorrector.correctText(text, contextModel()))
+        assertEquals("el perro", fix("el xqzv perro"))
+    }
+
+    @Test
+    fun removesNoiseLettersAtLineEdgesButPreservesMathVariables() {
+        assertEquals("perro", SpanishContextOcrCorrector.correctText("q perro q", contextModel()))
+        assertEquals("perro", SpanishContextOcrCorrector.correctText("q\\nperro\\nq", contextModel()))
+        assertEquals("el q = 5", SpanishContextOcrCorrector.correctText("el q = 5", contextModel()))
     }
 
     @Test
