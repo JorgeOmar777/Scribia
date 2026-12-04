@@ -14,20 +14,20 @@ Este proyecto parte del ZIP **Escritor_a_Mano_Windows_Calculo_v19**. No reemplaz
 - En Nuevo cálculo, incluye el botón original «Copiar reglas para transcribir con IA».
 - Generación directa usando Python embebido con Chaquopy, sin iniciar procesos externos.
 - Escáner integrado: toma una foto, conserva la captura para que el usuario enmarque con el dedo la zona a leer y después reconoce la escritura manuscrita en español con modelos ONNX locales.
-- Corrector ortográfico automático local en español: usa diccionario, contexto, sustituciones frecuentes de escritura manuscrita y recuperación de letras confundidas con números. También elimina símbolos OCR ajenos al texto y conserva números independientes y signos matemáticos habituales.
+- Corrector ortográfico automático local en español: usa diccionario, contexto, sustituciones frecuentes de escritura manuscrita y recuperación de letras confundidas con números. Elimina símbolos extraños, letras sueltas y fragmentos claramente imposibles, pero conserva nombres propios, términos poco comunes, números independientes y signos matemáticos habituales.
 - El detector PP-OCRv5 y el reconocedor manuscrito PP-OCRv6 Latin de DocScanner se descargan juntos bajo demanda una sola vez (aprox. 78 MiB); se guardan en el almacenamiento privado y después las fotos se procesan en el teléfono, sin conexión ni envío a servidores.
 - Vista previa que se actualiza después de cada generación, navegación de páginas y visor ampliado a pantalla completa con zoom.
 - Editor táctil de renglones conectado al modelo de edición de v19: arrastre con previsualización translúcida en tiempo real, movimiento fino con el dedo o flechas, mover renglones siguientes, deshacer, rehacer, restablecer y aplicar cambios.
 - Exportación de una página a PNG, todas las páginas a PNG, ZIP multipágina y documento PDF.
 - Copia íntegra del ZIP de v19 dentro de `backup/` para restauración.
 
-Siguen pendientes: importación de imágenes desde la galería, captura de nuevas tipografías por el usuario y restauración de escenas desde la UI. El reconocimiento manuscrito inicial admite texto latino y puede requerir correcciones según la letra y la calidad de la foto. El flujo de descarga continua publica una APK debug con una firma de prueba fija guardada en el repositorio privado para permitir actualizaciones de prueba. Esta firma no debe utilizarse para una versión pública de producción.
+Siguen pendientes: importación de imágenes desde la galería, captura de nuevas tipografías por el usuario y restauración de escenas desde la UI. El reconocimiento manuscrito inicial admite texto latino y puede requerir correcciones según la letra y la calidad de la foto. La reconstrucción espacial evita convertir cada caja detectada en una línea nueva. El filtro elimina residuos evidentes, pero no es un modelo que entienda semánticamente el tema: una palabra española válida aunque esté fuera de contexto se conserva para no borrar vocabulario técnico o nombres. El flujo de descarga continua publica una APK debug con una firma de prueba fija guardada en el repositorio privado para permitir actualizaciones de prueba. Esta firma no debe utilizarse para una versión pública de producción.
 
 ## Diagnóstico del escáner (APK de prueba)
 
 Cada escaneo en la APK debug guarda un ZIP en **Descargas/ScribiaOCR/** con: la foto (`original.jpg`), las regiones detectadas con su orden de lectura (`regiones.jpg`: verde = detectada, naranja = separada de una caja que abarcaba varios renglones, magenta = sin texto reconocido, rojo = candidato descartado por el detector con su motivo), el mapa de probabilidad del detector, el recorte exacto de cada renglón enviado al reconocedor y `reporte.txt` con coordenadas, texto bruto y texto final tras el corrector. Nada se sube a ningún servidor. Permite saber si un renglón se pierde en la detección, el recorte, el reconocimiento o la corrección.
 
-Flujo del escáner: detectar regiones → separar cajas que fusionaron varios renglones (`ScribiaLineLayout.splitBands`) → ordenar por renglón compensando la inclinación de la hoja (`ScribiaLineLayout.readingOrder`) → recortar → reconocer (con un reintento con margen si el primer resultado sale vacío) → autocorrección española renglón por renglón.
+Flujo del escáner: detectar regiones → separar cajas que fusionaron varios renglones (`ScribiaLineLayout.splitBands`) → agrupar fragmentos del mismo renglón y ordenarlos de izquierda a derecha (`ScribiaLineLayout.readingRows`) → reconocer → reconstruir cada renglón con los espacios de la foto (`assembleHandwrittenRow`) → conservar huecos de párrafo → autocorrección española.
 
 ## Arquitectura
 
@@ -98,7 +98,7 @@ Consulta `THIRD_PARTY_NOTICES.md` para las atribuciones de software y modelos in
 
 - Nombre mostrado: Scribia
 - `applicationId`: `com.scribia.app`
-- Versión de prueba: `0.1.6-test`
+- Versión de prueba: `0.1.7-test`
 - `minSdk`: 29 (Android 10 o superior, para almacenamiento multimedia moderno sin permisos heredados)
 - ABI incluida: `arm64-v8a` (teléfonos y tablets ARM64, incluyendo Samsung actuales)
 
