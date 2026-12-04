@@ -86,40 +86,65 @@ internal object SpanishContextOcrCorrector {
         val matches = tokenPattern.findAll(source).toList()
         if (matches.isEmpty()) return source
 
+        // Primera pasada: corrige con las palabras reconocidas originalmente.
+        // Segunda pasada: vuelve a evaluar cada palabra usando también las correcciones vecinas.
+        // Esto permite resolver errores encadenados como "de Sos concocentes" -> "de sus componentes".
+        var replacements: List<String?> = matches.map { it.value }
+        for (pass in 0 until 2) {
+            val contextSnapshot = replacements
+            val nextReplacements = ArrayList<String?>(matches.size)
+
+            matches.forEachIndexed { index, match ->
+                fun neighborWord(direction: Int): String? {
+                    var cursor = index + direction
+                    while (cursor in matches.indices) {
+                        val candidateMatch = matches[cursor]
+                        val sentenceBoundary = if (direction < 0) {
+                            containsSentenceBoundary(source, candidateMatch.range.last + 1, match.range.first)
+                        } else {
+                            containsSentenceBoundary(source, match.range.last + 1, candidateMatch.range.first)
+                        }
+                        if (sentenceBoundary) return null
+
+                        val candidate = contextSnapshot[cursor]
+                        if (!candidate.isNullOrBlank()) {
+                            return candidate.lowercase(Locale.ROOT)
+                        }
+                        // Skip a fragment discarded as OCR noise and look for the next useful word.
+                        cursor += direction
+                    }
+                    return null
+                }
+
+                val replacement = correctToken(
+                    original = match.value,
+                    left = neighborWord(-1),
+                    right = neighborWord(1),
+                    previous = matches.getOrNull(index - 1),
+                    current = match,
+                    next = matches.getOrNull(index + 1),
+                    text = source,
+                    sentenceStart = isSentenceStart(source, match.range.first),
+                    model = model
+                )
+                nextReplacements.add(replacement)
+            }
+
+            if (nextReplacements == replacements) break
+            replacements = nextReplacements
+        }
+
         val output = StringBuilder(source.length)
         var copiedThrough = 0
-
         matches.forEachIndexed { index, match ->
             output.append(source, copiedThrough, match.range.first)
-
-            val previous = matches.getOrNull(index - 1)
-            val next = matches.getOrNull(index + 1)
-
-            val left = previous?.takeIf {
-                !containsSentenceBoundary(source, it.range.last + 1, match.range.first)
-            }?.value?.lowercase(Locale.ROOT)
-
-            val right = next?.takeIf {
-                !containsSentenceBoundary(source, match.range.last + 1, it.range.first)
-            }?.value?.lowercase(Locale.ROOT)
-
-            val replacement = correctToken(
-                original = match.value,
-                left = left,
-                right = right,
-                previous = previous,
-                current = match,
-                next = next,
-                text = source,
-                sentenceStart = isSentenceStart(source, match.range.first),
-                model = model
-            )
+            val replacement = replacements[index]
 
             if (replacement == null) {
                 // Remove an obvious OCR fragment. If it is the only token on the handwritten
                 // row, remove that whole row instead of leaving a blank line made by the debris.
-                val lineStart = source.lastIndexOf('\n', match.range.first - 1) + 1
-                val lineEnd = source.indexOf('\n', match.range.last + 1)
+                val lineStart = source.lastIndexOf('\\n', match.range.first - 1) + 1
+                val lineEnd = source.indexOf('\\n', match.range.last + 1)
                     .let { if (it < 0) source.length else it }
                 val prefixOnLine = source.substring(lineStart, match.range.first)
                 val suffixOnLine = source.substring(match.range.last + 1, lineEnd)
@@ -128,15 +153,15 @@ internal object SpanishContextOcrCorrector {
                     return@forEachIndexed
                 }
 
-                while (output.isNotEmpty() && output.last() in charArrayOf(' ', '\t')) {
+                while (output.isNotEmpty() && output.last() in charArrayOf(' ', '\\t')) {
                     output.setLength(output.length - 1)
                 }
                 if (
                     output.isNotEmpty() &&
-                    output.last() !in charArrayOf(' ', '\t', '\n', '\r')
+                    output.last() !in charArrayOf(' ', '\\t', '\\n', '\\r')
                 ) output.append(' ')
                 copiedThrough = match.range.last + 1
-                while (copiedThrough < source.length && source[copiedThrough] in charArrayOf(' ', '\t')) {
+                while (copiedThrough < source.length && source[copiedThrough] in charArrayOf(' ', '\\t')) {
                     copiedThrough++
                 }
             } else {
@@ -402,8 +427,11 @@ internal object SpanishContextOcrCorrector {
 
         // A capitalised word in the middle of a sentence may be a real name: leave it, except
         // for very common words ("Un", "Los") where the capital is just handwriting.
-        if (midSentenceCapital) {
-            return if (originalFrequency >= COMMON_WORD_FREQUENCY) originalLower else null
+        // A common word capitalized by OCR ("Un", "Los") is normalized immediately.
+        // Less common capitalized words may be names, so they are changed only after the
+        // unusually strong contextual checks below (e.g. "de Sos" -> "de sus").
+        if (midSentenceCapital && originalFrequency >= COMMON_WORD_FREQUENCY) {
+            return originalLower
         }
 
         val originalLeft = left?.let { pairFrequency(model, it, originalLower) } ?: 0L
@@ -412,7 +440,11 @@ internal object SpanishContextOcrCorrector {
         // A known spelling already supported by both neighboring words is not disturbed.
         if (originalLeft >= 21L && originalRight >= 21L) return null
         // Supported by one neighbour: it needs overwhelming evidence from the context to change.
-        val minimumGain = if (originalLeft >= 21L || originalRight >= 21L) ln(30.0) else ln(8.0)
+        val minimumGain = when {
+            midSentenceCapital -> ln(100.0)
+            originalLeft >= 21L || originalRight >= 21L -> ln(30.0)
+            else -> ln(8.0)
+        }
 
         // A valid word is only swapped for one that handwriting plausibly confuses with it
         // (a/o/e, u/v, accent only...). Any other edit would just rewrite what the person wrote.
@@ -455,6 +487,13 @@ internal object SpanishContextOcrCorrector {
         // side ("es real" must not become "el real" because of the word before it).
         if (right != null && originalRight >= 21L && best.rightCount * 4 < originalRight) return null
         if (left != null && originalLeft >= 21L && best.leftCount * 4 < originalLeft) return null
+
+        // A capitalized token might be a proper name. Only override it when a very
+        // frequent alternative is overwhelmingly supported by the phrase around it.
+        if (midSentenceCapital) {
+            if (best.entry.frequency < maxOf(3_000L, originalFrequency * 5L)) return null
+            if (maxOf(best.leftCount, best.rightCount) < 100L) return null
+        }
 
         if (original.length == 2) {
             // Two-letter words ("da la" -> "de la") are the easiest to damage: demand an

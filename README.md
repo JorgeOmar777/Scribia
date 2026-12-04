@@ -21,7 +21,7 @@ Este proyecto parte del ZIP **Escritor_a_Mano_Windows_Calculo_v19**. No reemplaz
 - Exportación de una página a PNG, todas las páginas a PNG, ZIP multipágina y documento PDF.
 - Copia íntegra del ZIP de v19 dentro de `backup/` para restauración.
 
-Siguen pendientes: importación de imágenes desde la galería, captura de nuevas tipografías por el usuario y restauración de escenas desde la UI. El reconocimiento manuscrito inicial admite texto latino y puede requerir correcciones según la letra y la calidad de la foto. La reconstrucción espacial evita convertir cada caja detectada en una línea nueva. El filtro elimina residuos evidentes, pero no es un modelo que entienda semánticamente el tema: una palabra española válida aunque esté fuera de contexto se conserva para no borrar vocabulario técnico o nombres. El flujo de descarga continua publica una APK debug con una firma de prueba fija guardada en el repositorio privado para permitir actualizaciones de prueba. Esta firma no debe utilizarse para una versión pública de producción.
+Siguen pendientes: importación de imágenes desde la galería, captura de nuevas tipografías por el usuario y restauración de escenas desde la UI. El reconocimiento manuscrito inicial admite texto latino y puede requerir correcciones según la letra y la calidad de la foto. La reconstrucción espacial evita convertir cada caja detectada en una línea nueva. El corrector hace dos pasadas de contexto: después de reparar una palabra, vuelve a evaluar las vecinas para resolver errores encadenados y prioriza alternativas respaldadas por pares frecuentes del español. Es un corrector estadístico local, no un modelo generativo que entienda todo el tema; por eso conviene revisar la transcripción, sobre todo nombres propios y vocabulario técnico. El flujo de descarga continua publica una APK debug con una firma de prueba fija guardada en el repositorio privado para permitir actualizaciones de prueba. Esta firma no debe utilizarse para una versión pública de producción.
 
 ## Diagnóstico del escáner (APK de prueba)
 
@@ -98,7 +98,7 @@ Consulta `THIRD_PARTY_NOTICES.md` para las atribuciones de software y modelos in
 
 - Nombre mostrado: Scribia
 - `applicationId`: `com.scribia.app`
-- Versión de prueba: `0.1.7-test`
+- Versión de prueba: `0.1.8-test`
 - `minSdk`: 29 (Android 10 o superior, para almacenamiento multimedia moderno sin permisos heredados)
 - ABI incluida: `arm64-v8a` (teléfonos y tablets ARM64, incluyendo Samsung actuales)
 

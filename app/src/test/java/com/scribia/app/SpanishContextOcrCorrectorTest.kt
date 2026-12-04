@@ -210,11 +210,19 @@ class SpanishContextOcrCorrectorTest {
         assertEquals("explicar la totalidad", lines[2])
         assertTrue(lines[3], lines[3].startsWith("1 Todo lo que existe es fís"))
         assertEquals("2 Todo lo que existe solo se puede", lines[4])
-        assertEquals("explicar a partir de Sos concocentes", lines[5]) // doubtful words are kept
+        assertEquals("explicar a partir de sus componentes", lines[5]) // context repairs both adjacent OCR errors
         assertEquals("3 No todo lo que es es real.", lines[7])
         assertEquals("4 No todo puede explicarse", lines[8])
         assertEquals("en un lenguaje literal y directo.", lines[9])
         assertEquals(ocr.lines().size, lines.size)
+    }
+
+    @Test
+    fun repairsTwoAdjacentOcrErrorsUsingTheCorrectedNeighbor() {
+        assertEquals(
+            "a partir de sus componentes o elementos.",
+            fix("a partir de Sos concocentes o elementos.")
+        )
     }
 
     @Test
