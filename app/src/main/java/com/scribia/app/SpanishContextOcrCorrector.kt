@@ -143,8 +143,8 @@ internal object SpanishContextOcrCorrector {
             if (replacement == null) {
                 // Remove an obvious OCR fragment. If it is the only token on the handwritten
                 // row, remove that whole row instead of leaving a blank line made by the debris.
-                val lineStart = source.lastIndexOf('\\n', match.range.first - 1) + 1
-                val lineEnd = source.indexOf('\\n', match.range.last + 1)
+                val lineStart = source.lastIndexOf('\n', match.range.first - 1) + 1
+                val lineEnd = source.indexOf('\n', match.range.last + 1)
                     .let { if (it < 0) source.length else it }
                 val prefixOnLine = source.substring(lineStart, match.range.first)
                 val suffixOnLine = source.substring(match.range.last + 1, lineEnd)
@@ -153,15 +153,15 @@ internal object SpanishContextOcrCorrector {
                     return@forEachIndexed
                 }
 
-                while (output.isNotEmpty() && output.last() in charArrayOf(' ', '\\t')) {
+                while (output.isNotEmpty() && output.last() in charArrayOf(' ', '\t')) {
                     output.setLength(output.length - 1)
                 }
                 if (
                     output.isNotEmpty() &&
-                    output.last() !in charArrayOf(' ', '\\t', '\\n', '\\r')
+                    output.last() !in charArrayOf(' ', '\t', '\n', '\r')
                 ) output.append(' ')
                 copiedThrough = match.range.last + 1
-                while (copiedThrough < source.length && source[copiedThrough] in charArrayOf(' ', '\\t')) {
+                while (copiedThrough < source.length && source[copiedThrough] in charArrayOf(' ', '\t')) {
                     copiedThrough++
                 }
             } else {
