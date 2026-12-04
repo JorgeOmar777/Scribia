@@ -357,18 +357,18 @@ internal object SpanishContextOcrCorrector {
             }
         ) return true
 
-        val lineStart = text.lastIndexOf('\\n', current.range.first - 1) + 1
-        val lineEnd = text.indexOf('\\n', current.range.last + 1)
+        val lineStart = text.lastIndexOf('\n', current.range.first - 1) + 1
+        val lineEnd = text.indexOf('\n', current.range.last + 1)
             .let { if (it < 0) text.length else it }
 
         val previousLine = if (lineStart > 0) {
             val previousEnd = lineStart - 1
-            val previousStart = text.lastIndexOf('\\n', previousEnd - 1) + 1
+            val previousStart = text.lastIndexOf('\n', previousEnd - 1) + 1
             text.substring(previousStart, previousEnd)
         } else ""
         val nextLine = if (lineEnd < text.length) {
             val nextStart = lineEnd + 1
-            val nextEnd = text.indexOf('\\n', nextStart)
+            val nextEnd = text.indexOf('\n', nextStart)
                 .let { if (it < 0) text.length else it }
             text.substring(nextStart, nextEnd)
         } else ""
