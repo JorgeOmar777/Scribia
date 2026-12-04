@@ -390,7 +390,6 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
         typicalLineHeight: Double
     ): String {
         if (fragments.isEmpty()) return ""
-        val gapThreshold = maxOf(6.0, typicalLineHeight * 0.12)
         val result = StringBuilder()
         var previousIndex: Int? = null
 
@@ -409,7 +408,7 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
                 val gap = ScribiaLineLayout.horizontalGap(
                     quads[previousBox], quads[index], skewRadians
                 )
-                if (gap > gapThreshold) result.append(' ')
+                if (ScribiaLineLayout.isWordBoundary(gap, typicalLineHeight)) result.append(' ')
             } else if (
                 result.isNotEmpty() && previousCharacter != null &&
                 !previousCharacter.isWhitespace() &&
