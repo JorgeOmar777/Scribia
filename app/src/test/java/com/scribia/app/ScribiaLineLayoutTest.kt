@@ -90,6 +90,16 @@ class ScribiaLineLayoutTest {
     }
 
     @Test
+    fun restoresWordSpacesAfterCompensatingForDetectorUnclip() {
+        val lineHeight = 100.0
+        // A split inside a word has only the artificial detector overlap, so no space is added.
+        assertTrue(!ScribiaLineLayout.isWordBoundary(-170.0, lineHeight))
+        // A normal inter-word gap remains detectable even though detector boxes were expanded.
+        assertTrue(ScribiaLineLayout.isWordBoundary(-130.0, lineHeight))
+        assertTrue(ScribiaLineLayout.isWordBoundary(10.0, lineHeight))
+    }
+
+    @Test
     fun handlesEmptyAndSingleBox() {
         assertTrue(ScribiaLineLayout.readingOrder(emptyList()).isEmpty())
         assertEquals(listOf(0), ScribiaLineLayout.readingOrder(listOf(quad(100.0, 100.0, 300.0, 50.0, 0.0))))
