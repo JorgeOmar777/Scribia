@@ -116,7 +116,18 @@ internal object SpanishContextOcrCorrector {
             )
 
             if (replacement == null) {
-                // Remove an obvious OCR fragment without creating leading spaces at line starts.
+                // Remove an obvious OCR fragment. If it is the only token on the handwritten
+                // row, remove that whole row instead of leaving a blank line made by the debris.
+                val lineStart = source.lastIndexOf('\n', match.range.first - 1) + 1
+                val lineEnd = source.indexOf('\n', match.range.last + 1)
+                    .let { if (it < 0) source.length else it }
+                val prefixOnLine = source.substring(lineStart, match.range.first)
+                val suffixOnLine = source.substring(match.range.last + 1, lineEnd)
+                if (prefixOnLine.isBlank() && suffixOnLine.isBlank()) {
+                    copiedThrough = if (lineEnd < source.length) lineEnd + 1 else lineEnd
+                    return@forEachIndexed
+                }
+
                 while (output.isNotEmpty() && output.last() in charArrayOf(' ', '\t')) {
                     output.setLength(output.length - 1)
                 }
