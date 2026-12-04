@@ -327,24 +327,13 @@ internal object SpanishContextOcrCorrector {
         return applyCase(original, corrected, midSentenceCapital)
     }
 
-    private fun looksLikeOcrDebris(word: String): Boolean {
-        val normalized = fold(word.lowercase(Locale.ROOT))
-        if (normalized.length < 3 || normalized.any { it.isDigit() }) return false
-        val vowels = normalized.count { it in "aeiouü" }
-        if (vowels == 0) return true
-
-        var longestConsonantRun = 0
-        var currentRun = 0
-        for (character in normalized) {
-            if (character in "aeiouü") {
-                currentRun = 0
-            } else {
-                currentRun++
-                longestConsonantRun = maxOf(longestConsonantRun, currentRun)
-            }
-        }
-        // A run this long is not a normal Spanish word unless it is in the dictionary.
-        return longestConsonantRun >= 4 && vowels * 3 < normalized.length
+    private fun looksLikeOcrDebris(original: String): Boolean {
+        // Preserve any capitalised unknown token: it may be a surname, place, acronym or name.
+        // Also keep numerals and short abbreviations. The conservative rule only removes
+        // longer lowercase OCR fragments with no Spanish vowel at all (for example "xqzv").
+        if (original.any { it.isUpperCase() } || original.any { it.isDigit() }) return false
+        val normalized = fold(original.lowercase(Locale.ROOT))
+        return normalized.length >= 3 && normalized.none { it in "aeiouü" }
     }
 
     /** A word that is in the dictionary changes only with clear evidence. */
