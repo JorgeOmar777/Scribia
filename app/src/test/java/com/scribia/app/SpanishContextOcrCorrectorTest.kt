@@ -147,6 +147,13 @@ class SpanishContextOcrCorrectorTest {
         val text = "el perro\nXochitl\n\nel perro corre"
         assertEquals(text, SpanishContextOcrCorrector.correctText(text, contextModel()))
         assertEquals("el perro", fix("el xqzv perro"))
+        assertEquals(
+            "el perro\nel perro corre",
+            SpanishContextOcrCorrector.correctText(
+                "el perro\nxqzv\nel perro corre",
+                contextModel()
+            )
+        )
     }
 
     @Test
