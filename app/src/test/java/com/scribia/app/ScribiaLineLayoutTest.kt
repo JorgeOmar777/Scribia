@@ -69,6 +69,27 @@ class ScribiaLineLayoutTest {
     }
 
     @Test
+    fun groupsDetectorFragmentsIntoTheirOriginalHandwrittenRows() {
+        for (deg in listOf(0.0, 4.0, 8.0, -6.0)) {
+            val (quads, expectedOrder) = page(
+                lines = 8, spacing = 220.0, thick = 120.0, deg = deg, fragments = 3
+            )
+            assertEquals(
+                "tilt $deg",
+                expectedOrder.chunked(3),
+                ScribiaLineLayout.readingRows(quads)
+            )
+        }
+    }
+
+    @Test
+    fun measuresHorizontalSpaceAfterCompensatingForPageSkew() {
+        val left = quad(100.0, 100.0, 80.0, 20.0, 7.0)
+        val right = quad(200.0, 100.0 + 100.0 * tan(7.0 * PI / 180.0), 80.0, 20.0, 7.0)
+        assertEquals(120.0, ScribiaLineLayout.horizontalGap(left, right, 7.0 * PI / 180.0), 0.1)
+    }
+
+    @Test
     fun handlesEmptyAndSingleBox() {
         assertTrue(ScribiaLineLayout.readingOrder(emptyList()).isEmpty())
         assertEquals(listOf(0), ScribiaLineLayout.readingOrder(listOf(quad(100.0, 100.0, 300.0, 50.0, 0.0))))
