@@ -86,7 +86,7 @@ class ScribiaLineLayoutTest {
     fun measuresHorizontalSpaceAfterCompensatingForPageSkew() {
         val left = quad(100.0, 100.0, 80.0, 20.0, 7.0)
         val right = quad(200.0, 100.0 + 100.0 * tan(7.0 * PI / 180.0), 80.0, 20.0, 7.0)
-        assertEquals(120.0, ScribiaLineLayout.horizontalGap(left, right, 7.0 * PI / 180.0), 0.1)
+        assertEquals(20.0, ScribiaLineLayout.horizontalGap(left, right, 7.0 * PI / 180.0), 0.1)
     }
 
     @Test
