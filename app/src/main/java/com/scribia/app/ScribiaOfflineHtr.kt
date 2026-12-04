@@ -285,48 +285,86 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
 
             val lineBoxes = splitMergedBoxes(source, detection.boxes, diagnostics)
             val quads = lineBoxes.map { lb -> lb.box.points.map { LinePoint(it.x, it.y) } }
-            val order = ScribiaLineLayout.readingOrder(quads)
+            val rows = ScribiaLineLayout.readingRows(quads)
+            val skew = ScribiaLineLayout.estimateSkew(quads)
+            val typicalLineHeight = ScribiaLineLayout.typicalLineThickness(quads)
             diagnostics?.note(
-                "Inclinación estimada de la hoja: %.1f°.".format(
-                    Math.toDegrees(ScribiaLineLayout.estimateSkew(quads))
+                "Inclinación estimada de la hoja: %.1f°. Renglones reconstruidos: %d.".format(
+                    Math.toDegrees(skew), rows.size
                 )
             )
 
-            val lines = ArrayList<String>(order.size)
-            for ((position, index) in order.withIndex()) {
-                val lineBox = lineBoxes[index]
-                val crop = QuadTextCrop.crop(source, lineBox.box)
-                try {
-                    var (text, confidence) = recognizeCrop(crop)
-                    var retried = false
-                    if (text.isBlank()) {
-                        retried = true
-                        val margin = (crop.rows() * 0.25).toInt().coerceAtLeast(2)
-                        val padded = Mat()
-                        try {
-                            Core.copyMakeBorder(
-                                crop, padded, margin, margin, margin, margin, Core.BORDER_REPLICATE
-                            )
-                            val second = recognizeCrop(padded)
-                            text = second.first
-                            confidence = second.second
-                        } finally {
-                            padded.release()
-                        }
-                    }
-                    if (diagnostics != null) {
-                        val cropBitmap = runCatching { BitmapUtils.bgrMatToBitmap(crop) }.getOrNull()
-                        diagnostics.line(position, lineBox.box, lineBox.split, cropBitmap, text, confidence, retried)
-                        cropBitmap?.recycle()
-                    }
-                    if (text.isNotBlank()) lines.add(text)
-                } finally {
-                    crop.release()
-                }
+            // Estimate the normal vertical rhythm between handwritten rows. A much larger gap
+            // usually means the writer left a blank row or started a new paragraph.
+            val cosine = kotlin.math.cos(skew)
+            val sine = kotlin.math.sin(skew)
+            val rowCenters = rows.map { row ->
+                row.map { index ->
+                    quads[index].sumOf { point ->
+                        (-point.x * sine + point.y * cosine).toDouble()
+                    } / 4.0
+                }.average()
+            }
+            val rowGaps = rowCenters.zipWithNext { a, b -> b - a }.filter { it > 0.0 }
+            val normalRowPitch = rowGaps.sorted().let { gaps ->
+                if (gaps.isEmpty()) 0.0 else gaps[gaps.size / 2]
             }
 
-            // Return raw OCR here. The camera flow applies the Spanish autocorrector
-            // explicitly after all detected lines have been assembled.
+            val lines = ArrayList<String>(rows.size)
+            var position = 0
+            for ((rowIndex, row) in rows.withIndex()) {
+                if (rowIndex > 0 && normalRowPitch > 0.0) {
+                    val verticalGap = rowCenters[rowIndex] - rowCenters[rowIndex - 1]
+                    val paragraphGap = maxOf(normalRowPitch * 1.65, typicalLineHeight * 2.2)
+                    if (verticalGap > paragraphGap) lines.add("")
+                }
+
+                val fragments = ArrayList<Pair<Int, String>>()
+                for (index in row) {
+                    val lineBox = lineBoxes[index]
+                    val crop = QuadTextCrop.crop(source, lineBox.box)
+                    try {
+                        var (text, confidence) = recognizeCrop(crop)
+                        var retried = false
+                        if (text.isBlank()) {
+                            retried = true
+                            val margin = (crop.rows() * 0.25).toInt().coerceAtLeast(2)
+                            val padded = Mat()
+                            try {
+                                Core.copyMakeBorder(
+                                    crop, padded, margin, margin, margin, margin, Core.BORDER_REPLICATE
+                                )
+                                val second = recognizeCrop(padded)
+                                text = second.first
+                                confidence = second.second
+                            } finally {
+                                padded.release()
+                            }
+                        }
+                        if (diagnostics != null) {
+                            val cropBitmap = runCatching { BitmapUtils.bgrMatToBitmap(crop) }.getOrNull()
+                            diagnostics.line(position, lineBox.box, lineBox.split, cropBitmap, text, confidence, retried)
+                            cropBitmap?.recycle()
+                        }
+                        if (text.isNotBlank()) fragments.add(index to text)
+                    } finally {
+                        crop.release()
+                    }
+                    position++
+                }
+
+                val reconstructed = assembleHandwrittenRow(
+                    fragments = fragments,
+                    quads = quads,
+                    skewRadians = skew,
+                    typicalLineHeight = typicalLineHeight
+                )
+                if (reconstructed.isNotBlank()) lines.add(reconstructed)
+            }
+
+            // A physical handwritten row becomes one digital line, not one line per detector box.
+            // Paragraph gaps are retained as blank lines. The camera flow then applies Spanish
+            // spelling correction to the complete, correctly ordered text.
             return lines.joinToString("\n")
         } finally {
             source.release()
@@ -338,6 +376,52 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
             ?: return "" to 0f
         val normalized = java.text.Normalizer.normalize(result.first, java.text.Normalizer.Form.NFC).trim()
         return normalized to result.second
+    }
+
+    /**
+     * Reassembles fragments that belong to the same photographed row. A space is inserted only
+     * when the original polygons leave a meaningful horizontal gap, so a detector split inside
+     * one handwritten word does not automatically become two digital words.
+     */
+    private fun assembleHandwrittenRow(
+        fragments: List<Pair<Int, String>>,
+        quads: List<List<LinePoint>>,
+        skewRadians: Double,
+        typicalLineHeight: Double
+    ): String {
+        if (fragments.isEmpty()) return ""
+        val gapThreshold = maxOf(6.0, typicalLineHeight * 0.12)
+        val result = StringBuilder()
+        var previousIndex: Int? = null
+
+        for ((index, rawText) in fragments) {
+            val piece = rawText.trim()
+            if (piece.isEmpty()) continue
+
+            val previousCharacter = result.lastOrNull()
+            val nextCharacter = piece.firstOrNull()
+            val previousBox = previousIndex
+            if (
+                previousBox != null &&
+                previousCharacter != null && nextCharacter != null &&
+                (previousCharacter.isLetterOrDigit()) && nextCharacter.isLetterOrDigit()
+            ) {
+                val gap = ScribiaLineLayout.horizontalGap(
+                    quads[previousBox], quads[index], skewRadians
+                )
+                if (gap > gapThreshold) result.append(' ')
+            } else if (
+                result.isNotEmpty() && previousCharacter != null &&
+                !previousCharacter.isWhitespace() &&
+                nextCharacter != null && nextCharacter.isLetterOrDigit()
+            ) {
+                result.append(' ')
+            }
+
+            result.append(piece)
+            previousIndex = index
+        }
+        return result.toString().trim()
     }
 
     /**
