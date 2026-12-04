@@ -321,19 +321,59 @@ internal object SpanishContextOcrCorrector {
         if (corrected == null) {
             // The dictionary and contextual correction remain conservative with unfamiliar words.
             // Only clearly un-Spanish OCR debris is removed; valid rare words and names stay intact.
-            return if (!isKnownWord && looksLikeOcrDebris(original)) null else original
+            return if (!isKnownWord && looksLikeOcrDebris(original, left, right, text, current, model)) {
+                null
+            } else {
+                original
+            }
         }
 
         return applyCase(original, corrected, midSentenceCapital)
     }
 
-    private fun looksLikeOcrDebris(original: String): Boolean {
+    private fun looksLikeOcrDebris(
+        original: String,
+        left: String?,
+        right: String?,
+        text: String,
+        current: MatchResult,
+        model: Model
+    ): Boolean {
         // Preserve any capitalised unknown token: it may be a surname, place, acronym or name.
-        // Also keep numerals and short abbreviations. The conservative rule only removes
-        // longer lowercase OCR fragments with no Spanish vowel at all (for example "xqzv").
+        // Also keep numerals and isolated unknown words with no context: they may be headings,
+        // technical terms or abbreviations. Only discard a vowel-less fragment when it is
+        // surrounded by recognized text on this row or on the immediately adjacent rows.
         if (original.any { it.isUpperCase() } || original.any { it.isDigit() }) return false
         val normalized = fold(original.lowercase(Locale.ROOT))
-        return normalized.length >= 3 && normalized.none { it in "aeiouü" }
+        if (normalized.length < 3 || normalized.any { it in "aeiouü" }) return false
+
+        fun hasKnownWord(line: String): Boolean = tokenPattern.findAll(line).any { token ->
+            val word = token.value.lowercase(Locale.ROOT)
+            model.wordFrequency.containsKey(word) || isInflectionOfKnownWord(word, model)
+        }
+
+        if (listOfNotNull(left, right).any { word ->
+                model.wordFrequency.containsKey(word) || isInflectionOfKnownWord(word, model)
+            }
+        ) return true
+
+        val lineStart = text.lastIndexOf('\\n', current.range.first - 1) + 1
+        val lineEnd = text.indexOf('\\n', current.range.last + 1)
+            .let { if (it < 0) text.length else it }
+
+        val previousLine = if (lineStart > 0) {
+            val previousEnd = lineStart - 1
+            val previousStart = text.lastIndexOf('\\n', previousEnd - 1) + 1
+            text.substring(previousStart, previousEnd)
+        } else ""
+        val nextLine = if (lineEnd < text.length) {
+            val nextStart = lineEnd + 1
+            val nextEnd = text.indexOf('\\n', nextStart)
+                .let { if (it < 0) text.length else it }
+            text.substring(nextStart, nextEnd)
+        } else ""
+
+        return hasKnownWord(previousLine) || hasKnownWord(nextLine)
     }
 
     /** A word that is in the dictionary changes only with clear evidence. */
