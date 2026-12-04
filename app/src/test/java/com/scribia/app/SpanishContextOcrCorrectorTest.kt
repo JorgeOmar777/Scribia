@@ -147,7 +147,7 @@ class SpanishContextOcrCorrectorTest {
     @Test
     fun removesNoiseLettersAtLineEdgesButPreservesMathVariables() {
         assertEquals("perro", SpanishContextOcrCorrector.correctText("q perro q", contextModel()))
-        assertEquals("perro", SpanishContextOcrCorrector.correctText("q\\nperro\\nq", contextModel()))
+        assertEquals("perro", SpanishContextOcrCorrector.correctText("q\nperro\nq", contextModel()))
         assertEquals("el q = 5", SpanishContextOcrCorrector.correctText("el q = 5", contextModel()))
     }
 
