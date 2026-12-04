@@ -116,11 +116,14 @@ internal object SpanishContextOcrCorrector {
             )
 
             if (replacement == null) {
-                // Remove a stray one-letter OCR fragment without leaving doubled spaces.
+                // Remove an obvious OCR fragment without creating leading spaces at line starts.
                 while (output.isNotEmpty() && output.last() in charArrayOf(' ', '\t')) {
                     output.setLength(output.length - 1)
                 }
-                output.append(' ')
+                if (
+                    output.isNotEmpty() &&
+                    output.last() !in charArrayOf(' ', '\t', '\n', '\r')
+                ) output.append(' ')
                 copiedThrough = match.range.last + 1
                 while (copiedThrough < source.length && source[copiedThrough] in charArrayOf(' ', '\t')) {
                     copiedThrough++
@@ -133,6 +136,8 @@ internal object SpanishContextOcrCorrector {
 
         output.append(source, copiedThrough, source.length)
         return output.toString()
+            .replace(Regex("[ \\t]{2,}"), " ")
+            .trim()
     }
 
     internal fun modelFromText(dictionaryText: String, bigramText: String): Model {
@@ -291,6 +296,8 @@ internal object SpanishContextOcrCorrector {
 
         val midSentenceCapital = original.first().isUpperCase() && !sentenceStart
         val folded = fold(originalLower)
+        val isKnownWord = model.wordFrequency.containsKey(originalLower) ||
+            isInflectionOfKnownWord(originalLower, model)
         val corrected: String? = when {
             model.wordFrequency.containsKey(originalLower) ->
                 correctKnownWord(original, originalLower, folded, left, right, midSentenceCapital, model)
@@ -300,9 +307,33 @@ internal object SpanishContextOcrCorrector {
             else ->
                 correctUnknownWord(original, originalLower, folded, left, right, midSentenceCapital, model)
         }
-        if (corrected == null) return original
+        if (corrected == null) {
+            // The dictionary and contextual correction remain conservative with unfamiliar words.
+            // Only clearly un-Spanish OCR debris is removed; valid rare words and names stay intact.
+            return if (!isKnownWord && looksLikeOcrDebris(originalLower)) null else original
+        }
 
         return applyCase(original, corrected, midSentenceCapital)
+    }
+
+    private fun looksLikeOcrDebris(word: String): Boolean {
+        val normalized = fold(word.lowercase(Locale.ROOT))
+        if (normalized.length < 3 || normalized.any { it.isDigit() }) return false
+        val vowels = normalized.count { it in "aeiouü" }
+        if (vowels == 0) return true
+
+        var longestConsonantRun = 0
+        var currentRun = 0
+        for (character in normalized) {
+            if (character in "aeiouü") {
+                currentRun = 0
+            } else {
+                currentRun++
+                longestConsonantRun = maxOf(longestConsonantRun, currentRun)
+            }
+        }
+        // A run this long is not a normal Spanish word unless it is in the dictionary.
+        return longestConsonantRun >= 4 && vowels * 3 < normalized.length
     }
 
     /** A word that is in the dictionary changes only with clear evidence. */
@@ -597,27 +628,36 @@ internal object SpanishContextOcrCorrector {
             original.first().isUpperCase() ||
             original.first().isDigit() ||
             originalLower in validStandaloneSpanishWords ||
-            originalLower == "x" ||
-            left == null || right == null ||
-            previous == null || next == null
+            originalLower == "x"
         ) return false
 
         // A lone letter in a line with digits or operators is probably a variable or unit
         // (e.g. "valor de n = 5"), not OCR noise.
         if (lineAround(text, current.range.first).any { it.isDigit() || it in mathSymbols }) return false
 
-        val leftGap = text.substring(previous.range.last + 1, current.range.first)
-        val rightGap = text.substring(current.range.last + 1, next.range.first)
+        val previousOnLine = previous?.takeIf {
+            !containsSentenceBoundary(text, it.range.last + 1, current.range.first)
+        }
+        val nextOnLine = next?.takeIf {
+            !containsSentenceBoundary(text, current.range.last + 1, it.range.first)
+        }
 
-        // Only remove a lowercase letter separated from words by horizontal whitespace.
+        // A one-letter fragment at the beginning/end of a normal text line, or on a line alone,
+        // has no grammatical role unless it is one of the valid Spanish single-letter words.
+        if (previousOnLine == null || nextOnLine == null) return true
+
+        val leftGap = text.substring(previousOnLine.range.last + 1, current.range.first)
+        val rightGap = text.substring(current.range.last + 1, nextOnLine.range.first)
         if (
             leftGap.isEmpty() || rightGap.isEmpty() ||
             leftGap.any { it != ' ' && it != '\t' } ||
             rightGap.any { it != ' ' && it != '\t' }
         ) return false
 
-        return pairFrequency(model, left, originalLower) == 0L &&
-            pairFrequency(model, originalLower, right) == 0L
+        val leftWord = previousOnLine.value.lowercase(Locale.ROOT)
+        val rightWord = nextOnLine.value.lowercase(Locale.ROOT)
+        return pairFrequency(model, leftWord, originalLower) == 0L &&
+            pairFrequency(model, originalLower, rightWord) == 0L
     }
 
     /**
