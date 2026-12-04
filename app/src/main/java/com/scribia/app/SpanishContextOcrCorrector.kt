@@ -321,7 +321,7 @@ internal object SpanishContextOcrCorrector {
         if (corrected == null) {
             // The dictionary and contextual correction remain conservative with unfamiliar words.
             // Only clearly un-Spanish OCR debris is removed; valid rare words and names stay intact.
-            return if (!isKnownWord && looksLikeOcrDebris(originalLower)) null else original
+            return if (!isKnownWord && looksLikeOcrDebris(original)) null else original
         }
 
         return applyCase(original, corrected, midSentenceCapital)
