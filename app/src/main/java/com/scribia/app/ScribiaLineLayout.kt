@@ -168,6 +168,19 @@ internal object ScribiaLineLayout {
     }
 
     /**
+     * DB text boxes are expanded by the detector's unclip operation. Compensate for that overlap
+     * before deciding whether two neighbouring boxes had a real word space in the photograph.
+     */
+    fun isWordBoundary(
+        observedGap: Double,
+        lineThickness: Double,
+        unclipRatio: Double = 1.7
+    ): Boolean {
+        val estimatedInkGap = observedGap + lineThickness * unclipRatio
+        return estimatedInkGap > max(6.0, lineThickness * 0.12)
+    }
+
+    /**
      * Splits a rectified crop that contains several text lines into one band per line.
      *
      * @param profile ink pixels per crop row, with ruled paper lines already removed.
