@@ -99,6 +99,11 @@ class SpanishContextOcrCorrectorTest {
         val result = SpanishContextOcrCorrector.correctText("la xqz grande", model())
         assertEquals("la grande", result)
         assertEquals("la lumbre grande", SpanishContextOcrCorrector.correctText("la lumbre grande", model()))
+        assertEquals(
+            "la transcripción y construcción",
+            SpanishContextOcrCorrector.correctText("la transcripción y construcción", model())
+        )
+        assertEquals("la Xqzv", SpanishContextOcrCorrector.correctText("la Xqzv", model()))
     }
 
     @Test
