@@ -21,7 +21,7 @@ Este proyecto parte del ZIP **Escritor_a_Mano_Windows_Calculo_v19**. No reemplaz
 - Exportación de una página a PNG, todas las páginas a PNG, ZIP multipágina y documento PDF.
 - Copia íntegra del ZIP de v19 dentro de `backup/` para restauración.
 
-Siguen pendientes: importación de imágenes desde la galería, captura de nuevas tipografías por el usuario y restauración de escenas desde la UI. El reconocimiento manuscrito inicial admite texto latino y puede requerir correcciones según la letra y la calidad de la foto. El flujo de descarga continua publica una APK debug; la firma estable de producción se configurará más adelante.
+Siguen pendientes: importación de imágenes desde la galería, captura de nuevas tipografías por el usuario y restauración de escenas desde la UI. El reconocimiento manuscrito inicial admite texto latino y puede requerir correcciones según la letra y la calidad de la foto. El flujo de descarga continua publica una APK debug con una firma de prueba fija guardada en el repositorio privado para permitir actualizaciones de prueba. Esta firma no debe utilizarse para una versión pública de producción.
 
 ## Diagnóstico del escáner (APK de prueba)
 
@@ -64,7 +64,7 @@ Antes de compilar, el workflow ejecuta pruebas Python del motor, incluyendo gene
 
 ## Instalar en Android
 
-Descarga `app-debug.apk` en el dispositivo, ábrela y permite instalar desde la fuente que utilizaste para descargar el archivo. Como esta primera versión es `debug` y el runner de GitHub es temporal, no se ha configurado una clave persistente: no está garantizado que una APK debug posterior pueda instalarse encima de la anterior. Para esta etapa de pruebas, guarda fuera de la app los textos importantes y puede ser necesario desinstalar la versión anterior antes de instalar otra. Eso borra sus datos locales. Antes de distribuir actualizaciones conservando datos configuraremos una clave estable de release y la guardaremos como secreto de GitHub.
+Descarga `app-debug.apk` en el dispositivo, ábrela y permite instalar desde la fuente que utilizaste para descargar el archivo. A partir de la versión `0.1.5-test`, todas las APK debug se firman con la misma clave de prueba (`app/keys/scribia-debug.keystore`), por lo que las próximas actualizaciones podrán instalarse encima sin desinstalar. **La primera instalación de esta nueva firma sí requiere desinstalar cualquier Scribia instalada anteriormente**, porque las APK previas se firmaron con certificados temporales diferentes. Desinstalar borra los datos locales de Scribia; guarda fuera de la app cualquier contenido importante antes de hacerlo. La firma fija actual es exclusiva para pruebas en este repositorio privado; antes de distribuir una versión pública, configura una clave de producción privada en GitHub Actions Secrets y no reutilices esta clave de prueba.
 
 ## Publicar cambios y actualizar Scribia desde GitHub
 
@@ -98,7 +98,7 @@ Consulta `THIRD_PARTY_NOTICES.md` para las atribuciones de software y modelos in
 
 - Nombre mostrado: Scribia
 - `applicationId`: `com.scribia.app`
-- Versión de prueba: `0.1.0-test`
+- Versión de prueba: `0.1.5-test`
 - `minSdk`: 29 (Android 10 o superior, para almacenamiento multimedia moderno sin permisos heredados)
 - ABI incluida: `arm64-v8a` (teléfonos y tablets ARM64, incluyendo Samsung actuales)
 

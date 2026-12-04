@@ -13,9 +13,26 @@ android {
         applicationId = "com.scribia.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.1.4-test"
+        versionCode = 6
+        versionName = "0.1.5-test"
         ndk { abiFilters += listOf("arm64-v8a") }
+    }
+
+    // All test APKs use the same private-repository QA key so Android accepts updates.
+    // This key is for debug/testing only; never use it for a public production release.
+    signingConfigs {
+        create("scribiaTest") {
+            storeFile = file("keys/scribia-debug.keystore")
+            storePassword = "android"
+            keyAlias = "scribia-test"
+            keyPassword = "android"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("scribiaTest")
+        }
     }
 
     buildFeatures { compose = true }
