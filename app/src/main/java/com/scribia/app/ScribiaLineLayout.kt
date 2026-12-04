@@ -97,8 +97,12 @@ internal object ScribiaLineLayout {
      * left to right inside each line. Works on tilted pages and with boxes much taller
      * than the line pitch (the detector's unclip step makes neighbours overlap).
      */
-    fun readingOrder(quads: List<List<LinePoint>>): List<Int> {
-        if (quads.size <= 1) return quads.indices.toList()
+    /**
+     * Groups detected text fragments by their physical handwritten row. Keeping the row groups
+     * prevents each detector crop from being mistaken for a separate handwritten line.
+     */
+    fun readingRows(quads: List<List<LinePoint>>): List<List<Int>> {
+        if (quads.size <= 1) return quads.indices.map { listOf(it) }
         val geos = quads.mapIndexed { i, q -> geometry(i, q) }
         val skew = estimateSkew(quads)
         val c = cos(skew)
@@ -112,7 +116,7 @@ internal object ScribiaLineLayout {
         val sorted = geos.sortedBy { it.y }
         val medianThickness = sorted.map { it.thickness }.sorted().let { it[it.size / 2] }
 
-        // Pitch between lines: median of the clearly-separated gaps between consecutive centres.
+        // Ignore tiny centre changes between fragments of one row when estimating line pitch.
         val gaps = sorted.zipWithNext { a, b -> b.y - a.y }.filter { it > 0.3 * medianThickness }
         val pitch = if (gaps.isEmpty()) Double.MAX_VALUE else gaps.sorted()[gaps.size / 2]
 
@@ -122,7 +126,9 @@ internal object ScribiaLineLayout {
             var minThickness = Double.MAX_VALUE
             val centerY get() = sumY / members.size
             fun add(g: Geo) {
-                members.add(g); sumY += g.y; minThickness = min(minThickness, g.thickness)
+                members.add(g)
+                sumY += g.y
+                minThickness = min(minThickness, g.thickness)
             }
         }
 
@@ -138,7 +144,27 @@ internal object ScribiaLineLayout {
                 rows.add(Row().also { it.add(g) })
             }
         }
-        return rows.flatMap { row -> row.members.sortedBy { it.x }.map { it.index } }
+        return rows.map { row -> row.members.sortedBy { it.x }.map { it.index } }
+    }
+
+    /** Flatten [readingRows] for callers that only need a total top-to-bottom ordering. */
+    fun readingOrder(quads: List<List<LinePoint>>): List<Int> =
+        readingRows(quads).flatten()
+
+    /**
+     * Horizontal space between two adjacent boxes after compensating for page skew. A positive
+     * value means there is a gap; a negative value means their polygons overlap.
+     */
+    fun horizontalGap(
+        left: List<LinePoint>,
+        right: List<LinePoint>,
+        skewRadians: Double
+    ): Double {
+        val c = cos(skewRadians)
+        val s = sin(skewRadians)
+        val leftEdge = left.maxOf { it.x * c + it.y * s }
+        val rightEdge = right.minOf { it.x * c + it.y * s }
+        return rightEdge - leftEdge
     }
 
     /**
