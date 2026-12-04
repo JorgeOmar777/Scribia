@@ -19,7 +19,7 @@ internal object SpanishContextOcrCorrector {
     private const val WORDS_ASSET = "dictionaries/es_50k.txt"
     private const val BIGRAMS_ASSET = "dictionaries/es_bigrams_50k.txt"
 
-    private val tokenPattern = Regex("[\\p{L}\\p{M}]+(?:['’][\\p{L}\\p{M}]+)?")
+    private val tokenPattern = Regex("[\\p{L}\\p{M}0-9]+(?:['’][\\p{L}\\p{M}0-9]+)?")
     private val listMarker = Regex("[\\s\\d\\p{Punct}•·–—]+|\\s*[A-Za-z][.)]\\s*")
     private val validStandaloneSpanishWords = setOf("a", "y", "o", "e", "u")
     private const val mathSymbols = "=+-−*/^<>()[]{}%×÷"
@@ -80,24 +80,27 @@ internal object SpanishContextOcrCorrector {
     /** Pure overload used by local unit tests as well as the Android runtime. */
     internal fun correctText(text: String, model: Model): String {
         if (text.isBlank()) return text
-        val matches = tokenPattern.findAll(text).toList()
-        if (matches.isEmpty()) return text
+        // Drop unsupported OCR glyphs before tokenization. This also rejoins a word when a
+        // replacement box or decorative symbol was inserted between two of its letters.
+        val source = sanitizeOcrSymbols(text)
+        val matches = tokenPattern.findAll(source).toList()
+        if (matches.isEmpty()) return source
 
-        val output = StringBuilder(text.length)
+        val output = StringBuilder(source.length)
         var copiedThrough = 0
 
         matches.forEachIndexed { index, match ->
-            output.append(text, copiedThrough, match.range.first)
+            output.append(source, copiedThrough, match.range.first)
 
             val previous = matches.getOrNull(index - 1)
             val next = matches.getOrNull(index + 1)
 
             val left = previous?.takeIf {
-                !containsSentenceBoundary(text, it.range.last + 1, match.range.first)
+                !containsSentenceBoundary(source, it.range.last + 1, match.range.first)
             }?.value?.lowercase(Locale.ROOT)
 
             val right = next?.takeIf {
-                !containsSentenceBoundary(text, match.range.last + 1, it.range.first)
+                !containsSentenceBoundary(source, match.range.last + 1, it.range.first)
             }?.value?.lowercase(Locale.ROOT)
 
             val replacement = correctToken(
@@ -107,8 +110,8 @@ internal object SpanishContextOcrCorrector {
                 previous = previous,
                 current = match,
                 next = next,
-                text = text,
-                sentenceStart = isSentenceStart(text, match.range.first),
+                text = source,
+                sentenceStart = isSentenceStart(source, match.range.first),
                 model = model
             )
 
@@ -119,7 +122,7 @@ internal object SpanishContextOcrCorrector {
                 }
                 output.append(' ')
                 copiedThrough = match.range.last + 1
-                while (copiedThrough < text.length && text[copiedThrough] in charArrayOf(' ', '\t')) {
+                while (copiedThrough < source.length && source[copiedThrough] in charArrayOf(' ', '\t')) {
                     copiedThrough++
                 }
             } else {
@@ -128,7 +131,7 @@ internal object SpanishContextOcrCorrector {
             }
         }
 
-        output.append(text, copiedThrough, text.length)
+        output.append(source, copiedThrough, source.length)
         return output.toString()
     }
 
@@ -238,6 +241,28 @@ internal object SpanishContextOcrCorrector {
      * or two letters were confused (o/e/a, u/v, i/l...), (2) random capital letters in the
      * middle of a sentence, and (3) missing accents. Each case has its own rule.
      */
+    private val allowedOcrSeparators =
+        " \t\r\n.,;:!?¿¡…-–—()[]{}'’\"“”«»/%+=−×÷*^_#@|~•·°ºª€$√π∞≤≥≠±".toSet()
+
+    /**
+     * Keeps Spanish letters, digits, whitespace, normal punctuation and familiar math marks.
+     * Unsupported symbols (emoji, private-use icons and replacement boxes) are removed.
+     * If one of those symbols split a word, removing it lets the corrector see the full token.
+     */
+    private fun sanitizeOcrSymbols(text: String): String = buildString(text.length) {
+        text.forEach { character ->
+            val type = Character.getType(character)
+            val isCombiningMark = type == Character.NON_SPACING_MARK.toInt() ||
+                type == Character.COMBINING_SPACING_MARK.toInt() ||
+                type == Character.ENCLOSING_MARK.toInt()
+            if (character.isLetterOrDigit() || character.isWhitespace() ||
+                isCombiningMark || character in allowedOcrSeparators
+            ) {
+                append(character)
+            }
+        }
+    }
+
     private fun correctToken(
         original: String,
         left: String?,
@@ -255,9 +280,12 @@ internal object SpanishContextOcrCorrector {
             return null
         }
 
+        val letterCount = original.count { it.isLetter() }
         if (
             original.length < 2 ||
-            original.any { it.isDigit() || it == '\'' || it == '’' } ||
+            letterCount < 2 ||
+            original.all { it.isDigit() } ||
+            original.any { it == '\'' || it == '’' } ||
             isAllCaps(original)
         ) return original
 
@@ -518,8 +546,27 @@ internal object SpanishContextOcrCorrector {
 
     private fun substitutionCost(x: Char, y: Char): Double = when {
         x == y -> 0.0
+        isCommonDigitConfusion(x, y) -> 0.35
         pairKey(x, y) in confusablePairs -> 0.45
         else -> 1.0
+    }
+
+    /** High-confidence OCR substitutions, applied only inside a token containing letters. */
+    private fun isCommonDigitConfusion(x: Char, y: Char): Boolean {
+        val likelyLetters = when (x) {
+            '0' -> "o"
+            '1' -> "il"
+            '2' -> "z"
+            '3' -> "e"
+            '4' -> "a"
+            '5' -> "s"
+            '6' -> "g"
+            '7' -> "t"
+            '8' -> "b"
+            '9' -> "g"
+            else -> ""
+        }
+        return y in likelyLetters
     }
 
     private fun pairKey(x: Char, y: Char): String =
@@ -548,6 +595,7 @@ internal object SpanishContextOcrCorrector {
         if (
             original.length != 1 ||
             original.first().isUpperCase() ||
+            original.first().isDigit() ||
             originalLower in validStandaloneSpanishWords ||
             originalLower == "x" ||
             left == null || right == null ||
