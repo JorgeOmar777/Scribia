@@ -231,4 +231,37 @@ class SpanishContextOcrCorrectorTest {
         // ...but the same word is repaired when the neighbouring word supports the candidate.
         assertEquals("los componentes", fix("los concocentes"))
     }
+
+    @Test
+    fun repairsDigitsThatReplaceLettersInsideSpanishWordsButKeepsNumbers() {
+        val words = """
+            los 100000
+            falso 70000
+            falsos 60000
+            opuestos 50000
+            nota 40000
+            es 90000
+            la 100000
+        """.trimIndent()
+        val model = SpanishContextOcrCorrector.modelFromText(words, "")
+        assertEquals(
+            "Los falsos opuestos; la nota es 5.",
+            SpanishContextOcrCorrector.correctText("Los falso5 opuestos; la nota es 5.", model)
+        )
+    }
+
+    @Test
+    fun stripsUnsupportedSymbolsAndRepairsTheWordAroundThem() {
+        val words = """
+            los 100000
+            falsos 90000
+            opuestos 70000
+        """.trimIndent()
+        val model = SpanishContextOcrCorrector.modelFromText(words, "")
+        assertEquals(
+            "Los falsos opuestos.",
+            SpanishContextOcrCorrector.correctText("Los fals§os¤ opuestos.", model)
+        )
+    }
+
 }
