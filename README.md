@@ -13,8 +13,8 @@ Este proyecto parte del ZIP **Escritor_a_Mano_Windows_Calculo_v19**. No reemplaz
 - Conserva textos separados al cambiar entre Nuevo texto y Nuevo cálculo.
 - En Nuevo cálculo, incluye el botón original «Copiar reglas para transcribir con IA».
 - Generación directa usando Python embebido con Chaquopy, sin iniciar procesos externos.
-- Escáner integrado con cámara: un solo botón para reconocer escritura manuscrita en español con un detector y reconocedor ONNX preparados para trabajar juntos.
-- Corrector ortográfico automático local en español: busca palabras cercanas con un índice ligero tipo SymSpell, prioriza las formas frecuentes y aprovecha hasta 50,000 pares de palabras para escoger la alternativa más natural. Puede corregir errores comunes aunque falte contexto en el corpus y elimina letras aisladas que parecen ruido, sin tocar artículos breves ni nombres capitalizados.
+- Escáner integrado: toma una foto, conserva la captura para que el usuario enmarque con el dedo la zona a leer y después reconoce la escritura manuscrita en español con modelos ONNX locales.
+- Corrector ortográfico automático local en español: usa diccionario, contexto, sustituciones frecuentes de escritura manuscrita y recuperación de letras confundidas con números. También elimina símbolos OCR ajenos al texto y conserva números independientes y signos matemáticos habituales.
 - El detector PP-OCRv5 y el reconocedor manuscrito PP-OCRv6 Latin de DocScanner se descargan juntos bajo demanda una sola vez (aprox. 78 MiB); se guardan en el almacenamiento privado y después las fotos se procesan en el teléfono, sin conexión ni envío a servidores.
 - Vista previa que se actualiza después de cada generación, navegación de páginas y visor ampliado a pantalla completa con zoom.
 - Editor táctil de renglones conectado al modelo de edición de v19: arrastre con previsualización translúcida en tiempo real, movimiento fino con el dedo o flechas, mover renglones siguientes, deshacer, rehacer, restablecer y aplicar cambios.
@@ -98,7 +98,7 @@ Consulta `THIRD_PARTY_NOTICES.md` para las atribuciones de software y modelos in
 
 - Nombre mostrado: Scribia
 - `applicationId`: `com.scribia.app`
-- Versión de prueba: `0.1.5-test`
+- Versión de prueba: `0.1.6-test`
 - `minSdk`: 29 (Android 10 o superior, para almacenamiento multimedia moderno sin permisos heredados)
 - ABI incluida: `arm64-v8a` (teléfonos y tablets ARM64, incluyendo Samsung actuales)
 
