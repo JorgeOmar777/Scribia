@@ -58,6 +58,8 @@ jobs:
           unzip -l "$APK" | grep -F 'lib/arm64-v8a/libopencv_java4.so'
 
       - name: Upload APK artifact
+        # La cuota de artefactos del repositorio puede llenarse; el APK igual se publica abajo.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: scribia-branch-debug-apk
