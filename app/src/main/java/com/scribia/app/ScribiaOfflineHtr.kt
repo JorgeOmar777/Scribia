@@ -514,9 +514,51 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
     }
 }
 
-internal fun decodeUprightBitmap(photo: File): Bitmap {
-    val decoded = BitmapFactory.decodeFile(photo.absolutePath)
-        ?: error("No se pudo decodificar la fotografía.")
+/**
+ * Opens a camera photo upright and no larger than [maxSide] px on its longest side.
+ *
+ * Phone sensors of 50-200 MP produce photos that need 200 MB or more once decoded; opening them
+ * in full ran the app out of memory (and the crop screen cannot even draw a bitmap that large).
+ * The file is decoded with a power-of-two sample size first and then scaled exactly.
+ */
+internal fun decodeUprightBitmap(photo: File, maxSide: Int = SCRIBIA_MAX_PHOTO_SIDE): Bitmap {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(photo.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        error("No se pudo leer la fotografía. Intenta tomarla otra vez.")
+    }
+
+    var sample = photoSampleSize(bounds.outWidth, bounds.outHeight, maxSide)
+    var decoded: Bitmap? = null
+    var attempts = 0
+    while (decoded == null) {
+        try {
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            decoded = BitmapFactory.decodeFile(photo.absolutePath, options)
+                ?: error("No se pudo decodificar la fotografía.")
+        } catch (outOfMemory: OutOfMemoryError) {
+            attempts++
+            if (attempts >= 3) {
+                throw IllegalStateException(
+                    "La foto es demasiado grande para la memoria de este teléfono. Prueba con otra foto.",
+                    outOfMemory
+                )
+            }
+            sample *= 2
+        }
+    }
+
+    var working: Bitmap = checkNotNull(decoded)
+    val (targetWidth, targetHeight) = photoTargetSize(working.width, working.height, maxSide)
+    if (targetWidth != working.width || targetHeight != working.height) {
+        val scaled = Bitmap.createScaledBitmap(working, targetWidth, targetHeight, true)
+        if (scaled !== working) working.recycle()
+        working = scaled
+    }
+
     val orientation = runCatching {
         ExifInterface(photo).getAttributeInt(
             ExifInterface.TAG_ORIENTATION,
@@ -541,10 +583,10 @@ internal fun decodeUprightBitmap(photo: File): Bitmap {
         }
     }
 
-    if (matrix.isIdentity()) return decoded
+    if (matrix.isIdentity()) return working
     return try {
-        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        Bitmap.createBitmap(working, 0, 0, working.width, working.height, matrix, true)
     } finally {
-        decoded.recycle()
+        working.recycle()
     }
 }

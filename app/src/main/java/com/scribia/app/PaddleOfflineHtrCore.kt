@@ -221,6 +221,9 @@ class RecognitionEngine(
     private val ortManager: ORTSessionManager,
     private val characterList: List<String>,
 ) {
+    /** Spanish-only CTC classes (null if the alphabet is not the expected one). */
+    private val spanishClasses: IntArray? = ScribiaSpanishCharset.allowedClassIndices(characterList)
+
     data class RecognitionResult(
         val texts: List<Pair<String, Float>>,
         val preprocessMs: Long,
@@ -252,7 +255,7 @@ class RecognitionEngine(
 
         // Postprocess (CTC decode)
         val postStart = System.currentTimeMillis()
-        val decoded = CTCDecoder.decode(outputData, outputShape, characterList)
+        val decoded = CTCDecoder.decode(outputData, outputShape, characterList, spanishClasses)
         val postprocessMs = System.currentTimeMillis() - postStart
 
         val inputShape = preResult.shape.map { it.toInt() }
@@ -659,7 +662,16 @@ object BoxSorter {
 object CTCDecoder {
     private const val BLANK_IDX = 0
 
-    fun decode(output: FloatArray, shape: LongArray, characterList: List<String>): List<Pair<String, Float>> {
+    /**
+     * @param allowedClasses when not null, only these CTC classes (0 = blank) can win the argmax.
+     *   Scribia passes the Spanish alphabet so handwriting scribbles are never read as CJK/emoji.
+     */
+    fun decode(
+        output: FloatArray,
+        shape: LongArray,
+        characterList: List<String>,
+        allowedClasses: IntArray? = null
+    ): List<Pair<String, Float>> {
         val batchSize = shape[0].toInt()
         val timeSteps = shape[1].toInt()
         val numClasses = shape[2].toInt()
@@ -674,11 +686,22 @@ object CTCDecoder {
                 val offset = baseOffset + t * numClasses
                 var maxIdx = 0
                 var maxVal = output[offset]
-                for (c in 1 until numClasses) {
-                    val v = output[offset + c]
-                    if (v > maxVal) {
-                        maxVal = v
-                        maxIdx = c
+                if (allowedClasses == null) {
+                    for (c in 1 until numClasses) {
+                        val v = output[offset + c]
+                        if (v > maxVal) {
+                            maxVal = v
+                            maxIdx = c
+                        }
+                    }
+                } else {
+                    for (c in allowedClasses) {
+                        if (c <= 0 || c >= numClasses) continue
+                        val v = output[offset + c]
+                        if (v > maxVal) {
+                            maxVal = v
+                            maxIdx = c
+                        }
                     }
                 }
                 indices[t] = maxIdx
@@ -1290,20 +1313,21 @@ object RecPreprocessor {
     private const val FIXED_HEIGHT = 48
     private const val MAX_IMG_W = 3200
 
+    /** PaddleOCR always feeds the recognizer at least 320 px of width (base shape 3x48x320). */
+    private const val MIN_IMG_W = 320
+
     fun preprocessBatch(crops: List<Mat>): RecPreprocessResult {
-        // Convert BGR to RGB and resize to fixed height while preserving aspect ratio
+        // Resize to fixed height while preserving aspect ratio. The crop stays in BGR order:
+        // PaddleOCR recognizers are trained and run on BGR images (cv2.imread). Swapping to RGB
+        // changed how ink colour and shadows look to the network compared with training.
         val resizedMats = mutableListOf<Mat>()
         for (crop in crops) {
-            // Convert BGR to RGB (model expects RGB input)
-            val rgb = Mat()
-            Imgproc.cvtColor(crop, rgb, Imgproc.COLOR_BGR2RGB)
-            val h = rgb.rows()
-            val w = rgb.cols()
+            val h = crop.rows()
+            val w = crop.cols()
             val aspectRatio = if (h > 0) w.toDouble() / h else 1.0
-            val newW = ceil(FIXED_HEIGHT * aspectRatio).toInt().coerceAtMost(MAX_IMG_W)
+            val newW = ceil(FIXED_HEIGHT * aspectRatio).toInt().coerceIn(1, MAX_IMG_W)
             val dst = Mat()
-            Imgproc.resize(rgb, dst, Size(newW.toDouble(), FIXED_HEIGHT.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
-            rgb.release()
+            Imgproc.resize(crop, dst, Size(newW.toDouble(), FIXED_HEIGHT.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
             resizedMats.add(dst)
         }
 
@@ -1322,9 +1346,10 @@ object RecPreprocessor {
         resizedMats.clear()
 
         val contentMaxW = floatMats.maxOf { it.cols() }
-        // PaddleOCR PP-OCRv6 expects the recognition width padded to a multiple of 32.
+        // PaddleOCR PP-OCRv6 expects the recognition width padded to a multiple of 32, and never
+        // narrower than 320 px (short words were previously fed in a much narrower tensor).
         // Values outside the crop stay at zero after normalization (mid-grey).
-        val paddedWidth = (((contentMaxW + 31) / 32) * 32).coerceAtMost(MAX_IMG_W)
+        val paddedWidth = (((maxOf(contentMaxW, MIN_IMG_W) + 31) / 32) * 32).coerceAtMost(MAX_IMG_W)
         val n = floatMats.size
 
         val paddedMats = mutableListOf<Mat>()
