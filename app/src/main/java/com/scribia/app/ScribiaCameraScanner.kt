@@ -1,10 +1,17 @@
 package com.scribia.app
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
+import android.util.Size
+import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -27,15 +34,25 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.Executors
 
+private const val TAG = "ScribiaScanner"
+
+/** Aviso que acompaña al texto cuando lo leyó la IA de Google. */
+internal const val SCAN_NOTE_AI =
+    "Este texto lo transcribió la IA de Google desde tu foto. Revísalo: puede equivocarse en nombres propios o palabras raras."
+
+/**
+ * @param onTextRecognized texto leído y una nota opcional sobre cómo se leyó (vacía = lector del teléfono).
+ */
 @Composable
 internal fun ScribiaCameraScannerDialog(
-    onTextRecognized: (String) -> Unit,
+    onTextRecognized: (text: String, note: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -57,15 +74,26 @@ internal fun ScribiaCameraScannerDialog(
     var capturedPhoto by remember { mutableStateOf<File?>(null) }
     var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var cropRegion by remember { mutableStateOf(ScribiaCropRegion.Full) }
+    var aiEnabled by remember { mutableStateOf(ScribiaAiSettings.isEnabled(context)) }
+    var aiKey by remember { mutableStateOf(ScribiaAiSettings.apiKey(context)) }
 
     val latestPhoto = rememberUpdatedState(capturedPhoto)
-    val latestBitmap = rememberUpdatedState(capturedBitmap)
     val cameraProviderFuture = remember(context) {
         ProcessCameraProvider.getInstance(context)
     }
+    // La cámara solo se enciende mientras se ve el visor; con la foto ya tomada se libera.
+    val previewActive = capturedBitmap == null
 
-    DisposableEffect(cameraProviderFuture, lifecycleOwner, previewView) {
+    DisposableEffect(Unit) {
+        onDispose { cameraExecutor.shutdown() }
+    }
+
+    DisposableEffect(cameraProviderFuture, lifecycleOwner, previewView, previewActive) {
+        if (!previewActive) {
+            return@DisposableEffect onDispose { }
+        }
         var disposed = false
+        imageCapture = null
         cameraProviderFuture.addListener({
             val provider = runCatching { cameraProviderFuture.get() }.getOrNull()
             if (provider == null) {
@@ -79,7 +107,8 @@ internal fun ScribiaCameraScannerDialog(
                     }
                     val capture = ImageCapture.Builder()
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-                        .setJpegQuality(100)
+                        .setResolutionSelector(photoResolutionSelector())
+                        .setJpegQuality(95)
                         .build()
                     provider.unbindAll()
                     provider.bindToLifecycle(
@@ -90,6 +119,7 @@ internal fun ScribiaCameraScannerDialog(
                     )
                     imageCapture = capture
                 }.onFailure {
+                    Log.e(TAG, "No se pudo preparar la cámara", it)
                     cameraError = "No se pudo preparar la cámara. Cierra otras apps que puedan estar usándola e inténtalo de nuevo."
                 }
             }
@@ -97,23 +127,21 @@ internal fun ScribiaCameraScannerDialog(
 
         onDispose {
             disposed = true
+            imageCapture = null
             runCatching {
                 if (cameraProviderFuture.isDone) cameraProviderFuture.get().unbindAll()
             }
-            cameraExecutor.shutdown()
         }
     }
 
     DisposableEffect(Unit) {
-        onDispose {
-            latestPhoto.value?.delete()
-            latestBitmap.value?.takeUnless { it.isRecycled }?.recycle()
-        }
+        // Solo se borra el archivo temporal. El bitmap NO se recicla a mano: todavía puede estar
+        // dibujándose en pantalla y reciclarlo cerraba la app; el recolector de basura lo libera.
+        onDispose { latestPhoto.value?.delete() }
     }
 
     fun clearCapturedPhoto() {
         capturedPhoto?.delete()
-        capturedBitmap?.takeUnless { it.isRecycled }?.recycle()
         capturedPhoto = null
         capturedBitmap = null
         cropRegion = ScribiaCropRegion.Full
@@ -145,10 +173,16 @@ internal fun ScribiaCameraScannerDialog(
                         capturedPhoto = photoFile
                         capturedBitmap = bitmap
                         cropRegion = ScribiaCropRegion.Full
-                    } catch (exception: Exception) {
+                    } catch (cancelled: CancellationException) {
                         photoFile.delete()
-                        cameraError = exception.message
-                            ?: "No se pudo abrir la fotografía. Intenta tomarla otra vez."
+                        throw cancelled
+                    } catch (failure: Throwable) {
+                        Log.e(TAG, "No se pudo abrir la fotografía", failure)
+                        photoFile.delete()
+                        cameraError = describeScanFailure(
+                            failure,
+                            "No se pudo abrir la fotografía. Intenta tomarla otra vez."
+                        )
                     } finally {
                         isProcessing = false
                     }
@@ -174,56 +208,54 @@ internal fun ScribiaCameraScannerDialog(
         cameraError = ""
         processingMessage = "Recortando el área seleccionada…"
         val selectedRegion = cropRegion
+        val aiKeyNow = aiKey.trim()
+        val useAi = aiEnabled && ScribiaAiSettings.looksLikeKey(aiKeyNow)
 
         scope.launch {
             var croppedBitmap: Bitmap? = null
             try {
-                croppedBitmap = withContext(Dispatchers.IO) {
+                val area = withContext(Dispatchers.IO) {
                     cropBitmap(sourceBitmap, selectedRegion)
                 }
+                croppedBitmap = area
 
-                val models = HtrModelRepository.ensureDownloaded(context) { message ->
+                var engineNote = ""
+                var recognized: String? = null
+
+                if (useAi) {
+                    processingMessage = "Leyendo con la IA de Google…"
+                    try {
+                        recognized = ScribiaAiTranscriber.transcribe(aiKeyNow, area)
+                        engineNote = SCAN_NOTE_AI
+                    } catch (failure: ScribiaAiException) {
+                        Log.w(TAG, "La IA de Google no pudo leer la foto", failure)
+                        engineNote = "La IA de Google no pudo leer esta foto: ${failure.message} " +
+                            "Por eso se usó el lector del teléfono."
+                    }
+                }
+
+                val finalText: String = recognized ?: readOnDevice(context, area) { message ->
                     mainExecutor.execute { processingMessage = message }
                 }
-                processingMessage = "Reconociendo escritura en español en el teléfono…"
 
-                val diagnostics = if (ScribiaOcrDiagnostics.isEnabled(context)) {
-                    ScribiaOcrDiagnostics(context)
-                } else {
-                    null
-                }
-
-                val rawRecognized = withContext(Dispatchers.IO) {
-                    ScribiaOfflineHtr(context, models).use { engine ->
-                        engine.recognize(croppedBitmap!!, diagnostics)
-                    }
-                }
-
-                processingMessage = "Corrigiendo palabras y limpiando símbolos extraños…"
-                val recognized = withContext(Dispatchers.IO) {
-                    SpanishContextOcrCorrector.correctText(context, rawRecognized)
-                }
-
-                if (diagnostics != null) {
-                    withContext(Dispatchers.IO) {
-                        diagnostics.finish(rawRecognized, recognized)
-                    }
-                }
-
-                if (recognized.isBlank()) {
+                if (finalText.isBlank()) {
                     cameraError = "No encontré texto claro en esa zona. Amplía el recuadro para incluir los renglones completos o vuelve a tomar la foto."
                 } else {
                     sourceFile.delete()
                     capturedPhoto = null
-                    // Keep the preview bitmap alive until the dialog is disposed. The
-                    // DisposableEffect then releases it after Compose stops drawing it.
-                    onTextRecognized(recognized)
+                    onTextRecognized(finalText, engineNote)
                 }
-            } catch (exception: Exception) {
-                cameraError = exception.message
-                    ?: "No se pudo reconocer la escritura manuscrita. Intenta con otra foto."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                Log.e(TAG, "Falló la lectura de la foto", failure)
+                cameraError = describeScanFailure(
+                    failure,
+                    "No se pudo reconocer la escritura manuscrita. Intenta con otra foto."
+                )
             } finally {
-                croppedBitmap?.takeUnless { it.isRecycled }?.recycle()
+                // El recorte "completo" es la misma foto que sigue en pantalla: no se recicla.
+                croppedBitmap?.takeIf { it !== sourceBitmap && !it.isRecycled }?.recycle()
                 isProcessing = false
             }
         }
@@ -276,13 +308,28 @@ internal fun ScribiaCameraScannerDialog(
                                 .background(Color.Black)
                         ) {
                             AndroidView(
-                                factory = { previewView },
+                                factory = {
+                                    // Al volver a tomar la foto el visor se vuelve a montar: si aún
+                                    // tuviera el contenedor anterior, Android cerraba la app.
+                                    (previewView.parent as? ViewGroup)?.removeView(previewView)
+                                    previewView
+                                },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
 
+                        ScribiaAiPanel(
+                            enabled = aiEnabled,
+                            apiKey = aiKey,
+                            onChange = { enabled, key ->
+                                aiEnabled = enabled
+                                aiKey = key
+                                ScribiaAiSettings.save(context, enabled, key)
+                            }
+                        )
+
                         Text(
-                            "Toma una foto de la hoja. Después podrás marcar con el dedo el área exacta que quieres reconocer. La primera vez se descargan los modelos (aprox. 78 MB); el procesamiento posterior es local y no sube tus fotos a servidores.",
+                            "Toma una foto de la hoja. Después podrás marcar con el dedo el área exacta que quieres reconocer. Con el lector del teléfono, la primera vez se descargan los modelos (aprox. 78 MB) y tus fotos no salen del teléfono.",
                             color = Color(0xFFB8C0DF),
                             fontSize = 12.sp,
                             lineHeight = 17.sp
@@ -309,6 +356,15 @@ internal fun ScribiaCameraScannerDialog(
                             color = Color(0xFFB8C0DF),
                             fontSize = 12.sp,
                             lineHeight = 17.sp
+                        )
+                        Text(
+                            if (aiEnabled && ScribiaAiSettings.looksLikeKey(aiKey)) {
+                                "Se leerá con la IA de Google: el área elegida se envía a Google."
+                            } else {
+                                "Se leerá en tu teléfono: la foto no se sube a ningún servidor."
+                            },
+                            color = Color(0xFF8FB0FF),
+                            fontSize = 12.sp
                         )
 
                         ScribiaPhotoCropSelector(
@@ -371,23 +427,77 @@ internal fun ScribiaCameraScannerDialog(
     }
 }
 
+/** Devuelve la misma foto si el recuadro la abarca completa; si no, una copia recortada. */
 private fun cropBitmap(source: Bitmap, region: ScribiaCropRegion): Bitmap {
-    val left = (region.left * source.width).toInt().coerceIn(0, source.width - 1)
-    val top = (region.top * source.height).toInt().coerceIn(0, source.height - 1)
-    val right = (region.right * source.width).toInt().coerceIn(left + 1, source.width)
-    val bottom = (region.bottom * source.height).toInt().coerceIn(top + 1, source.height)
-    val width = right - left
-    val height = bottom - top
-
-    require(width >= 48 && height >= 48) {
+    val rect = cropPixels(source.width, source.height, region.left, region.top, region.right, region.bottom)
+    require(rect.width >= 48 && rect.height >= 48) {
         "El recuadro es demasiado pequeño. Selecciona un área más amplia."
     }
-    return Bitmap.createBitmap(source, left, top, width, height)
+    if (rect.isWholeImage(source.width, source.height)) return source
+    return Bitmap.createBitmap(source, rect.left, rect.top, rect.width, rect.height)
+}
+
+/** Lectura local: modelos (se descargan una vez), OCR y corrección española. */
+private suspend fun readOnDevice(context: Context, area: Bitmap, onMessage: (String) -> Unit): String {
+    val models = HtrModelRepository.ensureDownloaded(context) { message -> onMessage(message) }
+    onMessage("Reconociendo escritura en español en el teléfono…")
+
+    val diagnostics = if (ScribiaOcrDiagnostics.isEnabled(context)) {
+        ScribiaOcrDiagnostics(context)
+    } else {
+        null
+    }
+
+    val rawRecognized = withContext(Dispatchers.IO) {
+        ScribiaOfflineHtr(context, models).use { engine ->
+            engine.recognize(area, diagnostics)
+        }
+    }
+
+    onMessage("Corrigiendo palabras y limpiando símbolos extraños…")
+    val recognized = withContext(Dispatchers.IO) {
+        SpanishContextOcrCorrector.correctText(context, rawRecognized)
+    }
+
+    if (diagnostics != null) {
+        withContext(Dispatchers.IO) {
+            diagnostics.finish(rawRecognized, recognized)
+        }
+    }
+    return recognized
+}
+
+/** Tamaño de foto que pide la cámara: ~12 MP bastan y evitan archivos enormes de 50–200 MP. */
+private fun photoResolutionSelector(): ResolutionSelector =
+    ResolutionSelector.Builder()
+        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+        .setResolutionStrategy(
+            ResolutionStrategy(
+                Size(4032, 3024),
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+            )
+        )
+        .build()
+
+/** Mensaje en español para la persona; el detalle técnico completo queda en Logcat. */
+internal fun describeScanFailure(failure: Throwable, fallback: String): String = when (failure) {
+    is OutOfMemoryError ->
+        "Se acabó la memoria del teléfono al leer la foto. Cierra otras apps, elige un área más pequeña e inténtalo otra vez."
+    is UnsatisfiedLinkError ->
+        "Este teléfono no pudo cargar el motor de lectura (${failure.message.orEmpty().take(120)})."
+    is IllegalArgumentException, is IllegalStateException ->
+        failure.message?.takeIf { it.isNotBlank() } ?: fallback
+    else -> {
+        val detail = failure.message?.takeIf { it.isNotBlank() }?.take(160)
+        val type = failure.javaClass.simpleName
+        if (detail != null) "$fallback ($type: $detail)" else "$fallback ($type)"
+    }
 }
 
 @Composable
 internal fun ScribiaScanReviewDialog(
     recognizedText: String,
+    note: String = "",
     onUse: (String) -> Unit,
     onRetake: () -> Unit,
     onDismiss: () -> Unit
@@ -400,7 +510,11 @@ internal fun ScribiaScanReviewDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Scribia aplicó la corrección española y quitó símbolos que no parecen texto. Revisa nombres propios, términos técnicos y cualquier palabra dudosa. Puedes editar el resultado antes de usarlo.",
+                    if (note.isNotBlank()) {
+                        "$note Puedes editar el resultado antes de usarlo."
+                    } else {
+                        "Scribia aplicó la corrección española y quitó símbolos que no parecen texto. Revisa nombres propios, términos técnicos y cualquier palabra dudosa. Puedes editar el resultado antes de usarlo."
+                    },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

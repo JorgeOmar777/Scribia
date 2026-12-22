@@ -13,8 +13,8 @@ android {
         applicationId = "com.scribia.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.1.8-test"
+        versionCode = 10
+        versionName = "0.1.9-test"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 

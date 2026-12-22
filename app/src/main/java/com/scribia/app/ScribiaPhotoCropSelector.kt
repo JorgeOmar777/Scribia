@@ -2,7 +2,8 @@ package com.scribia.app
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -49,7 +50,6 @@ internal fun ScribiaPhotoCropSelector(
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     var canvasSize by remember(bitmap) { mutableStateOf(IntSize.Zero) }
     var selection by remember(bitmap) { mutableStateOf<Rect?>(null) }
-    var dragAnchor by remember(bitmap) { mutableStateOf<Offset?>(null) }
 
     val imageBounds = remember(canvasSize, bitmap.width, bitmap.height) {
         if (canvasSize.width <= 0 || canvasSize.height <= 0) {
@@ -80,47 +80,46 @@ internal fun ScribiaPhotoCropSelector(
             .clip(RoundedCornerShape(18.dp))
             .onSizeChanged { canvasSize = it }
             .pointerInput(imageBounds) {
-                detectDragGestures(
-                    onDragStart = { position ->
-                        if (imageBounds.width > 0f && imageBounds.height > 0f) {
-                            val start = Offset(
-                                position.x.coerceIn(imageBounds.left, imageBounds.right),
-                                position.y.coerceIn(imageBounds.top, imageBounds.bottom)
+                if (imageBounds.width <= 0f || imageBounds.height <= 0f) return@pointerInput
+                // The corner is where the finger first touched, not where the touch slop was
+                // crossed: otherwise the first letters of a line could end up outside the frame.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val start = Offset(
+                        down.position.x.coerceIn(imageBounds.left, imageBounds.right),
+                        down.position.y.coerceIn(imageBounds.top, imageBounds.bottom)
+                    )
+                    var started = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val moved = (change.position - down.position).getDistance()
+                        if (!started && moved < viewConfiguration.touchSlop) continue
+                        started = true
+
+                        val end = Offset(
+                            change.position.x.coerceIn(imageBounds.left, imageBounds.right),
+                            change.position.y.coerceIn(imageBounds.top, imageBounds.bottom)
+                        )
+                        val next = Rect(
+                            min(start.x, end.x),
+                            min(start.y, end.y),
+                            max(start.x, end.x),
+                            max(start.y, end.y)
+                        )
+                        selection = next
+                        onCropChanged(
+                            ScribiaCropRegion(
+                                ((next.left - imageBounds.left) / imageBounds.width).coerceIn(0f, 1f),
+                                ((next.top - imageBounds.top) / imageBounds.height).coerceIn(0f, 1f),
+                                ((next.right - imageBounds.left) / imageBounds.width).coerceIn(0f, 1f),
+                                ((next.bottom - imageBounds.top) / imageBounds.height).coerceIn(0f, 1f)
                             )
-                            dragAnchor = start
-                            selection = Rect(start.x, start.y, start.x, start.y)
-                        }
-                    },
-                    onDragEnd = { dragAnchor = null },
-                    onDragCancel = { dragAnchor = null },
-                    onDrag = { change, _ ->
-                        val start = dragAnchor
-                        if (start != null) {
-                            val end = Offset(
-                                change.position.x.coerceIn(imageBounds.left, imageBounds.right),
-                                change.position.y.coerceIn(imageBounds.top, imageBounds.bottom)
-                            )
-                            val next = Rect(
-                                min(start.x, end.x),
-                                min(start.y, end.y),
-                                max(start.x, end.x),
-                                max(start.y, end.y)
-                            )
-                            selection = next
-                            if (imageBounds.width > 0f && imageBounds.height > 0f) {
-                                onCropChanged(
-                                    ScribiaCropRegion(
-                                        ((next.left - imageBounds.left) / imageBounds.width).coerceIn(0f, 1f),
-                                        ((next.top - imageBounds.top) / imageBounds.height).coerceIn(0f, 1f),
-                                        ((next.right - imageBounds.left) / imageBounds.width).coerceIn(0f, 1f),
-                                        ((next.bottom - imageBounds.top) / imageBounds.height).coerceIn(0f, 1f)
-                                    )
-                                )
-                            }
-                            change.consume()
-                        }
+                        )
+                        change.consume()
                     }
-                )
+                }
             }
     ) {
         drawRect(Color.Black)
