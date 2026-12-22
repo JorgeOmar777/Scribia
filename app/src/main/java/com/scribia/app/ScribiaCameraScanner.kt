@@ -43,16 +43,9 @@ import java.util.concurrent.Executors
 
 private const val TAG = "ScribiaScanner"
 
-/** Aviso que acompaña al texto cuando lo leyó la IA de Google. */
-internal const val SCAN_NOTE_AI =
-    "Este texto lo transcribió la IA de Google desde tu foto. Revísalo: puede equivocarse en nombres propios o palabras raras."
-
-/**
- * @param onTextRecognized texto leído y una nota opcional sobre cómo se leyó (vacía = lector del teléfono).
- */
 @Composable
 internal fun ScribiaCameraScannerDialog(
-    onTextRecognized: (text: String, note: String) -> Unit,
+    onTextRecognized: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -74,8 +67,15 @@ internal fun ScribiaCameraScannerDialog(
     var capturedPhoto by remember { mutableStateOf<File?>(null) }
     var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var cropRegion by remember { mutableStateOf(ScribiaCropRegion.Full) }
-    var aiEnabled by remember { mutableStateOf(ScribiaAiSettings.isEnabled(context)) }
-    var aiKey by remember { mutableStateOf(ScribiaAiSettings.apiKey(context)) }
+
+    LaunchedEffect(Unit) {
+        // La versión anterior guardaba aquí una llave de Google (opción ya eliminada): se borra.
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences("scribia_ai_settings", Context.MODE_PRIVATE)
+                .edit().clear().apply()
+        }
+    }
 
     val latestPhoto = rememberUpdatedState(capturedPhoto)
     val cameraProviderFuture = remember(context) {
@@ -208,9 +208,6 @@ internal fun ScribiaCameraScannerDialog(
         cameraError = ""
         processingMessage = "Recortando el área seleccionada…"
         val selectedRegion = cropRegion
-        val aiKeyNow = aiKey.trim()
-        val useAi = aiEnabled && ScribiaAiSettings.looksLikeKey(aiKeyNow)
-
         scope.launch {
             var croppedBitmap: Bitmap? = null
             try {
@@ -219,22 +216,7 @@ internal fun ScribiaCameraScannerDialog(
                 }
                 croppedBitmap = area
 
-                var engineNote = ""
-                var recognized: String? = null
-
-                if (useAi) {
-                    processingMessage = "Leyendo con la IA de Google…"
-                    try {
-                        recognized = ScribiaAiTranscriber.transcribe(aiKeyNow, area)
-                        engineNote = SCAN_NOTE_AI
-                    } catch (failure: ScribiaAiException) {
-                        Log.w(TAG, "La IA de Google no pudo leer la foto", failure)
-                        engineNote = "La IA de Google no pudo leer esta foto: ${failure.message} " +
-                            "Por eso se usó el lector del teléfono."
-                    }
-                }
-
-                val finalText: String = recognized ?: readOnDevice(context, area) { message ->
+                val finalText: String = readOnDevice(context, area) { message ->
                     mainExecutor.execute { processingMessage = message }
                 }
 
@@ -243,7 +225,7 @@ internal fun ScribiaCameraScannerDialog(
                 } else {
                     sourceFile.delete()
                     capturedPhoto = null
-                    onTextRecognized(finalText, engineNote)
+                    onTextRecognized(finalText)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -318,18 +300,8 @@ internal fun ScribiaCameraScannerDialog(
                             )
                         }
 
-                        ScribiaAiPanel(
-                            enabled = aiEnabled,
-                            apiKey = aiKey,
-                            onChange = { enabled, key ->
-                                aiEnabled = enabled
-                                aiKey = key
-                                ScribiaAiSettings.save(context, enabled, key)
-                            }
-                        )
-
                         Text(
-                            "Toma una foto de la hoja. Después podrás marcar con el dedo el área exacta que quieres reconocer. Con el lector del teléfono, la primera vez se descargan los modelos (aprox. 78 MB) y tus fotos no salen del teléfono.",
+                            "Toma una foto de la hoja. Después podrás marcar con el dedo el área exacta que quieres reconocer. La primera vez se descargan los modelos (aprox. 78 MB); el procesamiento posterior es local y no sube tus fotos a servidores.",
                             color = Color(0xFFB8C0DF),
                             fontSize = 12.sp,
                             lineHeight = 17.sp
@@ -356,15 +328,6 @@ internal fun ScribiaCameraScannerDialog(
                             color = Color(0xFFB8C0DF),
                             fontSize = 12.sp,
                             lineHeight = 17.sp
-                        )
-                        Text(
-                            if (aiEnabled && ScribiaAiSettings.looksLikeKey(aiKey)) {
-                                "Se leerá con la IA de Google: el área elegida se envía a Google."
-                            } else {
-                                "Se leerá en tu teléfono: la foto no se sube a ningún servidor."
-                            },
-                            color = Color(0xFF8FB0FF),
-                            fontSize = 12.sp
                         )
 
                         ScribiaPhotoCropSelector(
@@ -497,7 +460,6 @@ internal fun describeScanFailure(failure: Throwable, fallback: String): String =
 @Composable
 internal fun ScribiaScanReviewDialog(
     recognizedText: String,
-    note: String = "",
     onUse: (String) -> Unit,
     onRetake: () -> Unit,
     onDismiss: () -> Unit
@@ -510,11 +472,7 @@ internal fun ScribiaScanReviewDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    if (note.isNotBlank()) {
-                        "$note Puedes editar el resultado antes de usarlo."
-                    } else {
-                        "Scribia aplicó la corrección española y quitó símbolos que no parecen texto. Revisa nombres propios, términos técnicos y cualquier palabra dudosa. Puedes editar el resultado antes de usarlo."
-                    },
+                    "Scribia aplicó la corrección española y quitó símbolos que no parecen texto. Revisa nombres propios, términos técnicos y cualquier palabra dudosa. Puedes editar el resultado antes de usarlo.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

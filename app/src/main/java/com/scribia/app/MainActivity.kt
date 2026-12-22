@@ -114,7 +114,6 @@ private fun ScribiaScreen() {
     var showScanner by remember { mutableStateOf(false) }
     var showScanReview by remember { mutableStateOf(false) }
     var scannedText by remember { mutableStateOf("") }
-    var scannedNote by remember { mutableStateOf("") }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -383,9 +382,8 @@ private fun ScribiaScreen() {
 
     if (showScanner) {
         ScribiaCameraScannerDialog(
-            onTextRecognized = { result, note ->
+            onTextRecognized = { result ->
                 scannedText = result
-                scannedNote = note
                 showScanner = false
                 showScanReview = true
             },
@@ -396,7 +394,6 @@ private fun ScribiaScreen() {
     if (showScanReview) {
         ScribiaScanReviewDialog(
             recognizedText = scannedText,
-            note = scannedNote,
             onUse = { correctedText ->
                 text = correctedText
                 mode = "texto"
