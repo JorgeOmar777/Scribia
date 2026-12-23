@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.os.SystemClock
+import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import org.json.JSONArray
 import org.opencv.core.Core
@@ -193,13 +194,27 @@ internal object HtrModelRepository {
 
 internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : Closeable {
     private companion object {
+        const val TAG = "ScribiaOfflineHtr"
+
         /** A region this many times taller than a typical line is checked for merged lines. */
         const val MERGED_REGION_FACTOR = 1.7
+
+        /** A detected box with less than this share over the sheet is printed matter, not notes. */
+        const val MIN_PAPER_COVERAGE = 0.25f
+
+        /** Long side (px) of the thumbnail used to find the sheet in the photo. */
+        const val PAPER_THUMBNAIL_SIDE = 200
     }
 
     private val sessionManager: ORTSessionManager
     private val detectionEngine: DetectionEngine
     private val recognitionEngine: RecognitionEngine
+
+    /** Re-decides every word with the Spanish dictionary; null when it could not be built. */
+    private val lexiconReader: ScribiaLexiconReader?
+
+    /** True when [recognize] already applies the dictionary, so no further spelling pass is needed. */
+    val usesLexiconReader: Boolean get() = lexiconReader != null
 
     init {
         check(OpenCVUtils.init(context)) {
@@ -248,6 +263,7 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
             sessionManager = manager
             detectionEngine = DetectionEngine(manager, config)
             recognitionEngine = RecognitionEngine(manager, characters)
+            lexiconReader = buildLexiconReader(context, recognitionEngine)
         } catch (failure: Throwable) {
             manager.release()
             throw failure
@@ -255,6 +271,76 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
     }
 
     private class LineBox(val box: OCRBox, val split: Boolean)
+
+    private class CropReading(val text: String, val confidence: Float, val frames: CtcFrames?)
+
+    /** The dictionary is optional: without it the plain reading is still returned. */
+    private fun buildLexiconReader(context: Context, engine: RecognitionEngine): ScribiaLexiconReader? =
+        runCatching {
+            val names = engine.classChars ?: return@runCatching null
+            val model = SpanishContextOcrCorrector.sharedModel(context)
+            ScribiaLexiconReader(ScribiaLexicon.forModel(model), names)
+        }.onFailure {
+            Log.w(TAG, "No se pudo preparar el lector con diccionario; se usa la lectura directa.", it)
+        }.getOrNull()
+
+    /**
+     * Finds where the sheet is in the photo (a notebook is never the whole picture: there is the
+     * table, a plastic sleeve, a printed card...) and drops the detected text that is not on it.
+     */
+    private fun dropBoxesOffPaper(
+        bitmap: Bitmap,
+        boxes: List<OCRBox>,
+        diagnostics: ScribiaOcrDiagnostics?
+    ): List<OCRBox> {
+        if (boxes.isEmpty()) return boxes
+        val region = detectPaper(bitmap) ?: return boxes
+        val width = bitmap.width.toFloat()
+        val height = bitmap.height.toFloat()
+        val kept = boxes.filter { box ->
+            val xs = FloatArray(box.points.size) { (box.points[it].x / width).coerceIn(0f, 1f) }
+            val ys = FloatArray(box.points.size) { (box.points[it].y / height).coerceIn(0f, 1f) }
+            region.coverage(xs, ys) >= MIN_PAPER_COVERAGE
+        }
+        diagnostics?.note(
+            "Hoja encontrada (%.0f%% de la foto). Zonas de texto fuera de la hoja descartadas: %d.".format(
+                region.paperFraction * 100f, boxes.size - kept.size
+            )
+        )
+        // If the sheet estimate swallowed everything, trust the detector instead.
+        return if (kept.isEmpty()) boxes else kept
+    }
+
+    private fun detectPaper(bitmap: Bitmap): ScribiaPaperRegion? = runCatching {
+        var current = bitmap
+        // Halving averages 2x2 pixels each time; a single huge downscale would just alias the ruling.
+        while (maxOf(current.width, current.height) > PAPER_THUMBNAIL_SIDE * 2) {
+            val next = Bitmap.createScaledBitmap(current, maxOf(1, current.width / 2), maxOf(1, current.height / 2), true)
+            if (current !== bitmap) current.recycle()
+            current = next
+        }
+        val longSide = maxOf(current.width, current.height)
+        if (longSide > PAPER_THUMBNAIL_SIDE) {
+            val scale = PAPER_THUMBNAIL_SIDE.toFloat() / longSide
+            val next = Bitmap.createScaledBitmap(
+                current,
+                maxOf(1, (current.width * scale).toInt()),
+                maxOf(1, (current.height * scale).toInt()),
+                true
+            )
+            if (current !== bitmap) current.recycle()
+            current = next
+        }
+        try {
+            val pixels = IntArray(current.width * current.height)
+            current.getPixels(pixels, 0, current.width, 0, 0, current.width, current.height)
+            ScribiaPaperRegion.detect(pixels, current.width, current.height)
+        } finally {
+            if (current !== bitmap) current.recycle()
+        }
+    }.onFailure {
+        Log.w(TAG, "No se pudo localizar la hoja en la foto; se leerá todo el texto detectado.", it)
+    }.getOrNull()
 
     /**
      * Reads every text line of the photo.
@@ -283,7 +369,8 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
             diagnostics?.detection(detection.boxes, rejected.orEmpty(), detection.timeMs)
             if (detection.boxes.isEmpty()) return ""
 
-            val lineBoxes = splitMergedBoxes(source, detection.boxes, diagnostics)
+            val sheetBoxes = dropBoxesOffPaper(bitmap, detection.boxes, diagnostics)
+            val lineBoxes = splitMergedBoxes(source, sheetBoxes, diagnostics)
             val quads = lineBoxes.map { lb -> lb.box.points.map { LinePoint(it.x, it.y) } }
             val rows = ScribiaLineLayout.readingRows(quads)
             val skew = ScribiaLineLayout.estimateSkew(quads)
@@ -310,13 +397,40 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
                 if (gaps.isEmpty()) 0.0 else gaps[gaps.size / 2]
             }
 
+            // How far each physical row runs along the writing direction. A row that reaches the right
+            // margin without a full stop continues its sentence on the next row.
+            val rowWidths = rows.map { row ->
+                var lowest = Double.MAX_VALUE
+                var highest = -Double.MAX_VALUE
+                for (index in row) {
+                    for (point in quads[index]) {
+                        val along = (point.x * cosine + point.y * sine).toDouble()
+                        if (along < lowest) lowest = along
+                        if (along > highest) highest = along
+                    }
+                }
+                if (highest > lowest) highest - lowest else 0.0
+            }
+            val longestRow = rowWidths.maxOrNull() ?: 0.0
+            val fullRowFraction = ScribiaLexiconReader.Settings().fullRowFraction
+
+            val reader = lexiconReader
+            reader?.beginPage()
             val lines = ArrayList<String>(rows.size)
             var position = 0
+            var lastAcceptedRow = -1
             for ((rowIndex, row) in rows.withIndex()) {
-                if (rowIndex > 0 && normalRowPitch > 0.0) {
-                    val verticalGap = rowCenters[rowIndex] - rowCenters[rowIndex - 1]
+                var paragraphBreak = false
+                if (lastAcceptedRow >= 0 && normalRowPitch > 0.0) {
+                    val verticalGap = rowCenters[rowIndex] - rowCenters[lastAcceptedRow]
                     val paragraphGap = maxOf(normalRowPitch * 1.65, typicalLineHeight * 2.2)
-                    if (verticalGap > paragraphGap) lines.add("")
+                    paragraphBreak = verticalGap > paragraphGap
+                }
+                if (reader != null) {
+                    if (paragraphBreak) reader.paragraphBreak()
+                    val previousWasFull = lastAcceptedRow >= 0 && !paragraphBreak &&
+                        rowWidths[lastAcceptedRow] >= fullRowFraction * longestRow
+                    reader.beginRow(previousWasFull)
                 }
 
                 val fragments = ArrayList<Pair<Int, String>>()
@@ -324,9 +438,9 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
                     val lineBox = lineBoxes[index]
                     val crop = QuadTextCrop.crop(source, lineBox.box)
                     try {
-                        var (text, confidence) = recognizeCrop(crop)
+                        var reading = recognizeCrop(crop)
                         var retried = false
-                        if (text.isBlank()) {
+                        if (reading.text.isBlank()) {
                             retried = true
                             val margin = (crop.rows() * 0.25).toInt().coerceAtLeast(2)
                             val padded = Mat()
@@ -334,16 +448,22 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
                                 Core.copyMakeBorder(
                                     crop, padded, margin, margin, margin, margin, Core.BORDER_REPLICATE
                                 )
-                                val second = recognizeCrop(padded)
-                                text = second.first
-                                confidence = second.second
+                                reading = recognizeCrop(padded)
                             } finally {
                                 padded.release()
                             }
                         }
+                        // With the dictionary reader the final words are decided from the network's
+                        // per-frame probabilities, not from the single most likely letter.
+                        val frames = reading.frames
+                        val text = if (reader != null && frames != null) {
+                            reader.readSegment(frames)
+                        } else {
+                            reading.text
+                        }
                         if (diagnostics != null) {
                             val cropBitmap = runCatching { BitmapUtils.bgrMatToBitmap(crop) }.getOrNull()
-                            diagnostics.line(position, lineBox.box, lineBox.split, cropBitmap, text, confidence, retried)
+                            diagnostics.line(position, lineBox.box, lineBox.split, cropBitmap, text, reading.confidence, retried)
                             cropBitmap?.recycle()
                         }
                         if (text.isNotBlank()) fragments.add(index to text)
@@ -359,23 +479,35 @@ internal class ScribiaOfflineHtr(context: Context, models: ScribiaHtrModels) : C
                     skewRadians = skew,
                     typicalLineHeight = typicalLineHeight
                 )
-                if (reconstructed.isNotBlank()) lines.add(reconstructed)
+                val summary = reader?.endRow()
+                if (summary != null && summary.discard) {
+                    diagnostics?.note(
+                        "Renglón %d descartado: parece una mancha o ruido, no texto (confianza %.2f).".format(
+                            rowIndex + 1, summary.confidence
+                        )
+                    )
+                    continue
+                }
+                if (reconstructed.isNotBlank()) {
+                    if (paragraphBreak && lines.isNotEmpty()) lines.add("")
+                    lines.add(reconstructed)
+                    lastAcceptedRow = rowIndex
+                }
             }
 
             // A physical handwritten row becomes one digital line, not one line per detector box.
-            // Paragraph gaps are retained as blank lines. The camera flow then applies Spanish
-            // spelling correction to the complete, correctly ordered text.
+            // Paragraph gaps are retained as blank lines.
             return lines.joinToString("\n")
         } finally {
             source.release()
         }
     }
 
-    private fun recognizeCrop(crop: Mat): Pair<String, Float> {
-        val result = recognitionEngine.recognize(listOf(crop)).texts.firstOrNull()
-            ?: return "" to 0f
-        val normalized = java.text.Normalizer.normalize(result.first, java.text.Normalizer.Form.NFC).trim()
-        return normalized to result.second
+    private fun recognizeCrop(crop: Mat): CropReading {
+        val result = recognitionEngine.recognize(listOf(crop))
+        val first = result.texts.firstOrNull() ?: return CropReading("", 0f, null)
+        val normalized = java.text.Normalizer.normalize(first.first, java.text.Normalizer.Form.NFC).trim()
+        return CropReading(normalized, first.second, result.frames.firstOrNull())
     }
 
     /**

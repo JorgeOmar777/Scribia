@@ -77,6 +77,9 @@ internal object SpanishContextOcrCorrector {
         }
     }
 
+    /** The cached dictionary + word-pair model, for readers that need the dictionary itself. */
+    internal fun sharedModel(context: Context): Model = loadModel(context.applicationContext)
+
     /** Pure overload used by local unit tests as well as the Android runtime. */
     internal fun correctText(text: String, model: Model): String {
         if (text.isBlank()) return text

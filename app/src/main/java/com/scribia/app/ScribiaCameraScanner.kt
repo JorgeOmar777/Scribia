@@ -411,15 +411,21 @@ private suspend fun readOnDevice(context: Context, area: Bitmap, onMessage: (Str
         null
     }
 
-    val rawRecognized = withContext(Dispatchers.IO) {
+    val (rawRecognized, dictionaryApplied) = withContext(Dispatchers.IO) {
         ScribiaOfflineHtr(context, models).use { engine ->
-            engine.recognize(area, diagnostics)
+            engine.recognize(area, diagnostics) to engine.usesLexiconReader
         }
     }
 
-    onMessage("Corrigiendo palabras y limpiando símbolos extraños…")
-    val recognized = withContext(Dispatchers.IO) {
-        SpanishContextOcrCorrector.correctText(context, rawRecognized)
+    // El lector con diccionario ya eligió cada palabra con sentido común; solo si no pudo
+    // prepararse se aplica la corrección de ortografía de antes sobre la lectura directa.
+    val recognized = if (dictionaryApplied) {
+        rawRecognized
+    } else {
+        onMessage("Corrigiendo palabras y limpiando símbolos extraños…")
+        withContext(Dispatchers.IO) {
+            SpanishContextOcrCorrector.correctText(context, rawRecognized)
+        }
     }
 
     if (diagnostics != null) {

@@ -224,6 +224,10 @@ class RecognitionEngine(
     /** Spanish-only CTC classes (null if the alphabet is not the expected one). */
     private val spanishClasses: IntArray? = ScribiaSpanishCharset.allowedClassIndices(characterList)
 
+    /** Name of each allowed class ("" for the CTC blank), in the order used by [CtcFrames]. */
+    internal val classChars: Array<String>? =
+        spanishClasses?.let { CtcFrames.classChars(characterList, it) }
+
     data class RecognitionResult(
         val texts: List<Pair<String, Float>>,
         val preprocessMs: Long,
@@ -231,6 +235,8 @@ class RecognitionEngine(
         val postprocessMs: Long,
         val timeMs: Long,
         val inputShape: List<Int>,
+        /** Per-frame probabilities of the Spanish classes, one entry per crop (empty if unrestricted). */
+        val frames: List<CtcFrames> = emptyList(),
     )
 
     fun recognize(crops: List<Mat>): RecognitionResult {
@@ -258,6 +264,19 @@ class RecognitionEngine(
         val decoded = CTCDecoder.decode(outputData, outputShape, characterList, spanishClasses)
         val postprocessMs = System.currentTimeMillis() - postStart
 
+        // Keep the probabilities too: the dictionary-aware reader re-decides each word from them.
+        val classes = spanishClasses
+        val names = classChars
+        val frames = if (classes != null && names != null) {
+            val steps = outputShape[1].toInt()
+            val width = outputShape[2].toInt()
+            List(crops.size) { b ->
+                CtcFrames.fromModelOutput(outputData, b * steps * width, steps, width, classes, names)
+            }
+        } else {
+            emptyList()
+        }
+
         val inputShape = preResult.shape.map { it.toInt() }
         val timeMs = preprocessMs + inferenceMs + postprocessMs
         return RecognitionResult(
@@ -267,6 +286,7 @@ class RecognitionEngine(
             postprocessMs = postprocessMs,
             timeMs = timeMs,
             inputShape = inputShape,
+            frames = frames,
         )
     }
 }
