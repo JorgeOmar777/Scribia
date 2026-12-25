@@ -46,7 +46,8 @@ private const val TAG = "ScribiaScanner"
 @Composable
 internal fun ScribiaCameraScannerDialog(
     onTextRecognized: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    math: Boolean = false
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -216,12 +217,22 @@ internal fun ScribiaCameraScannerDialog(
                 }
                 croppedBitmap = area
 
-                val finalText: String = readOnDevice(context, area) { message ->
-                    mainExecutor.execute { processingMessage = message }
+                val finalText: String = if (math) {
+                    readMathOnDevice(context, area) { message ->
+                        mainExecutor.execute { processingMessage = message }
+                    }
+                } else {
+                    readOnDevice(context, area) { message ->
+                        mainExecutor.execute { processingMessage = message }
+                    }
                 }
 
                 if (finalText.isBlank()) {
-                    cameraError = "No encontré texto claro en esa zona. Amplía el recuadro para incluir los renglones completos o vuelve a tomar la foto."
+                    cameraError = if (math) {
+                        "No encontré símbolos claros en esa zona. Amplía el recuadro para incluir todo el cálculo o vuelve a tomar la foto con más luz."
+                    } else {
+                        "No encontré texto claro en esa zona. Amplía el recuadro para incluir los renglones completos o vuelve a tomar la foto."
+                    }
                 } else {
                     sourceFile.delete()
                     capturedPhoto = null
@@ -265,7 +276,11 @@ internal fun ScribiaCameraScannerDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                if (capturedBitmap == null) "Escanear escritura" else "Enmarcar texto",
+                                when {
+                                    capturedBitmap != null -> if (math) "Enmarcar cálculo" else "Enmarcar texto"
+                                    math -> "Escanear cálculo"
+                                    else -> "Escanear escritura"
+                                },
                                 color = Color.White,
                                 fontSize = 20.sp,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
@@ -301,7 +316,11 @@ internal fun ScribiaCameraScannerDialog(
                         }
 
                         Text(
-                            "Toma una foto de la hoja. Después podrás marcar con el dedo el área exacta que quieres reconocer. La primera vez se descargan los modelos (aprox. 78 MB); el procesamiento posterior es local y no sube tus fotos a servidores.",
+                            if (math) {
+                                "Toma una foto de tus apuntes de cálculo (fracciones, exponentes, derivadas…). Después podrás marcar con el dedo el área que quieres leer. Todo se lee en el teléfono con símbolos aprendidos de letra a mano: no se descarga nada ni se sube tu foto. El resultado es aproximado y podrás corregirlo antes de usarlo."
+                            } else {
+                                "Toma una foto de la hoja. Después podrás marcar con el dedo el área exacta que quieres reconocer. La primera vez se descargan los modelos (aprox. 78 MB); el procesamiento posterior es local y no sube tus fotos a servidores."
+                            },
                             color = Color(0xFFB8C0DF),
                             fontSize = 12.sp,
                             lineHeight = 17.sp
@@ -436,6 +455,24 @@ private suspend fun readOnDevice(context: Context, area: Bitmap, onMessage: (Str
     return recognized
 }
 
+/** Lee los pixeles de un Bitmap fila por fila, sin hacer una copia completa en memoria. */
+private class BitmapPixels(private val bitmap: Bitmap) : MathPixels {
+    override val width: Int get() = bitmap.width
+    override val height: Int get() = bitmap.height
+    override fun row(y: Int, out: IntArray) = bitmap.getPixels(out, 0, bitmap.width, 0, y, bitmap.width, 1)
+}
+
+/**
+ * Lectura de apuntes de cálculo: todo local y sin descargas (la red que reconoce cada símbolo viene dentro de la
+ * app); devuelve el código de la app con fracciones, exponentes, raíces, etc.
+ */
+private suspend fun readMathOnDevice(context: Context, area: Bitmap, onMessage: (String) -> Unit): String {
+    onMessage("Leyendo símbolos y fracciones en el teléfono…")
+    return withContext(Dispatchers.Default) {
+        ScribiaMathReader.fromAssets(context).read(BitmapPixels(area))
+    }
+}
+
 /** Tamaño de foto que pide la cámara: ~12 MP bastan y evitan archivos enormes de 50–200 MP. */
 private fun photoResolutionSelector(): ResolutionSelector =
     ResolutionSelector.Builder()
@@ -468,17 +505,22 @@ internal fun ScribiaScanReviewDialog(
     recognizedText: String,
     onUse: (String) -> Unit,
     onRetake: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    math: Boolean = false
 ) {
     var draft by remember(recognizedText) { mutableStateOf(recognizedText) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Revisar texto detectado") },
+        title = { Text(if (math) "Revisar cálculo detectado" else "Revisar texto detectado") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Scribia aplicó la corrección española y quitó símbolos que no parecen texto. Revisa nombres propios, términos técnicos y cualquier palabra dudosa. Puedes editar el resultado antes de usarlo.",
+                    if (math) {
+                        "Scribia leyó cada símbolo y armó fracciones, exponentes y primas según su posición. La lectura es aproximada: revisa letras parecidas (c/e, 1/l, x), paréntesis y los tachones, y corrige lo que haga falta antes de usarlo."
+                    } else {
+                        "Scribia aplicó la corrección española y quitó símbolos que no parecen texto. Revisa nombres propios, términos técnicos y cualquier palabra dudosa. Puedes editar el resultado antes de usarlo."
+                    },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -487,13 +529,18 @@ internal fun ScribiaScanReviewDialog(
                     onValueChange = { draft = it },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 190.dp, max = 390.dp),
                     minLines = 7,
-                    label = { Text("Transcripción") }
+                    label = { Text(if (math) "Código del cálculo" else "Transcripción") },
+                    textStyle = if (math) {
+                        androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 14.sp)
+                    } else {
+                        androidx.compose.ui.text.TextStyle.Default
+                    }
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = { onUse(draft) }, enabled = draft.isNotBlank()) {
-                Text("Usar texto")
+                Text(if (math) "Usar cálculo" else "Usar texto")
             }
         },
         dismissButton = {

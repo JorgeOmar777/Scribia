@@ -114,6 +114,8 @@ private fun ScribiaScreen() {
     var showScanner by remember { mutableStateOf(false) }
     var showScanReview by remember { mutableStateOf(false) }
     var scannedText by remember { mutableStateOf("") }
+    // true cuando la cámara se abrió desde "Nuevo cálculo": se lee código de cálculo y no texto corrido
+    var scanMath by remember { mutableStateOf(false) }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -186,16 +188,19 @@ private fun ScribiaScreen() {
                         label = { Text(if (mode == "texto") "Tu texto" else "Tu cálculo") },
                         minLines = 6,
                         trailingIcon = {
-                            if (mode == "texto") {
-                                IconButton(onClick = {
-                                    if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                                        showScanner = true
-                                    } else {
-                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                    }
-                                }) {
-                                    Icon(Icons.Default.PhotoCamera, contentDescription = "Escanear texto con la cámara", tint = Accent)
+                            IconButton(onClick = {
+                                scanMath = mode == "calculo"
+                                if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                    showScanner = true
+                                } else {
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                                 }
+                            }) {
+                                Icon(
+                                    Icons.Default.PhotoCamera,
+                                    contentDescription = if (mode == "texto") "Escanear texto con la cámara" else "Escanear cálculo con la cámara",
+                                    tint = Accent
+                                )
                             }
                         },
                         colors = OutlinedTextFieldDefaults.colors(
@@ -214,6 +219,10 @@ private fun ScribiaScreen() {
                         )
                     }
                     if (mode == "calculo") {
+                        Text(
+                            "Toca la cámara para escanear tus apuntes de cálculo: se copian con fracciones, exponentes y derivadas. La lectura es aproximada; podrás corregirla antes de generar.",
+                            color = SoftText, fontSize = 11.sp, lineHeight = 15.sp
+                        )
                         OutlinedButton(
                             onClick = {
                                 val rules = context.assets.open("calculation_rules.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -387,7 +396,8 @@ private fun ScribiaScreen() {
                 showScanner = false
                 showScanReview = true
             },
-            onDismiss = { showScanner = false }
+            onDismiss = { showScanner = false },
+            math = scanMath
         )
     }
 
@@ -395,12 +405,18 @@ private fun ScribiaScreen() {
         ScribiaScanReviewDialog(
             recognizedText = scannedText,
             onUse = { correctedText ->
-                text = correctedText
-                mode = "texto"
+                if (scanMath) {
+                    mathText = correctedText
+                    mode = "calculo"
+                    status = "Cálculo transcrito. Revísalo y pulsa Generar cálculo."
+                } else {
+                    text = correctedText
+                    mode = "texto"
+                    status = "Texto transcrito. Revísalo y pulsa Generar escritura."
+                }
                 scannedText = ""
                 showScanReview = false
                 error = ""
-                status = "Texto transcrito. Revísalo y pulsa Generar escritura."
             },
             onRetake = {
                 showScanReview = false
@@ -409,7 +425,8 @@ private fun ScribiaScreen() {
             onDismiss = {
                 showScanReview = false
                 scannedText = ""
-            }
+            },
+            math = scanMath
         )
     }
 
