@@ -57,12 +57,17 @@ SERVICE_ACCOUNT="scribia-gemini"
 gcloud iam service-accounts create "$SERVICE_ACCOUNT" \
   --display-name="Scribia Gemini OCR"
 
-gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member="serviceAccount:$SERVICE_ACCOUNT@$PROJECT_ID.iam.gserviceaccount.com" \
-  --role="roles/secretmanager.secretAccessor"
 ~~~
 
 En Google Cloud Console abre **Security → Secret Manager → Create Secret**. Crea un secreto llamado \`gemini-api-key\` y pega allí la clave nueva. No la guardes en GitHub.
+
+Concede acceso únicamente a ese secreto para la cuenta de servicio:
+
+~~~bash
+gcloud secrets add-iam-policy-binding gemini-api-key \
+  --member="serviceAccount:$SERVICE_ACCOUNT@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+~~~
 
 Despliega desde la raíz del repositorio:
 
