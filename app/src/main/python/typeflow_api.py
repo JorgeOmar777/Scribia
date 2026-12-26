@@ -31,15 +31,15 @@ def get_typefaces_json() -> str:
 
 def _clean_output(out_dir: Path):
     out_dir.mkdir(parents=True, exist_ok=True)
-    for p in out_dir.glob("scribia_result*.png"):
+    for p in out_dir.glob("typeflow_result*.png"):
         p.unlink(missing_ok=True)
-    (out_dir / "scribia_scene.npz").unlink(missing_ok=True)
+    (out_dir / "typeflow_scene.npz").unlink(missing_ok=True)
 
 
 def _result(out_dir: Path, pages: int, missing=None, truncated=False):
     files = []
     for i in range(1, pages + 1):
-        name = "scribia_result.png" if i == 1 else f"scribia_result_{i}.png"
+        name = "typeflow_result.png" if i == 1 else f"typeflow_result_{i}.png"
         path = out_dir / name
         if path.exists():
             files.append(str(path))
@@ -48,7 +48,7 @@ def _result(out_dir: Path, pages: int, missing=None, truncated=False):
         "pages": len(files),
         "missing": list(missing or []),
         "truncated": bool(truncated),
-        "scene": str(out_dir / "scribia_scene.npz"),
+        "scene": str(out_dir / "typeflow_scene.npz"),
     }, ensure_ascii=False)
 
 
@@ -85,9 +85,9 @@ def generate_text(text: str, typeface: str, paper: str, background: str, ink: st
             indice_real=real_order[i - 1] if real_order else 0,
         ))
     for i in range(len(page_layers)):
-        dest = out_dir / ("scribia_result.png" if i == 0 else f"scribia_result_{i+1}.png")
+        dest = out_dir / ("typeflow_result.png" if i == 0 else f"typeflow_result_{i+1}.png")
         escribir.componer_pagina_escena(scene, i).save(dest, dpi=(200, 200), compress_level=1)
-    E.guardar_escena(scene, out_dir / "scribia_scene.npz")
+    E.guardar_escena(scene, out_dir / "typeflow_scene.npz")
     return _result(out_dir, len(page_layers), sorted(engine.faltan), engine.truncado)
 
 
@@ -102,18 +102,18 @@ def generate_math(source: str, typeface: str, paper: str, background: str, ink: 
     fondo = "real" if background == "real" else paper
     missing = matematicas.render_to_file(
         source,
-        out_dir / "scribia_result.png",
+        out_dir / "typeflow_result.png",
         fondo=fondo,
         tinta=ink,
         seed=int(seed),
         glyph_dir=str(glyph_dir),
-        escena_ruta=str(out_dir / "scribia_scene.npz"),
+        escena_ruta=str(out_dir / "typeflow_scene.npz"),
     )
     # The existing renderer numbers additional pages with _2, _3, ...
-    matches = [out_dir / "scribia_result.png"]
+    matches = [out_dir / "typeflow_result.png"]
     i = 2
-    while (out_dir / f"scribia_result_{i}.png").exists():
-        matches.append(out_dir / f"scribia_result_{i}.png")
+    while (out_dir / f"typeflow_result_{i}.png").exists():
+        matches.append(out_dir / f"typeflow_result_{i}.png")
         i += 1
     return _result(out_dir, len(matches), sorted(missing), False)
 
@@ -122,7 +122,7 @@ def diagnostics_json() -> str:
     import numpy
     from PIL import __version__ as pillow_version
     return json.dumps({
-        "engine": "Scribia v19 Python core",
+        "engine": "Typeflow v19 Python core",
         "numpy": numpy.__version__,
         "pillow": pillow_version,
         "typefaces": json.loads(get_typefaces_json()),
@@ -310,7 +310,7 @@ def editor_apply() -> str:
     out_dir = _EDITOR_SCENE_PATH.parent
     for p in changed:
         image = escribir.componer_pagina_escena(scene, p)
-        name = "scribia_result.png" if p == 0 else f"scribia_result_{p + 1}.png"
+        name = "typeflow_result.png" if p == 0 else f"typeflow_result_{p + 1}.png"
         image.save(out_dir / name, dpi=(200, 200), compress_level=1)
     E.guardar_escena(scene, _EDITOR_SCENE_PATH)
     result = _result(out_dir, len(scene.paginas))

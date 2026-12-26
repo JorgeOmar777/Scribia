@@ -1,4 +1,4 @@
-package com.scribia.app
+package com.typeflow.app
 
 import android.graphics.Bitmap
 import android.util.Log
@@ -40,10 +40,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.Executors
 
-private const val TAG = "ScribiaScanner"
+private const val TAG = "TypeflowScanner"
 
 @Composable
-internal fun ScribiaCameraScannerDialog(
+internal fun TypeflowScanDialog(
     onTextRecognized: (String) -> Unit,
     onDismiss: () -> Unit,
     math: Boolean = false
@@ -66,12 +66,12 @@ internal fun ScribiaCameraScannerDialog(
     var processingMessage by remember { mutableStateOf("Preparando imagen…") }
     var capturedPhoto by remember { mutableStateOf<File?>(null) }
     var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var cropRegion by remember { mutableStateOf(ScribiaCropRegion.Full) }
+    var cropRegion by remember { mutableStateOf(TypeflowCropRegion.Full) }
 
     // Elimina los modelos del OCR local que quedaron de versiones anteriores.
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
-            File(context.filesDir, "scribia/htr").deleteRecursively()
+            File(context.filesDir, "typeflow/htr").deleteRecursively()
         }
     }
 
@@ -142,7 +142,7 @@ internal fun ScribiaCameraScannerDialog(
         capturedPhoto?.delete()
         capturedPhoto = null
         capturedBitmap = null
-        cropRegion = ScribiaCropRegion.Full
+        cropRegion = TypeflowCropRegion.Full
         cameraError = ""
     }
 
@@ -155,7 +155,7 @@ internal fun ScribiaCameraScannerDialog(
         processingMessage = "Guardando fotografía…"
         val photoFile = File(
             context.cacheDir,
-            "scribia_scan_" + System.currentTimeMillis() + ".jpg"
+            "typeflow_scan_" + System.currentTimeMillis() + ".jpg"
         )
         val output = ImageCapture.OutputFileOptions.Builder(photoFile).build()
 
@@ -170,7 +170,7 @@ internal fun ScribiaCameraScannerDialog(
                         clearCapturedPhoto()
                         capturedPhoto = photoFile
                         capturedBitmap = bitmap
-                        cropRegion = ScribiaCropRegion.Full
+                        cropRegion = TypeflowCropRegion.Full
                     } catch (cancelled: CancellationException) {
                         photoFile.delete()
                         throw cancelled
@@ -340,7 +340,7 @@ internal fun ScribiaCameraScannerDialog(
                             lineHeight = 17.sp
                         )
 
-                        ScribiaPhotoCropSelector(
+                        TypeflowPhotoCropSelector(
                             bitmap = photo,
                             modifier = Modifier.fillMaxWidth().weight(1f),
                             onCropChanged = { cropRegion = it }
@@ -401,7 +401,7 @@ internal fun ScribiaCameraScannerDialog(
 }
 
 /** Devuelve la misma foto si el recuadro la abarca completa; si no, una copia recortada. */
-private fun cropBitmap(source: Bitmap, region: ScribiaCropRegion): Bitmap {
+private fun cropBitmap(source: Bitmap, region: TypeflowCropRegion): Bitmap {
     val rect = cropPixels(source.width, source.height, region.left, region.top, region.right, region.bottom)
     require(rect.width >= 48 && rect.height >= 48) {
         "El recuadro es demasiado pequeño. Selecciona un área más amplia."
@@ -436,7 +436,7 @@ internal fun describeScanFailure(failure: Throwable, fallback: String): String =
 }
 
 @Composable
-internal fun ScribiaScanReviewDialog(
+internal fun TypeflowScanReviewDialog(
     recognizedText: String,
     onUse: (String) -> Unit,
     onRetake: () -> Unit,

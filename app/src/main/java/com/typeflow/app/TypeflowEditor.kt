@@ -1,4 +1,4 @@
-package com.scribia.app
+package com.typeflow.app
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -56,7 +56,7 @@ private val EditorWarn = Color(0xFFE03131)
 private val EditorSelected = Color(0xFFF08C00)
 
 @Composable
-internal fun ScribiaFullscreenPreview(
+internal fun TypeflowFullscreenPreview(
     bitmap: Bitmap,
     page: Int,
     pages: Int,
@@ -128,7 +128,7 @@ private fun parseEditorUi(raw: String): EditorUiState {
 }
 
 @Composable
-internal fun ScribiaEditorDialog(
+internal fun TypeflowEditorDialog(
     scenePath: String,
     startPage: Int,
     onDismiss: () -> Unit,
@@ -172,9 +172,9 @@ internal fun ScribiaEditorDialog(
 
     suspend fun refresh(page: Int, raw: String? = null) {
         val loaded = withContext(Dispatchers.IO) {
-            val mod = Python.getInstance().getModule("scribia_api")
+            val mod = Python.getInstance().getModule("typeflow_api")
             val json = raw ?: mod.callAttr("editor_state", page).toString()
-            val pagePath = File(context.filesDir, "scribia/editor_preview_${page + 1}.png").apply { parentFile?.mkdirs() }.absolutePath
+            val pagePath = File(context.filesDir, "typeflow/editor_preview_${page + 1}.png").apply { parentFile?.mkdirs() }.absolutePath
             mod.callAttr("editor_render_preview", page, pagePath)
             val pageOptions = BitmapFactory.Options().apply {
                 inSampleSize = 2
@@ -184,7 +184,7 @@ internal fun ScribiaEditorDialog(
 
             val selected = JSONObject(json).optInt("selected", -1)
             val overlayBitmap = if (selected >= 0) {
-                val overlayPath = File(context.filesDir, "scribia/editor_highlight_${page + 1}.png").absolutePath
+                val overlayPath = File(context.filesDir, "typeflow/editor_highlight_${page + 1}.png").absolutePath
                 mod.callAttr("editor_render_highlight", page, selected, overlayPath)
                 val overlayOptions = BitmapFactory.Options().apply {
                     inSampleSize = 2
@@ -203,7 +203,7 @@ internal fun ScribiaEditorDialog(
         busy = true
         runCatching {
             val raw = withContext(Dispatchers.IO) {
-                Python.getInstance().getModule("scribia_api").callAttr(name, *args).toString()
+                Python.getInstance().getModule("typeflow_api").callAttr(name, *args).toString()
             }
             refresh(state.page, raw)
         }.onFailure { onError(it.message ?: it.toString()) }
@@ -214,12 +214,12 @@ internal fun ScribiaEditorDialog(
         busy = true
         runCatching {
             val raw = withContext(Dispatchers.IO) {
-                Python.getInstance().getModule("scribia_api").callAttr("editor_open", scenePath).toString()
+                Python.getInstance().getModule("typeflow_api").callAttr("editor_open", scenePath).toString()
             }
             refresh(0, raw)
             if (startPage > 0) {
                 val next = withContext(Dispatchers.IO) {
-                    Python.getInstance().getModule("scribia_api").callAttr("editor_set_page", startPage).toString()
+                    Python.getInstance().getModule("typeflow_api").callAttr("editor_set_page", startPage).toString()
                 }
                 refresh(startPage, next)
             }
@@ -231,7 +231,7 @@ internal fun ScribiaEditorDialog(
     }
 
     Dialog(onDismissRequest = { if (!busy) {
-        scope.launch { withContext(Dispatchers.IO) { runCatching { Python.getInstance().getModule("scribia_api").callAttr("editor_cancel") } }; onDismiss() }
+        scope.launch { withContext(Dispatchers.IO) { runCatching { Python.getInstance().getModule("typeflow_api").callAttr("editor_cancel") } }; onDismiss() }
     } }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = EditorBg) {
             Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -242,7 +242,7 @@ internal fun ScribiaEditorDialog(
                     }
                     TextButton(onClick = {
                         scope.launch {
-                            withContext(Dispatchers.IO) { runCatching { Python.getInstance().getModule("scribia_api").callAttr("editor_cancel") } }
+                            withContext(Dispatchers.IO) { runCatching { Python.getInstance().getModule("typeflow_api").callAttr("editor_cancel") } }
                             onDismiss()
                         }
                     }, enabled = !busy) { Text("Cancelar") }
@@ -251,7 +251,7 @@ internal fun ScribiaEditorDialog(
                             busy = true
                             runCatching {
                                 val obj = withContext(Dispatchers.IO) {
-                                    JSONObject(Python.getInstance().getModule("scribia_api").callAttr("editor_apply").toString())
+                                    JSONObject(Python.getInstance().getModule("typeflow_api").callAttr("editor_apply").toString())
                                 }
                                 val arr = obj.getJSONArray("files")
                                 val paths = (0 until arr.length()).map { arr.getString(it) }
@@ -315,9 +315,9 @@ internal fun ScribiaEditorDialog(
                                         scope.launch {
                                             runCatching {
                                                 withContext(Dispatchers.IO) {
-                                                    val mod = Python.getInstance().getModule("scribia_api")
+                                                    val mod = Python.getInstance().getModule("typeflow_api")
                                                     mod.callAttr("editor_select_index", state.page, draggedIndex)
-                                                    val overlayPath = File(context.filesDir, "scribia/editor_drag_preview_${state.page + 1}_${draggedIndex}.png").absolutePath
+                                                    val overlayPath = File(context.filesDir, "typeflow/editor_drag_preview_${state.page + 1}_${draggedIndex}.png").absolutePath
                                                     mod.callAttr("editor_render_highlight", state.page, draggedIndex, overlayPath)
                                                     val options = BitmapFactory.Options().apply {
                                                         inSampleSize = 2
@@ -349,7 +349,7 @@ internal fun ScribiaEditorDialog(
                                                 busy = true
                                                 runCatching {
                                                     val raw = withContext(Dispatchers.IO) {
-                                                        val mod = Python.getInstance().getModule("scribia_api")
+                                                        val mod = Python.getInstance().getModule("typeflow_api")
                                                         mod.callAttr("editor_select_index", state.page, selectedIndex)
                                                         mod.callAttr("editor_drag_move", state.page, selectedIndex, dxScene, dyScene, following).toString()
                                                     }
@@ -457,12 +457,12 @@ internal fun ScribiaEditorDialog(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = { scope.launch { busy = true; runCatching {
-                        val raw = withContext(Dispatchers.IO) { Python.getInstance().getModule("scribia_api").callAttr("editor_set_page", state.page - 1).toString() }
+                        val raw = withContext(Dispatchers.IO) { Python.getInstance().getModule("typeflow_api").callAttr("editor_set_page", state.page - 1).toString() }
                         refresh(state.page - 1, raw)
                     }.onFailure { onError(it.message ?: it.toString()) }; busy = false } }, enabled = state.page > 0 && !busy) { Text("‹ Anterior") }
                     Text("Página ${state.page + 1} de ${state.pages}", color = EditorText, modifier = Modifier.padding(horizontal = 10.dp))
                     TextButton(onClick = { scope.launch { busy = true; runCatching {
-                        val raw = withContext(Dispatchers.IO) { Python.getInstance().getModule("scribia_api").callAttr("editor_set_page", state.page + 1).toString() }
+                        val raw = withContext(Dispatchers.IO) { Python.getInstance().getModule("typeflow_api").callAttr("editor_set_page", state.page + 1).toString() }
                         refresh(state.page + 1, raw)
                     }.onFailure { onError(it.message ?: it.toString()) }; busy = false } }, enabled = state.page < state.pages - 1 && !busy) { Text("Siguiente ›") }
                 }

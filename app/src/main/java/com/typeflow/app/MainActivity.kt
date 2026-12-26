@@ -1,4 +1,4 @@
-package com.scribia.app
+package com.typeflow.app
 
 import android.Manifest
 import android.content.ContentValues
@@ -69,12 +69,12 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {
             Toast.makeText(this, "No se pudo iniciar el motor Python: ${e.message}", Toast.LENGTH_LONG).show()
         }
-        setContent { ScribiaTheme { ScribiaScreen() } }
+        setContent { TypeflowTheme { TypeflowScreen() } }
     }
 }
 
 @Composable
-private fun ScribiaTheme(content: @Composable () -> Unit) {
+private fun TypeflowTheme(content: @Composable () -> Unit) {
     val colors = darkColorScheme(
         primary = Accent,
         onPrimary = Color.White,
@@ -88,11 +88,11 @@ private fun ScribiaTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ScribiaScreen() {
+private fun TypeflowScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf("texto") }
-    var text by remember { mutableStateOf("Hola. Esta es una prueba de Scribia.\n\nEscribe aquí lo que quieras convertir a tu letra.") }
+    var text by remember { mutableStateOf("Hola. Esta es una prueba de Typeflow.\n\nEscribe aquí lo que quieras convertir a tu letra.") }
     var mathText by remember { mutableStateOf("") }
     val activeText = if (mode == "texto") text else mathText
     var typeface by remember { mutableStateOf("Ian") }
@@ -121,13 +121,13 @@ private fun ScribiaScreen() {
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) showScanner = true
-        else error = "Scribia necesita permiso de cámara para escanear una hoja."
+        else error = "Typeflow necesita permiso de cámara para escanear una hoja."
     }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             runCatching {
-                val mod = Python.getInstance().getModule("scribia_api")
+                val mod = Python.getInstance().getModule("typeflow_api")
                 val names = mod.callAttr("get_typefaces_json").toString()
                 val diag = mod.callAttr("diagnostics_json").toString()
                 withContext(Dispatchers.Main) {
@@ -162,7 +162,7 @@ private fun ScribiaScreen() {
                     Text("S", color = Color.White, fontWeight = FontWeight.Black, fontSize = 28.sp)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Scribia", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = MainText)
+                    Text("Typeflow", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = MainText)
                     Text("Convierte texto y cálculos a tu escritura manuscrita", fontSize = 12.sp, color = SoftText)
                 }
                 Text("TEST", color = Color(0xFFFFC247), fontWeight = FontWeight.Bold, fontSize = 11.sp)
@@ -261,12 +261,12 @@ private fun ScribiaScreen() {
                             preview = null
                             scenePath = ""
                             status = "Generando con la tipografía $typeface…"
-                            val output = File(context.filesDir, "scribia/output").apply { mkdirs() }.absolutePath
+                            val output = File(context.filesDir, "typeflow/output").apply { mkdirs() }.absolutePath
                             val seed = Random.nextInt(1, 2_000_000_000)
                             scope.launch {
                                 runCatching {
                                     withContext(Dispatchers.IO) {
-                                        val mod = Python.getInstance().getModule("scribia_api")
+                                        val mod = Python.getInstance().getModule("typeflow_api")
                                         val fn = if (mode == "calculo") "generate_math" else "generate_text"
                                         val result = mod.callAttr(fn, activeText, typeface, paper, background, ink, seed, output).toString()
                                         val obj = JSONObject(result)
@@ -337,7 +337,7 @@ private fun ScribiaScreen() {
                                 onClick = {
                                     val path = files.getOrNull(pageIndex) ?: return@OutlinedButton
                                     val ok = saveImageToGallery(context, File(path))
-                                    Toast.makeText(context, if (ok) "Imagen guardada en Pictures/Scribia" else "No se pudo guardar la imagen", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, if (ok) "Imagen guardada en Pictures/Typeflow" else "No se pudo guardar la imagen", Toast.LENGTH_LONG).show()
                                 }, modifier = Modifier.weight(1f)
                             ) { Icon(Icons.Default.Download, null); Spacer(Modifier.width(6.dp)); Text("Guardar PNG") }
                             OutlinedButton(
@@ -364,7 +364,7 @@ private fun ScribiaScreen() {
                                 scope.launch(Dispatchers.IO) {
                                     val result = runCatching { exportZip(context, files) }
                                     withContext(Dispatchers.Main) {
-                                        Toast.makeText(context, if (result.isSuccess) "ZIP guardado en Descargas/Scribia" else "Error al crear ZIP: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, if (result.isSuccess) "ZIP guardado en Descargas/Typeflow" else "Error al crear ZIP: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
                                     }
                                 }
                             }, modifier = Modifier.fillMaxWidth()
@@ -382,7 +382,7 @@ private fun ScribiaScreen() {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceBg), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Versión de prueba", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("Scribia permite generar texto y cálculos, escanear texto desde la cámara, revisar la transcripción y editar los renglones de la hoja.", color = SoftText, fontSize = 12.sp, lineHeight = 17.sp)
+                    Text("Typeflow permite generar texto y cálculos, escanear texto desde la cámara, revisar la transcripción y editar los renglones de la hoja.", color = SoftText, fontSize = 12.sp, lineHeight = 17.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -390,7 +390,7 @@ private fun ScribiaScreen() {
     }
 
     if (showScanner) {
-        ScribiaCameraScannerDialog(
+        TypeflowScanDialog(
             onTextRecognized = { result ->
                 scannedText = result
                 showScanner = false
@@ -402,7 +402,7 @@ private fun ScribiaScreen() {
     }
 
     if (showScanReview) {
-        ScribiaScanReviewDialog(
+        TypeflowScanReviewDialog(
             recognizedText = scannedText,
             onUse = { correctedText ->
                 if (scanMath) {
@@ -431,7 +431,7 @@ private fun ScribiaScreen() {
     }
 
     if (showFullscreen && preview != null) {
-        ScribiaFullscreenPreview(
+        TypeflowFullscreenPreview(
             bitmap = preview!!,
             page = pageIndex,
             pages = files.size,
@@ -442,7 +442,7 @@ private fun ScribiaScreen() {
     }
 
     if (showEditor && scenePath.isNotBlank()) {
-        ScribiaEditorDialog(
+        TypeflowEditorDialog(
             scenePath = scenePath,
             startPage = pageIndex,
             onDismiss = { showEditor = false },
@@ -481,9 +481,9 @@ private fun Selector(label: String, value: String, options: List<String>, onSele
 private fun saveImageToGallery(context: android.content.Context, file: File): Boolean {
     return runCatching {
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "Scribia_${System.currentTimeMillis()}.png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "Typeflow_${System.currentTimeMillis()}.png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Scribia")
+            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Typeflow")
         }
         val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("No se pudo crear el archivo")
         context.contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: error("No se pudo abrir el destino")
@@ -496,19 +496,19 @@ private fun saveAllImages(context: android.content.Context, paths: List<String>)
 }
 
 private fun exportZip(context: android.content.Context, paths: List<String>) {
-    val temp = File(context.cacheDir, "scribia_export_${System.currentTimeMillis()}.zip")
+    val temp = File(context.cacheDir, "typeflow_export_${System.currentTimeMillis()}.zip")
     ZipOutputStream(FileOutputStream(temp)).use { zip ->
         paths.forEachIndexed { index, path ->
             val file = File(path)
-            zip.putNextEntry(ZipEntry("Scribia_pagina_${(index + 1).toString().padStart(2, '0')}.png"))
+            zip.putNextEntry(ZipEntry("Typeflow_pagina_${(index + 1).toString().padStart(2, '0')}.png"))
             file.inputStream().use { it.copyTo(zip) }
             zip.closeEntry()
         }
     }
     val values = ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME, "Scribia_${System.currentTimeMillis()}.zip")
+        put(MediaStore.MediaColumns.DISPLAY_NAME, "Typeflow_${System.currentTimeMillis()}.zip")
         put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
-        put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Scribia")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Typeflow")
     }
     val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
         ?: error("No se pudo crear el ZIP")
@@ -534,9 +534,9 @@ private fun exportPdf(context: android.content.Context, paths: List<String>) {
             bitmap.recycle()
         }
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "Scribia_${System.currentTimeMillis()}.pdf")
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "Typeflow_${System.currentTimeMillis()}.pdf")
             put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
-            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Scribia")
+            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Typeflow")
         }
         val collection = if (Build.VERSION.SDK_INT >= 29) MediaStore.Downloads.EXTERNAL_CONTENT_URI else MediaStore.Files.getContentUri("external")
         val uri = context.contentResolver.insert(collection, values) ?: error("No se pudo crear el PDF")

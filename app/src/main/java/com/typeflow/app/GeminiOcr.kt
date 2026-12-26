@@ -1,4 +1,4 @@
-package com.scribia.app
+package com.typeflow.app
 
 import android.graphics.Bitmap
 import android.util.Base64
@@ -11,7 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Envía la imagen recortada al backend de Scribia.
+ * Envía la imagen recortada al backend de Typeflow.
  * La URL del backend es pública; la clave privada de Gemini permanece en el servidor.
  */
 internal object GeminiOcr {
@@ -26,14 +26,14 @@ internal object GeminiOcr {
         math: Boolean,
         onMessage: (String) -> Unit
     ): String = withContext(Dispatchers.IO) {
-        val endpoint = BuildConfig.SCRIBIA_OCR_ENDPOINT.trim().trimEnd('/')
+        val endpoint = BuildConfig.TYPEFLOW_OCR_ENDPOINT.trim().trimEnd('/')
         require(endpoint.startsWith("https://")) {
-            "Falta configurar la dirección HTTPS del servicio OCR de Scribia. Consulta las instrucciones del README."
+            "Falta configurar la dirección HTTPS del servicio OCR de Typeflow. Consulta las instrucciones del README."
         }
 
         onMessage("Preparando la imagen…")
         val imageBase64 = encodeImage(bitmap)
-        onMessage("Enviando la imagen al servicio seguro de Scribia…")
+        onMessage("Enviando la imagen al servicio seguro de Typeflow…")
 
         val connection = (URL("$endpoint/ocr").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"

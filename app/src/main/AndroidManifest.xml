@@ -5,9 +5,9 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <application
         android:allowBackup="true"
-        android:label="Scribia"
-        android:icon="@drawable/ic_scribia"
-        android:theme="@style/Theme.Scribia"
+        android:label="Typeflow"
+        android:icon="@drawable/ic_typeflow"
+        android:theme="@style/Theme.Typeflow"
         android:supportsRtl="true">
         <activity
             android:name=".MainActivity"

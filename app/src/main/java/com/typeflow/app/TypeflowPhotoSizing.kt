@@ -1,19 +1,19 @@
-package com.scribia.app
+package com.typeflow.app
 
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Lado más largo (en píxeles) que Scribia conserva de cada foto.
+ * Lado más largo (en píxeles) que Typeflow conserva de cada foto.
  *
  * Un teléfono con sensor de 50–200 MP entrega fotos que, abiertas completas, ocupan 200 MB o más
  * en memoria; eso cerraba la app sin avisar. 3200 px siguen siendo de sobra para leer renglones
  * a mano (el detector trabaja a 1536 px y cada renglón se reduce a 48 px de alto).
  */
-internal const val SCRIBIA_MAX_PHOTO_SIDE = 3200
+internal const val TYPEFLOW_MAX_PHOTO_SIDE = 3200
 
 /** Factor (potencia de 2) para BitmapFactory: el lado largo decodificado sigue siendo >= [maxSide]. */
-internal fun photoSampleSize(width: Int, height: Int, maxSide: Int = SCRIBIA_MAX_PHOTO_SIDE): Int {
+internal fun photoSampleSize(width: Int, height: Int, maxSide: Int = TYPEFLOW_MAX_PHOTO_SIDE): Int {
     val longSide = max(width, height)
     var sample = 1
     while (sample < 64 && longSide / (sample * 2) >= maxSide) sample *= 2
@@ -21,7 +21,7 @@ internal fun photoSampleSize(width: Int, height: Int, maxSide: Int = SCRIBIA_MAX
 }
 
 /** Tamaño final tras reducir exactamente a [maxSide]; nunca agranda. */
-internal fun photoTargetSize(width: Int, height: Int, maxSide: Int = SCRIBIA_MAX_PHOTO_SIDE): Pair<Int, Int> {
+internal fun photoTargetSize(width: Int, height: Int, maxSide: Int = TYPEFLOW_MAX_PHOTO_SIDE): Pair<Int, Int> {
     val longSide = max(width, height)
     if (longSide <= maxSide) return width to height
     val scale = maxSide.toDouble() / longSide.toDouble()

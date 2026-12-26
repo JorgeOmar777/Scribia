@@ -1,4 +1,4 @@
-package com.scribia.app
+package com.typeflow.app
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
@@ -29,23 +29,23 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal data class ScribiaCropRegion(
+internal data class TypeflowCropRegion(
     val left: Float,
     val top: Float,
     val right: Float,
     val bottom: Float
 ) {
     companion object {
-        val Full = ScribiaCropRegion(0f, 0f, 1f, 1f)
+        val Full = TypeflowCropRegion(0f, 0f, 1f, 1f)
     }
 }
 
 /** Shows the captured photo and lets the user draw the exact OCR area with a finger. */
 @Composable
-internal fun ScribiaPhotoCropSelector(
+internal fun TypeflowPhotoCropSelector(
     bitmap: Bitmap,
     modifier: Modifier = Modifier,
-    onCropChanged: (ScribiaCropRegion) -> Unit
+    onCropChanged: (TypeflowCropRegion) -> Unit
 ) {
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     var canvasSize by remember(bitmap) { mutableStateOf(IntSize.Zero) }
@@ -70,7 +70,7 @@ internal fun ScribiaPhotoCropSelector(
     LaunchedEffect(imageBounds) {
         if (imageBounds.width > 0f && imageBounds.height > 0f) {
             selection = imageBounds
-            onCropChanged(ScribiaCropRegion.Full)
+            onCropChanged(TypeflowCropRegion.Full)
         }
     }
 
@@ -110,7 +110,7 @@ internal fun ScribiaPhotoCropSelector(
                         )
                         selection = next
                         onCropChanged(
-                            ScribiaCropRegion(
+                            TypeflowCropRegion(
                                 ((next.left - imageBounds.left) / imageBounds.width).coerceIn(0f, 1f),
                                 ((next.top - imageBounds.top) / imageBounds.height).coerceIn(0f, 1f),
                                 ((next.right - imageBounds.left) / imageBounds.width).coerceIn(0f, 1f),

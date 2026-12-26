@@ -5,40 +5,23 @@ plugins {
     id("com.chaquo.python")
 }
 
-val configuredOcrEndpoint = providers.gradleProperty("scribiaOcrEndpoint")
-    .orElse(providers.environmentVariable("SCRIBIA_OCR_ENDPOINT"))
+val configuredOcrEndpoint = providers.gradleProperty("typeflowOcrEndpoint")
+    .orElse(providers.environmentVariable("TYPEFLOW_OCR_ENDPOINT"))
     .getOrElse("")
 val escapedOcrEndpoint = configuredOcrEndpoint.replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
-    namespace = "com.scribia.app"
+    namespace = "com.typeflow.app"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.scribia.app"
+        applicationId = "com.typeflow.app"
         minSdk = 29
         targetSdk = 36
         versionCode = 11
         versionName = "0.2.0-test"
-        buildConfigField("String", "SCRIBIA_OCR_ENDPOINT", "\"$escapedOcrEndpoint\"")
+        buildConfigField("String", "TYPEFLOW_OCR_ENDPOINT", "\"$escapedOcrEndpoint\"")
         ndk { abiFilters += listOf("arm64-v8a") }
-    }
-
-    // All test APKs use the same private-repository QA key so Android accepts updates.
-    // This key is for debug/testing only; never use it for a public production release.
-    signingConfigs {
-        create("scribiaTest") {
-            storeFile = file("keys/scribia-debug.keystore")
-            storePassword = "android"
-            keyAlias = "scribia-test"
-            keyPassword = "android"
-        }
-    }
-
-    buildTypes {
-        getByName("debug") {
-            signingConfig = signingConfigs.getByName("scribiaTest")
-        }
     }
 
     buildFeatures {

@@ -1,11 +1,11 @@
-package com.scribia.app
+package com.typeflow.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ScribiaPhotoSizingTest {
+class TypeflowPhotoSizingTest {
     @Test
     fun smallPhotosAreNotSampledOrEnlarged() {
         assertEquals(1, photoSampleSize(3000, 4000))
@@ -18,7 +18,7 @@ class ScribiaPhotoSizingTest {
         // 200 MP (16320 x 12240): decoded in full it needs ~800 MB.
         val sample = photoSampleSize(16320, 12240)
         assertEquals(4, sample)
-        assertTrue(16320 / sample >= SCRIBIA_MAX_PHOTO_SIDE)
+        assertTrue(16320 / sample >= TYPEFLOW_MAX_PHOTO_SIDE)
         // 50 MP (8160 x 6120)
         assertEquals(2, photoSampleSize(8160, 6120))
         // 12 MP (4000 x 3000) is decoded at full size and then scaled to the cap.
@@ -28,11 +28,11 @@ class ScribiaPhotoSizingTest {
     @Test
     fun targetSizeKeepsAspectRatioAndCap() {
         val (w, h) = photoTargetSize(8160, 6120)
-        assertEquals(SCRIBIA_MAX_PHOTO_SIDE, w)
+        assertEquals(TYPEFLOW_MAX_PHOTO_SIDE, w)
         assertEquals(2400, h)
         val (pw, ph) = photoTargetSize(6120, 8160)
         assertEquals(2400, pw)
-        assertEquals(SCRIBIA_MAX_PHOTO_SIDE, ph)
+        assertEquals(TYPEFLOW_MAX_PHOTO_SIDE, ph)
     }
 
     @Test
