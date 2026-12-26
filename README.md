@@ -13,7 +13,7 @@ Scribia conserva su generador de escritura y cálculo. El escáner usa Gemini pa
 
 ## OCR con Gemini
 
-El backend usa el modelo \`gemini-3.5-flash-lite\` de Gemini Developer API. La app envía la imagen recortada por HTTPS al servidor de Scribia. El servidor llama a Gemini y devuelve únicamente el texto de la respuesta.
+El backend usa el modelo `gemini-3.5-flash-lite` de Gemini Developer API. La app envía la imagen recortada por HTTPS al servidor de Scribia. El servidor llama a Gemini y devuelve únicamente el texto de la respuesta.
 
 El modo Texto pide una transcripción fiel, con saltos de línea, acentos y puntuación, sin autocorrección ni resúmenes. El modo Cálculo pide conservar signos, números, variables y estructura visible, sin resolver ni simplificar expresiones. La salida debe revisarse: ningún OCR garantiza interpretar perfectamente la letra manuscrita o la notación matemática.
 
@@ -23,9 +23,9 @@ El modo Texto pide una transcripción fiel, con saltos de línea, acentos y punt
 
 La clave se configura únicamente como secreto de entorno del servicio Cloud Run:
 
-- Nombre de la variable: \`GEMINI_API_KEY\`.
-- Nombre recomendado del secreto en Secret Manager: \`gemini-api-key\`.
-- El servicio Node.js la lee desde \`process.env.GEMINI_API_KEY\`.
+- Nombre de la variable: `GEMINI_API_KEY`.
+- Nombre recomendado del secreto en Secret Manager: `gemini-api-key`.
+- El servicio Node.js la lee desde `process.env.GEMINI_API_KEY`.
 - El APK solo conoce la URL HTTPS de Scribia, que no es una credencial.
 
 Si una clave se comparte, se publica o queda en el repositorio, revócala en Google AI Studio y crea otra. Nunca reutilices una clave expuesta.
@@ -35,7 +35,7 @@ Si una clave se comparte, se publica o queda en el repositorio, revócala en Goo
 1. Abre [Google AI Studio](https://aistudio.google.com/app/apikey).
 2. Crea una clave en el proyecto que utilizarás con Gemini.
 3. No la pegues en el repositorio ni en el código Android.
-4. Guarda la clave en Google Cloud Secret Manager y enlázala al servicio Cloud Run como \`GEMINI_API_KEY\`.
+4. Guarda la clave en Google Cloud Secret Manager y enlázala al servicio Cloud Run como `GEMINI_API_KEY`.
 
 ## Desplegar el backend en Cloud Run
 
@@ -59,7 +59,7 @@ gcloud iam service-accounts create "$SERVICE_ACCOUNT" \
 
 ~~~
 
-En Google Cloud Console abre **Security → Secret Manager → Create Secret**. Crea un secreto llamado \`gemini-api-key\` y pega allí la clave nueva. No la guardes en GitHub.
+En Google Cloud Console abre **Security → Secret Manager → Create Secret**. Crea un secreto llamado `gemini-api-key` y pega allí la clave nueva. No la guardes en GitHub.
 
 Concede acceso únicamente a ese secreto para la cuenta de servicio:
 
@@ -85,7 +85,7 @@ gcloud run deploy scribia-gemini \
   --set-env-vars=GEMINI_MODEL=gemini-3.5-flash-lite,MAX_REQUESTS_PER_MINUTE=20
 ~~~
 
-Cloud Run mostrará una URL parecida a \`https://scribia-gemini-XXXXXXXXXX-uc.a.run.app\`. Comprueba \`/health\`; debe responder con \`ok: true\` y el proveedor Gemini.
+Cloud Run mostrará una URL parecida a `https://scribia-gemini-XXXXXXXXXX-uc.a.run.app`. Comprueba `/health`; debe responder con `ok: true` y el proveedor Gemini.
 
 ## Conectar la app Android
 
@@ -95,7 +95,7 @@ En GitHub abre **Settings → Secrets and variables → Actions → Variables** 
 SCRIBIA_OCR_ENDPOINT
 ~~~
 
-Como valor utiliza la URL base de Cloud Run, sin añadir \`/ocr\` ni \`/health\`. El workflow **Build Scribia Android** inserta esa dirección en la APK. La URL no es una clave privada.
+Como valor utiliza la URL base de Cloud Run, sin añadir `/ocr` ni `/health`. El workflow **Build Scribia Android** inserta esa dirección en la APK. La URL no es una clave privada.
 
 Para compilar localmente:
 
@@ -124,12 +124,12 @@ No se debe activar la distribución pública de este backend hasta terminar esa 
 
 - Kotlin + Jetpack Compose: interfaz Android.
 - CameraX: captura y recorte.
-- \`GeminiOcr.kt\`: prepara la imagen JPEG y envía la solicitud al backend.
-- \`backend/index.js\`: valida la solicitud y llama a Gemini Developer API.
+- `GeminiOcr.kt`: prepara la imagen JPEG y envía la solicitud al backend.
+- `backend/index.js`: valida la solicitud y llama a Gemini Developer API.
 - Secret Manager: almacena la clave privada del servidor.
 - Chaquopy 17.2, Python 3.12, NumPy y Pillow: motor original de generación de escritura.
-- \`app/src/main/python/\`: módulos Python de generación.
-- \`backup/Escritor_a_Mano_Windows_Calculo_v19.zip\`: copia de seguridad del proyecto original de Windows.
+- `app/src/main/python/`: módulos Python de generación.
+- `backup/Escritor_a_Mano_Windows_Calculo_v19.zip`: copia de seguridad del proyecto original de Windows.
 
 Se retiraron del OCR local los modelos ONNX, OpenCV, el reconocimiento de cálculo local, los diccionarios y el autocorrector contextual. La cámara limpia la caché de modelos locales de versiones anteriores.
 
@@ -137,14 +137,14 @@ Se retiraron del OCR local los modelos ONNX, OpenCV, el reconocimiento de cálcu
 
 Requisitos: Android SDK con plataforma API 37, JDK 21, Python 3.12 y Gradle 9.5.0.
 
-La APK de prueba se genera en \`app/build/outputs/apk/debug/app-debug.apk\`. El workflow de GitHub Actions ejecuta pruebas y compila una APK de desarrollo al cambiar la app o el backend. Esta APK no es una versión lista para publicar en Google Play.
+La APK de prueba se genera en `app/build/outputs/apk/debug/app-debug.apk`. El workflow de GitHub Actions ejecuta pruebas y compila una APK de desarrollo al cambiar la app o el backend. Esta APK no es una versión lista para publicar en Google Play.
 
 ## Identidad de aplicación
 
 - Nombre: Scribia
-- \`applicationId\`: \`com.scribia.app\`
-- Versión de prueba: \`0.2.0-test\`
-- \`minSdk\`: 29
-- ABI: \`arm64-v8a\`
+- `applicationId`: `com.scribia.app`
+- Versión de prueba: `0.2.0-test`
+- `minSdk`: 29
+- ABI: `arm64-v8a`
 
-Mantén el mismo \`applicationId\` para conservar la identidad de instalación de Scribia.
+Mantén el mismo `applicationId` para conservar la identidad de instalación de Scribia.
