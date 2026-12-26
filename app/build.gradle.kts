@@ -1,14 +1,14 @@
-val configuredOcrEndpoint = providers.gradleProperty("scribiaOcrEndpoint")
-    .orElse(providers.environmentVariable("SCRIBIA_OCR_ENDPOINT"))
-    .getOrElse("")
-val escapedOcrEndpoint = configuredOcrEndpoint.replace("\\", "\\\\").replace("\"", "\\\"")
-
 plugins {
     id("com.android.application")
     // AGP 9 provides Kotlin support itself; do not apply org.jetbrains.kotlin.android.
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.chaquo.python")
 }
+
+val configuredOcrEndpoint = providers.gradleProperty("scribiaOcrEndpoint")
+    .orElse(providers.environmentVariable("SCRIBIA_OCR_ENDPOINT"))
+    .getOrElse("")
+val escapedOcrEndpoint = configuredOcrEndpoint.replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.scribia.app"
