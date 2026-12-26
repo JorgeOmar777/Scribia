@@ -1,6 +1,6 @@
 # Scribia para Android
 
-Scribia conserva su generador de escritura y cálculo. El escáner ahora usa Google Cloud Vision desde un pequeño servicio de backend; ya no descarga modelos OCR en el teléfono ni ejecuta el autocorrector local.
+Scribia conserva su generador de escritura y cálculo. El escáner usa Gemini para interpretar fotografías y transcribir escritura a mano; el modelo no se incluye en el APK y la clave de Google permanece en el servidor.
 
 ## Qué hace la aplicación
 
@@ -8,129 +8,138 @@ Scribia conserva su generador de escritura y cálculo. El escáner ahora usa Goo
 - Elegir Ian o Jorge, tipo de hoja, fondo y tinta.
 - Generar páginas, previsualizarlas y editarlas.
 - Exportar páginas como PNG, ZIP multipágina o PDF.
-- Tomar una foto, recortar el área que interesa y enviarla a Google Cloud Vision.
-- Revisar y editar la transcripción antes de pasarla al modo Texto o Cálculo.
+- Tomar una foto, recortar el área que interesa y enviarla al backend de Scribia.
+- Obtener una transcripción de texto o de expresiones matemáticas y revisarla antes de usarla.
 
-El escáner devuelve el texto detectado sin autocorrección. En el modo Cálculo, Vision también devuelve texto, pero no reconstruye de forma fiable el diseño matemático de fracciones, raíces o exponentes; hay que revisar esos símbolos manualmente.
+## OCR con Gemini
 
-## OCR con Google Cloud Vision
+El backend usa el modelo \`gemini-3.5-flash-lite\` de Gemini Developer API. La app envía la imagen recortada por HTTPS al servidor de Scribia. El servidor llama a Gemini y devuelve únicamente el texto de la respuesta.
 
-La app utiliza la función DOCUMENT_TEXT_DETECTION, orientada a documentos con mucho texto y compatible con reconocimiento de escritura a mano. La imagen recortada se envía por HTTPS al servicio de Scribia y el backend la pasa a Google Cloud Vision. No se guarda la imagen ni el texto en el backend y no se registra su contenido en los logs.
+El modo Texto pide una transcripción fiel, con saltos de línea, acentos y puntuación, sin autocorrección ni resúmenes. El modo Cálculo pide conservar signos, números, variables y estructura visible, sin resolver ni simplificar expresiones. La salida debe revisarse: ningún OCR garantiza interpretar perfectamente la letra manuscrita o la notación matemática.
 
-Google requiere un proyecto de Cloud con facturación habilitada y la API de Vision activada. El uso puede generar cargos según el volumen de solicitudes y las tarifas vigentes de Google.
+## Seguridad de la clave
 
-### 1. Crear un proyecto y habilitar Vision
+**No pongas la clave de Gemini en Kotlin, Gradle, el manifiesto Android, archivos incluidos en la APK, GitHub ni variables públicas del workflow.** Todo lo que se empaqueta en una APK puede inspeccionarse.
 
-En Google Cloud Console crea o elige un proyecto, vincula una cuenta de facturación y activa Cloud Vision API. También puedes ejecutar desde Cloud Shell:
+La clave se configura únicamente como secreto de entorno del servicio Cloud Run:
+
+- Nombre de la variable: \`GEMINI_API_KEY\`.
+- Nombre recomendado del secreto en Secret Manager: \`gemini-api-key\`.
+- El servicio Node.js la lee desde \`process.env.GEMINI_API_KEY\`.
+- El APK solo conoce la URL HTTPS de Scribia, que no es una credencial.
+
+Si una clave se comparte, se publica o queda en el repositorio, revócala en Google AI Studio y crea otra. Nunca reutilices una clave expuesta.
+
+## Preparar Google AI Studio
+
+1. Abre [Google AI Studio](https://aistudio.google.com/app/apikey).
+2. Crea una clave en el proyecto que utilizarás con Gemini.
+3. No la pegues en el repositorio ni en el código Android.
+4. Guarda la clave en Google Cloud Secret Manager y enlázala al servicio Cloud Run como \`GEMINI_API_KEY\`.
+
+## Desplegar el backend en Cloud Run
+
+Requisitos: proyecto de Google Cloud, Cloud Run, Cloud Build, Artifact Registry y Secret Manager habilitados. La API de Gemini Developer se administra desde Google AI Studio.
+
+Habilita los servicios necesarios:
 
 ~~~bash
 gcloud config set project TU_PROJECT_ID
-gcloud services enable vision.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
 ~~~
 
-### 2. Crear la identidad del backend
-
-En Cloud Shell:
+Crea una cuenta de servicio para el backend:
 
 ~~~bash
 PROJECT_ID="TU_PROJECT_ID"
-SERVICE_ACCOUNT="scribia-vision"
+SERVICE_ACCOUNT="scribia-gemini"
 
 gcloud iam service-accounts create "$SERVICE_ACCOUNT" \
-  --display-name="Scribia Cloud Vision"
+  --display-name="Scribia Gemini OCR"
 
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:$SERVICE_ACCOUNT@$PROJECT_ID.iam.gserviceaccount.com" \
-  --role="roles/serviceusage.serviceUsageConsumer"
+  --role="roles/secretmanager.secretAccessor"
 ~~~
 
-No descargues ni copies una llave JSON de cuenta de servicio a Android. Cloud Run utilizará la identidad asignada al servicio para autenticarse con Google.
+En Google Cloud Console abre **Security → Secret Manager → Create Secret**. Crea un secreto llamado \`gemini-api-key\` y pega allí la clave nueva. No la guardes en GitHub.
 
-### 3. Publicar el backend en Cloud Run
-
-Desde la raíz del repositorio, ejecuta:
+Despliega desde la raíz del repositorio:
 
 ~~~bash
-gcloud run deploy scribia-vision \
+gcloud run deploy scribia-gemini \
   --source backend \
   --region us-central1 \
-  --service-account="scribia-vision@$PROJECT_ID.iam.gserviceaccount.com" \
+  --service-account="scribia-gemini@$PROJECT_ID.iam.gserviceaccount.com" \
   --allow-unauthenticated \
   --max-instances=2 \
   --memory=512Mi \
-  --cpu=1
+  --cpu=1 \
+  --concurrency=10 \
+  --set-secrets=GEMINI_API_KEY=gemini-api-key:latest \
+  --set-env-vars=GEMINI_MODEL=gemini-3.5-flash-lite,MAX_REQUESTS_PER_MINUTE=20
 ~~~
 
-Al terminar, Google mostrará una URL parecida a:
+Cloud Run mostrará una URL parecida a \`https://scribia-gemini-XXXXXXXXXX-uc.a.run.app\`. Comprueba \`/health\`; debe responder con \`ok: true\` y el proveedor Gemini.
 
-~~~text
-https://scribia-vision-XXXXXXXXXX-uc.a.run.app
-~~~
+## Conectar la app Android
 
-Comprueba el servicio abriendo esa URL seguida de /health. Debe responder:
-
-~~~json
-{"ok":true}
-~~~
-
-El endpoint es público para que la app Android pueda llamarlo. El backend limita el tamaño de imagen y las solicitudes por instancia, pero esa limitación básica no sustituye la autenticación ni App Check. Antes de distribuir Scribia ampliamente, añade Firebase App Check o autenticación de usuario, configura cuotas y alertas de facturación en Google Cloud y revisa el límite de solicitudes.
-
-### 4. Conectar la app al backend
-
-En GitHub abre Settings → Secrets and variables → Actions → Variables y crea una variable de repositorio llamada:
+En GitHub abre **Settings → Secrets and variables → Actions → Variables** y crea:
 
 ~~~text
 SCRIBIA_OCR_ENDPOINT
 ~~~
 
-Pon como valor la URL base de Cloud Run, sin añadir /ocr ni /health. Después entra a Actions y ejecuta el workflow **Build Scribia Android**. El workflow compilará la app con esa dirección.
+Como valor utiliza la URL base de Cloud Run, sin añadir \`/ocr\` ni \`/health\`. El workflow **Build Scribia Android** inserta esa dirección en la APK. La URL no es una clave privada.
 
-Para compilar localmente, pasa la misma URL como propiedad de Gradle:
-
-~~~bash
-gradle --no-daemon :app:assembleDebug -PscribiaOcrEndpoint="https://TU_SERVICIO.run.app"
-~~~
-
-Si la URL no está configurada, la app mostrará un mensaje indicando que falta el endpoint. La URL no es una clave privada; las credenciales de Google permanecen en Cloud Run.
-
-## Privacidad y límites
-
-- Al escanear, la imagen recortada sale del teléfono y se envía a Google Cloud Vision a través del backend.
-- El backend no guarda las fotografías ni el texto y evita incluirlos en sus logs.
-- La app no aplica autocorrección al resultado: la transcripción se muestra para que la persona la revise.
-- El escáner necesita conexión a internet.
-- La precisión depende de la letra, enfoque, iluminación, inclinación y calidad de la imagen.
-- La modalidad de cálculo entrega texto lineal; no garantiza conservar la disposición visual de fórmulas.
-
-## Arquitectura
-
-- Kotlin + Jetpack Compose: interfaz Android.
-- CameraX: captura de fotografías.
-- GoogleVisionOcr.kt: envía la imagen recortada al backend.
-- backend/index.js: recibe la imagen y llama a Google Cloud Vision.
-- Chaquopy 17.2, Python 3.12, NumPy y Pillow: siguen siendo necesarios para el motor de generación de escritura.
-- app/src/main/python/: módulos originales de generación.
-- backup/Escritor_a_Mano_Windows_Calculo_v19.zip: copia de seguridad del proyecto original de Windows.
-
-Se retiraron del OCR local los modelos ONNX, OpenCV, el reconocimiento de cálculo local, los diccionarios y el autocorrector contextual. Al abrir el escáner después de actualizar, Scribia también elimina de su almacenamiento privado la caché de los modelos descargados por versiones anteriores.
-
-## Compilar y descargar
-
-Requisitos: Android SDK con plataforma API 37, JDK 21, Python 3.12 y Gradle 9.5.0.
+Para compilar localmente:
 
 ~~~bash
 gradle --no-daemon :app:testDebugUnitTest
 gradle --no-daemon :app:assembleDebug -PscribiaOcrEndpoint="https://TU_SERVICIO.run.app"
 ~~~
 
-La APK de prueba se genera en app/build/outputs/apk/debug/app-debug.apk. El workflow de GitHub Actions compila el proyecto cuando cambian los archivos de la app o del backend y publica la APK de prueba en el Release scribia-latest.
+## Protección antes de Google Play
+
+El backend actual tiene validación de tamaño, validación básica de formato, límite temporal por IP e intenta no registrar ni guardar imágenes o texto. Ese límite vive en memoria de cada instancia y **no es una protección suficiente para un lanzamiento público**.
+
+Antes de publicar en Google Play, Scribia debe integrar Firebase App Check con Play Integrity y el backend debe verificar cada token recibido. También conviene establecer cuotas, alertas de facturación, límites de instancias y monitorización. App Check dificulta que programas ajenos imiten la app, pero no elimina por completo todo abuso.
+
+No se debe activar la distribución pública de este backend hasta terminar esa protección y probarla con el paquete firmado de producción. App Check requiere registrar la app Android en Firebase y asociar su huella SHA-256 de firma.
+
+## Privacidad
+
+- La imagen recortada sale del teléfono y se envía por HTTPS al backend y después a Gemini para generar la transcripción.
+- El backend no guarda fotografías ni transcripciones y no las incluye en los registros de aplicación.
+- La app presenta el texto generado para que la persona pueda revisarlo y corregirlo.
+- El escáner necesita conexión a internet.
+- La calidad depende de la letra, el enfoque, la iluminación, el encuadre y la notación de la imagen.
+
+## Arquitectura
+
+- Kotlin + Jetpack Compose: interfaz Android.
+- CameraX: captura y recorte.
+- \`GeminiOcr.kt\`: prepara la imagen JPEG y envía la solicitud al backend.
+- \`backend/index.js\`: valida la solicitud y llama a Gemini Developer API.
+- Secret Manager: almacena la clave privada del servidor.
+- Chaquopy 17.2, Python 3.12, NumPy y Pillow: motor original de generación de escritura.
+- \`app/src/main/python/\`: módulos Python de generación.
+- \`backup/Escritor_a_Mano_Windows_Calculo_v19.zip\`: copia de seguridad del proyecto original de Windows.
+
+Se retiraron del OCR local los modelos ONNX, OpenCV, el reconocimiento de cálculo local, los diccionarios y el autocorrector contextual. La cámara limpia la caché de modelos locales de versiones anteriores.
+
+## Compilar y descargar
+
+Requisitos: Android SDK con plataforma API 37, JDK 21, Python 3.12 y Gradle 9.5.0.
+
+La APK de prueba se genera en \`app/build/outputs/apk/debug/app-debug.apk\`. El workflow de GitHub Actions ejecuta pruebas y compila una APK de desarrollo al cambiar la app o el backend. Esta APK no es una versión lista para publicar en Google Play.
 
 ## Identidad de aplicación
 
 - Nombre: Scribia
-- applicationId: com.scribia.app
-- Versión de prueba: 0.2.0-test
-- minSdk: 29
-- ABI: arm64-v8a
+- \`applicationId\`: \`com.scribia.app\`
+- Versión de prueba: \`0.2.0-test\`
+- \`minSdk\`: 29
+- ABI: \`arm64-v8a\`
 
-Mantén el mismo applicationId para conservar la identidad de instalación de Scribia.
+Mantén el mismo \`applicationId\` para conservar la identidad de instalación de Scribia.
