@@ -38,7 +38,7 @@ function allowRequest(req) {
 
 function textPrompt(isMath) {
   const common = [
-    "Eres un motor de transcripción OCR para Scribia.",
+    "Eres un motor de transcripción OCR para Typeflow.",
     "Transcribe exactamente el contenido visible de la imagen. No lo resumas, expliques, traduzcas, resuelvas ni completes.",
     "Conserva el idioma, las palabras, los acentos, las mayúsculas, la puntuación, los números, los signos y el orden original.",
     "Respeta los saltos de línea y los párrafos cuando sean visibles.",
@@ -216,5 +216,5 @@ app.use((error, _req, res, _next) => {
 });
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log("Scribia Gemini OCR API listening on port " + PORT);
+  console.log("Typeflow Gemini OCR API listening on port " + PORT);
 });

@@ -1,10 +1,10 @@
-name: Build Scribia Android
+name: Build Typeflow Android
 
 on:
   push:
     branches: [main]
     paths:
-      - ".github/workflows/scribia-bootstrap.yml"
+      - ".github/workflows/typeflow-bootstrap.yml"
       - "app/**"
       - "backend/**"
       - "build.gradle.kts"
@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: scribia-main-build
+  group: typeflow-main-build
   cancel-in-progress: true
 
 jobs:
@@ -55,12 +55,12 @@ jobs:
 
       - name: Build debug APK
         env:
-          SCRIBIA_OCR_ENDPOINT: ${{ vars.SCRIBIA_OCR_ENDPOINT }}
+          TYPEFLOW_OCR_ENDPOINT: ${{ vars.TYPEFLOW_OCR_ENDPOINT }}
         run: |
-          if [[ -n "${SCRIBIA_OCR_ENDPOINT:-}" ]]; then
-            gradle --no-daemon :app:assembleDebug "-PscribiaOcrEndpoint=$SCRIBIA_OCR_ENDPOINT"
+          if [[ -n "${TYPEFLOW_OCR_ENDPOINT:-}" ]]; then
+            gradle --no-daemon :app:assembleDebug "-PtypeflowOcrEndpoint=$TYPEFLOW_OCR_ENDPOINT"
           else
-            echo "SCRIBIA_OCR_ENDPOINT is not configured; the APK will ask for it when scanning."
+            echo "TYPEFLOW_OCR_ENDPOINT is not configured; the APK will ask for it when scanning."
             gradle --no-daemon :app:assembleDebug
           fi
 
@@ -69,9 +69,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="scribia-latest"
+          TAG="typeflow-latest"
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          TITLE="Scribia — última versión de prueba"
+          TITLE="Typeflow — última versión de prueba"
           NOTES="APK debug de prueba. Commit fuente: ${GITHUB_SHA}. No es una versión de producción."
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
@@ -83,7 +83,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: scribia-debug-apk
+          name: typeflow-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

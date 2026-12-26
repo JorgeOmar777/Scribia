@@ -16,6 +16,6 @@ The backend uses the official Google Cloud Vision Node.js client:
 
 ## Android and generation runtime
 
-Scribia also uses AndroidX / Jetpack Compose, CameraX, Chaquopy, NumPy and Pillow under their respective licenses. See the upstream projects and package metadata for full license texts and notices.
+Typeflow also uses AndroidX / Jetpack Compose, CameraX, Chaquopy, NumPy and Pillow under their respective licenses. See the upstream projects and package metadata for full license texts and notices.
 
 The previous local OCR stack (PaddleOCR/ONNX Runtime/OpenCV, DocScanner model weights, Spanish frequency dictionaries and the local math glyph model) has been removed from the application source and APK dependencies.

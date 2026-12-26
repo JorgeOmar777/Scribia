@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Scribia"
+rootProject.name = "Typeflow"
 include(":app")

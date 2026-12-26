@@ -1,5 +1,5 @@
 {
-  "project": "Scribia Android Prototype",
+  "project": "Typeflow Android Prototype",
   "version": "0.1.0-test",
   "file_count": 1012,
   "total_bytes": 7436557,
@@ -30,7 +30,7 @@
       "sha256": "779a43cbe60e6f5aac532b085fde4a35902448b5578ca4b7975068c38579f90c"
     },
     {
-      "path": "app/src/main/java/com/scribia/app/MainActivity.kt",
+      "path": "app/src/main/java/com/typeflow/app/MainActivity.kt",
       "bytes": 25414,
       "sha256": "99948b4337e2f3e341239b83d13695834dc0f9fe852929046594a5e43d9fe340"
     },
@@ -90,7 +90,7 @@
       "sha256": "4014eafe4de4df6a66ae354a12d19d338abd7efa7fbca40045634e4b371a5f13"
     },
     {
-      "path": "app/src/main/python/scribia_api.py",
+      "path": "app/src/main/python/typeflow_api.py",
       "bytes": 4921,
       "sha256": "1a1cf586baa576713b027202426dbc8735683fc20f69f2b39bb79432db8f6450"
     },
@@ -5030,7 +5030,7 @@
       "sha256": "668b02efc7f2e5be01217121f4ba8de37cdacf5b006ac4ecf0c7251ce1c4b925"
     },
     {
-      "path": "app/src/main/res/drawable/ic_scribia.xml",
+      "path": "app/src/main/res/drawable/ic_typeflow.xml",
       "bytes": 732,
       "sha256": "4f22a31aefab35bca8af1e44be747cbb0c7ef833ebe6d0a2b7a4889b811b5ac2"
     },
