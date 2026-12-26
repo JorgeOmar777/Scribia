@@ -5,3 +5,10 @@ local.properties
 *.keystore
 __pycache__/
 tools/glyphnet/out/
+
+# Local credentials and environment files
+.env
+.env.*
+!.env.example
+*service-account*.json
+*-credentials*.json
