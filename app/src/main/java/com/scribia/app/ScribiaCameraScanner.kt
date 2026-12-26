@@ -1,6 +1,5 @@
 package com.scribia.app
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import android.util.Size
@@ -69,12 +68,10 @@ internal fun ScribiaCameraScannerDialog(
     var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var cropRegion by remember { mutableStateOf(ScribiaCropRegion.Full) }
 
+    // Elimina los modelos del OCR local que quedaron de versiones anteriores.
     LaunchedEffect(Unit) {
-        // La versión anterior guardaba aquí una llave de Google (opción ya eliminada): se borra.
-        runCatching {
-            context.applicationContext
-                .getSharedPreferences("scribia_ai_settings", Context.MODE_PRIVATE)
-                .edit().clear().apply()
+        withContext(Dispatchers.IO) {
+            File(context.filesDir, "scribia/htr").deleteRecursively()
         }
     }
 
@@ -217,14 +214,8 @@ internal fun ScribiaCameraScannerDialog(
                 }
                 croppedBitmap = area
 
-                val finalText: String = if (math) {
-                    readMathOnDevice(context, area) { message ->
-                        mainExecutor.execute { processingMessage = message }
-                    }
-                } else {
-                    readOnDevice(context, area) { message ->
-                        mainExecutor.execute { processingMessage = message }
-                    }
+                val finalText = GoogleVisionOcr.recognize(area) { message ->
+                    mainExecutor.execute { processingMessage = message }
                 }
 
                 if (finalText.isBlank()) {
@@ -317,9 +308,9 @@ internal fun ScribiaCameraScannerDialog(
 
                         Text(
                             if (math) {
-                                "Toma una foto de tus apuntes de cálculo (fracciones, exponentes, derivadas…). Después podrás marcar con el dedo el área que quieres leer. Todo se lee en el teléfono con símbolos aprendidos de letra a mano: no se descarga nada ni se sube tu foto. El resultado es aproximado y podrás corregirlo antes de usarlo."
+                                "Toma una foto de tus apuntes. Después marca el área que quieres leer. La imagen se enviará a Google Cloud Vision para transcribirla; el formato de fracciones, exponentes y otros símbolos puede requerir ajustes."
                             } else {
-                                "Toma una foto de la hoja. Después podrás marcar con el dedo el área exacta que quieres reconocer. La primera vez se descargan los modelos (aprox. 78 MB); el procesamiento posterior es local y no sube tus fotos a servidores."
+                                "Toma una foto de la hoja y marca el área que quieres leer. La imagen seleccionada se enviará a Google Cloud Vision. El texto se devolverá sin autocorrección automática."
                             },
                             color = Color(0xFFB8C0DF),
                             fontSize = 12.sp,
@@ -419,60 +410,6 @@ private fun cropBitmap(source: Bitmap, region: ScribiaCropRegion): Bitmap {
     return Bitmap.createBitmap(source, rect.left, rect.top, rect.width, rect.height)
 }
 
-/** Lectura local: modelos (se descargan una vez), OCR y corrección española. */
-private suspend fun readOnDevice(context: Context, area: Bitmap, onMessage: (String) -> Unit): String {
-    val models = HtrModelRepository.ensureDownloaded(context) { message -> onMessage(message) }
-    onMessage("Reconociendo escritura en español en el teléfono…")
-
-    val diagnostics = if (ScribiaOcrDiagnostics.isEnabled(context)) {
-        ScribiaOcrDiagnostics(context)
-    } else {
-        null
-    }
-
-    val (rawRecognized, dictionaryApplied) = withContext(Dispatchers.IO) {
-        ScribiaOfflineHtr(context, models).use { engine ->
-            engine.recognize(area, diagnostics) to engine.usesLexiconReader
-        }
-    }
-
-    // El lector con diccionario ya eligió cada palabra con sentido común; solo si no pudo
-    // prepararse se aplica la corrección de ortografía de antes sobre la lectura directa.
-    val recognized = if (dictionaryApplied) {
-        rawRecognized
-    } else {
-        onMessage("Corrigiendo palabras y limpiando símbolos extraños…")
-        withContext(Dispatchers.IO) {
-            SpanishContextOcrCorrector.correctText(context, rawRecognized)
-        }
-    }
-
-    if (diagnostics != null) {
-        withContext(Dispatchers.IO) {
-            diagnostics.finish(rawRecognized, recognized)
-        }
-    }
-    return recognized
-}
-
-/** Lee los pixeles de un Bitmap fila por fila, sin hacer una copia completa en memoria. */
-private class BitmapPixels(private val bitmap: Bitmap) : MathPixels {
-    override val width: Int get() = bitmap.width
-    override val height: Int get() = bitmap.height
-    override fun row(y: Int, out: IntArray) = bitmap.getPixels(out, 0, bitmap.width, 0, y, bitmap.width, 1)
-}
-
-/**
- * Lectura de apuntes de cálculo: todo local y sin descargas (la red que reconoce cada símbolo viene dentro de la
- * app); devuelve el código de la app con fracciones, exponentes, raíces, etc.
- */
-private suspend fun readMathOnDevice(context: Context, area: Bitmap, onMessage: (String) -> Unit): String {
-    onMessage("Leyendo símbolos y fracciones en el teléfono…")
-    return withContext(Dispatchers.Default) {
-        ScribiaMathReader.fromAssets(context).read(BitmapPixels(area))
-    }
-}
-
 /** Tamaño de foto que pide la cámara: ~12 MP bastan y evitan archivos enormes de 50–200 MP. */
 private fun photoResolutionSelector(): ResolutionSelector =
     ResolutionSelector.Builder()
@@ -489,8 +426,6 @@ private fun photoResolutionSelector(): ResolutionSelector =
 internal fun describeScanFailure(failure: Throwable, fallback: String): String = when (failure) {
     is OutOfMemoryError ->
         "Se acabó la memoria del teléfono al leer la foto. Cierra otras apps, elige un área más pequeña e inténtalo otra vez."
-    is UnsatisfiedLinkError ->
-        "Este teléfono no pudo cargar el motor de lectura (${failure.message.orEmpty().take(120)})."
     is IllegalArgumentException, is IllegalStateException ->
         failure.message?.takeIf { it.isNotBlank() } ?: fallback
     else -> {
@@ -517,9 +452,9 @@ internal fun ScribiaScanReviewDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (math) {
-                        "Scribia leyó cada símbolo y armó fracciones, exponentes y primas según su posición. La lectura es aproximada: revisa letras parecidas (c/e, 1/l, x), paréntesis y los tachones, y corrige lo que haga falta antes de usarlo."
+                        "Esta es la transcripción devuelta por Google Cloud Vision. No se reconstruye automáticamente el formato matemático; revisa fracciones, exponentes, signos y paréntesis. Puedes editar el resultado."
                     } else {
-                        "Scribia aplicó la corrección española y quitó símbolos que no parecen texto. Revisa nombres propios, términos técnicos y cualquier palabra dudosa. Puedes editar el resultado antes de usarlo."
+                        "Esta es la transcripción original devuelta por Google Cloud Vision. No se aplica autocorrección automática. Revisa y edita cualquier palabra antes de usarla."
                     },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

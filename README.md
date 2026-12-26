@@ -1,106 +1,136 @@
-> **Descarga directa de la última APK:** [Descargar Scribia para Android](https://github.com/18396938147sdjkan/Escrivya/releases/download/scribia-latest/app-debug.apk)  
-> Este enlace es permanente: cada compilación exitosa de `main` reemplaza el APK detrás de este mismo enlace. Si una compilación falla, se conserva la última versión que sí compiló. La app sigue siendo una APK de prueba (debug), no una versión pública firmada.
+# Scribia para Android
 
-# Scribia para Android — prototipo de prueba 0.1
+Scribia conserva su generador de escritura y cálculo. El escáner ahora usa Google Cloud Vision desde un pequeño servicio de backend; ya no descarga modelos OCR en el teléfono ni ejecuta el autocorrector local.
 
-Este proyecto parte del ZIP **Escritor_a_Mano_Windows_Calculo_v19**. No reemplaza los motores originales: integra `escribir.py`, `matematicas.py`, `escena.py`, `edicion.py`, `layout.py`, `tipografias.py`, las colecciones `Ian` y `Jorge` y las fotografías calibradas de `fondos_reales`.
+## Qué hace la aplicación
 
-## Qué incluye esta primera APK de prueba
+- Crear texto y cálculos con los motores Python originales.
+- Elegir Ian o Jorge, tipo de hoja, fondo y tinta.
+- Generar páginas, previsualizarlas y editarlas.
+- Exportar páginas como PNG, ZIP multipágina o PDF.
+- Tomar una foto, recortar el área que interesa y enviarla a Google Cloud Vision.
+- Revisar y editar la transcripción antes de pasarla al modo Texto o Cálculo.
 
-- Interfaz Android táctil con identidad oscura inspirada en v19 y nombre Scribia.
-- Nuevo texto y Nuevo cálculo.
-- Selección de Ian / Jorge, tipo de hoja, fondo digital / real y tinta negro / azul / lápiz.
-- Conserva textos separados al cambiar entre Nuevo texto y Nuevo cálculo.
-- En Nuevo cálculo, incluye el botón original «Copiar reglas para transcribir con IA».
-- Generación directa usando Python embebido con Chaquopy, sin iniciar procesos externos.
-- Escáner integrado: toma una foto, conserva la captura para que el usuario enmarque con el dedo la zona a leer y después reconoce la escritura manuscrita en español con modelos ONNX locales.
-- Corrector ortográfico automático local en español: usa diccionario, contexto, sustituciones frecuentes de escritura manuscrita y recuperación de letras confundidas con números. Elimina símbolos extraños, letras sueltas y fragmentos claramente imposibles, pero conserva nombres propios, términos poco comunes, números independientes y signos matemáticos habituales.
-- Escáner de **Cálculo**: el mismo icono de cámara aparece en el modo Cálculo. La foto de tus apuntes (hoja blanca, rayada o cuadriculada) se limpia (quita rayas y cuadrícula, endereza), se separan los símbolos y las rayas de fracción, una red pequeña reconoce cada símbolo y un analizador de posiciones arma el código de la app (`\frac{}{}`, `\sqrt{}`, `^{}`, `_{}`, primas `'`, numeración `1)`, espacios alrededor de los operadores). Todo va dentro de la app y no descarga nada; la red se entrenó con las plantillas de letra de la propia app y se afinó con símbolos reales (`tools/glyphnet/`). La lectura es aproximada: se muestra en una pantalla de revisión editable antes de usarla. Los tachones y las letras muy pegadas pueden dar errores.
-- El detector PP-OCRv5 y el reconocedor manuscrito PP-OCRv6 Latin de DocScanner se descargan juntos bajo demanda una sola vez (aprox. 78 MiB); se guardan en el almacenamiento privado y después las fotos se procesan en el teléfono, sin conexión ni envío a servidores.
-- Vista previa que se actualiza después de cada generación, navegación de páginas y visor ampliado a pantalla completa con zoom.
-- Editor táctil de renglones conectado al modelo de edición de v19: arrastre con previsualización translúcida en tiempo real, movimiento fino con el dedo o flechas, mover renglones siguientes, deshacer, rehacer, restablecer y aplicar cambios.
-- Exportación de una página a PNG, todas las páginas a PNG, ZIP multipágina y documento PDF.
-- Copia íntegra del ZIP de v19 dentro de `backup/` para restauración.
+El escáner devuelve el texto detectado sin autocorrección. En el modo Cálculo, Vision también devuelve texto, pero no reconstruye de forma fiable el diseño matemático de fracciones, raíces o exponentes; hay que revisar esos símbolos manualmente.
 
-Siguen pendientes: importación de imágenes desde la galería, captura de nuevas tipografías por el usuario y restauración de escenas desde la UI. El reconocimiento manuscrito inicial admite texto latino y puede requerir correcciones según la letra y la calidad de la foto. La reconstrucción espacial evita convertir cada caja detectada en una línea nueva. El corrector hace dos pasadas de contexto: después de reparar una palabra, vuelve a evaluar las vecinas para resolver errores encadenados y prioriza alternativas respaldadas por pares frecuentes del español. Es un corrector estadístico local, no un modelo generativo que entienda todo el tema; por eso conviene revisar la transcripción, sobre todo nombres propios y vocabulario técnico. El flujo de descarga continua publica una APK debug con una firma de prueba fija guardada en el repositorio privado para permitir actualizaciones de prueba. Esta firma no debe utilizarse para una versión pública de producción.
+## OCR con Google Cloud Vision
 
-## Diagnóstico del escáner (APK de prueba)
+La app utiliza la función DOCUMENT_TEXT_DETECTION, orientada a documentos con mucho texto y compatible con reconocimiento de escritura a mano. La imagen recortada se envía por HTTPS al servicio de Scribia y el backend la pasa a Google Cloud Vision. No se guarda la imagen ni el texto en el backend y no se registra su contenido en los logs.
 
-Cada escaneo en la APK debug guarda un ZIP en **Descargas/ScribiaOCR/** con: la foto (`original.jpg`), las regiones detectadas con su orden de lectura (`regiones.jpg`: verde = detectada, naranja = separada de una caja que abarcaba varios renglones, magenta = sin texto reconocido, rojo = candidato descartado por el detector con su motivo), el mapa de probabilidad del detector, el recorte exacto de cada renglón enviado al reconocedor y `reporte.txt` con coordenadas, texto bruto y texto final tras el corrector. Nada se sube a ningún servidor. Permite saber si un renglón se pierde en la detección, el recorte, el reconocimiento o la corrección.
+Google requiere un proyecto de Cloud con facturación habilitada y la API de Vision activada. El uso puede generar cargos según el volumen de solicitudes y las tarifas vigentes de Google.
 
-Flujo del escáner: detectar regiones → separar cajas que fusionaron varios renglones (`ScribiaLineLayout.splitBands`) → agrupar fragmentos del mismo renglón y ordenarlos de izquierda a derecha (`ScribiaLineLayout.readingRows`) → reconocer → reconstruir cada renglón con los espacios de la foto (`assembleHandwrittenRow`) → conservar huecos de párrafo → autocorrección española.
+### 1. Crear un proyecto y habilitar Vision
+
+En Google Cloud Console crea o elige un proyecto, vincula una cuenta de facturación y activa Cloud Vision API. También puedes ejecutar desde Cloud Shell:
+
+~~~bash
+gcloud config set project TU_PROJECT_ID
+gcloud services enable vision.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+~~~
+
+### 2. Crear la identidad del backend
+
+En Cloud Shell:
+
+~~~bash
+PROJECT_ID="TU_PROJECT_ID"
+SERVICE_ACCOUNT="scribia-vision"
+
+gcloud iam service-accounts create "$SERVICE_ACCOUNT" \
+  --display-name="Scribia Cloud Vision"
+
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member="serviceAccount:$SERVICE_ACCOUNT@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/serviceusage.serviceUsageConsumer"
+~~~
+
+No descargues ni copies una llave JSON de cuenta de servicio a Android. Cloud Run utilizará la identidad asignada al servicio para autenticarse con Google.
+
+### 3. Publicar el backend en Cloud Run
+
+Desde la raíz del repositorio, ejecuta:
+
+~~~bash
+gcloud run deploy scribia-vision \
+  --source backend \
+  --region us-central1 \
+  --service-account="scribia-vision@$PROJECT_ID.iam.gserviceaccount.com" \
+  --allow-unauthenticated \
+  --max-instances=2 \
+  --memory=512Mi \
+  --cpu=1
+~~~
+
+Al terminar, Google mostrará una URL parecida a:
+
+~~~text
+https://scribia-vision-XXXXXXXXXX-uc.a.run.app
+~~~
+
+Comprueba el servicio abriendo esa URL seguida de /health. Debe responder:
+
+~~~json
+{"ok":true}
+~~~
+
+El endpoint es público para que la app Android pueda llamarlo. El backend limita el tamaño de imagen y las solicitudes por instancia, pero esa limitación básica no sustituye la autenticación ni App Check. Antes de distribuir Scribia ampliamente, añade Firebase App Check o autenticación de usuario, configura cuotas y alertas de facturación en Google Cloud y revisa el límite de solicitudes.
+
+### 4. Conectar la app al backend
+
+En GitHub abre Settings → Secrets and variables → Actions → Variables y crea una variable de repositorio llamada:
+
+~~~text
+SCRIBIA_OCR_ENDPOINT
+~~~
+
+Pon como valor la URL base de Cloud Run, sin añadir /ocr ni /health. Después entra a Actions y ejecuta el workflow **Build Scribia Android**. El workflow compilará la app con esa dirección.
+
+Para compilar localmente, pasa la misma URL como propiedad de Gradle:
+
+~~~bash
+gradle --no-daemon :app:assembleDebug -PscribiaOcrEndpoint="https://TU_SERVICIO.run.app"
+~~~
+
+Si la URL no está configurada, la app mostrará un mensaje indicando que falta el endpoint. La URL no es una clave privada; las credenciales de Google permanecen en Cloud Run.
+
+## Privacidad y límites
+
+- Al escanear, la imagen recortada sale del teléfono y se envía a Google Cloud Vision a través del backend.
+- El backend no guarda las fotografías ni el texto y evita incluirlos en sus logs.
+- La app no aplica autocorrección al resultado: la transcripción se muestra para que la persona la revise.
+- El escáner necesita conexión a internet.
+- La precisión depende de la letra, enfoque, iluminación, inclinación y calidad de la imagen.
+- La modalidad de cálculo entrega texto lineal; no garantiza conservar la disposición visual de fórmulas.
 
 ## Arquitectura
 
 - Kotlin + Jetpack Compose: interfaz Android.
-- Chaquopy 17.2: puente para llamar al motor Python.
-- Python 3.12, NumPy y Pillow: runtime del motor.
-- `app/src/main/python/scribia_api.py`: API llamada desde Kotlin.
-- `app/src/main/python/`: módulos portables del motor y recursos originales.
-- `desktop-original/`: no se usa en Android; el original íntegro está preservado como ZIP en `backup/`.
+- CameraX: captura de fotografías.
+- GoogleVisionOcr.kt: envía la imagen recortada al backend.
+- backend/index.js: recibe la imagen y llama a Google Cloud Vision.
+- Chaquopy 17.2, Python 3.12, NumPy y Pillow: siguen siendo necesarios para el motor de generación de escritura.
+- app/src/main/python/: módulos originales de generación.
+- backup/Escritor_a_Mano_Windows_Calculo_v19.zip: copia de seguridad del proyecto original de Windows.
 
-### Nota sobre SciPy
+Se retiraron del OCR local los modelos ONNX, OpenCV, el reconocimiento de cálculo local, los diccionarios y el autocorrector contextual. Al abrir el escáner después de actualizar, Scribia también elimina de su almacenamiento privado la caché de los modelos descargados por versiones anteriores.
 
-La interfaz Android no incluye `extraer_letras.py` ni herramientas de plantilla de escritorio. En el runtime móvil, `escribir.py` sustituye las dos operaciones `scipy.ndimage` que usa al normalizar grosor por funciones equivalentes construidas sobre NumPy. El motor de Windows dentro del ZIP de backup no se modifica.
-
-## Compilar localmente
+## Compilar y descargar
 
 Requisitos: Android SDK con plataforma API 37, JDK 21, Python 3.12 y Gradle 9.5.0.
 
-```bash
-gradle --no-daemon :app:assembleDebug
-```
+~~~bash
+gradle --no-daemon :app:testDebugUnitTest
+gradle --no-daemon :app:assembleDebug -PscribiaOcrEndpoint="https://TU_SERVICIO.run.app"
+~~~
 
-APK de depuración:
-
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-## Compilar en GitHub Actions
-
-El workflow `.github/workflows/scribia-bootstrap.yml` compila cuando se actualizan los archivos de la aplicación en `main`, y también se puede ejecutar manualmente desde **Actions → Bootstrap and build Scribia Android → Run workflow**.
-
-Antes de compilar, el workflow ejecuta pruebas Python del motor, incluyendo generación, edición, deshacer/rehacer y aplicación de cambios. Después de compilar, publica o reemplaza el archivo `app-debug.apk` en el Release fijo `scribia-latest`. Los Artifacts de Actions se conservan solo como copia temporal; la descarga recomendada es el enlace permanente de arriba. Es una APK de depuración, no una versión de producción firmada.
-
-## Instalar en Android
-
-Descarga `app-debug.apk` en el dispositivo, ábrela y permite instalar desde la fuente que utilizaste para descargar el archivo. A partir de la versión `0.1.5-test`, todas las APK debug se firman con la misma clave de prueba (`app/keys/scribia-debug.keystore`), por lo que las próximas actualizaciones podrán instalarse encima sin desinstalar. **La primera instalación de esta nueva firma sí requiere desinstalar cualquier Scribia instalada anteriormente**, porque las APK previas se firmaron con certificados temporales diferentes. Desinstalar borra los datos locales de Scribia; guarda fuera de la app cualquier contenido importante antes de hacerlo. La firma fija actual es exclusiva para pruebas en este repositorio privado; antes de distribuir una versión pública, configura una clave de producción privada en GitHub Actions Secrets y no reutilices esta clave de prueba.
-
-## Publicar cambios y actualizar Scribia desde GitHub
-
-1. Modifica el archivo correspondiente y haz commit + push a `main` (el workflow automático de este repositorio está configurado para compilar `main`).
-2. GitHub Actions ejecutará las pruebas Python y luego compilará la APK.
-3. Cuando el build termine correctamente, el workflow actualizará el archivo del Release fijo `scribia-latest`.
-4. Para instalar la actualización, vuelve a abrir el mismo enlace de descarga que aparece al principio de este README. La URL no cambia entre versiones.
-5. También puedes consultar [la página del Release continuo](https://github.com/18396938147sdjkan/Escrivya/releases/tag/scribia-latest) para ver el APK y sus notas.
-5. Los archivos que normalmente se modifican son:
-   - Interfaz móvil: `app/src/main/java/com/scribia/app/MainActivity.kt`.
-   - Puente Android/Python: `app/src/main/python/scribia_api.py`.
-   - Generador original adaptado: `app/src/main/python/escribir.py` y `matematicas.py`.
-   - Muestras de escritura: `app/src/main/python/tipografias/`.
-   - Compilación y dependencias: `app/build.gradle.kts`.
-   - Automatización y publicación de la descarga estable: `.github/workflows/scribia-bootstrap.yml`.
-6. No modifiques `backup/Escritor_a_Mano_Windows_Calculo_v19.zip`: es la copia de seguridad de la versión de Windows.
-
-Para futuras actualizaciones instalables sin desinstalar, mantén el mismo `applicationId` (`com.scribia.app`) y configura una clave de firma de release persistente como secreto de GitHub Actions. No pierdas esa clave: la firma debe seguir siendo la misma en las siguientes versiones. No reutilices una APK debug como si fuera una release.
-
-## Reconocimiento manuscrito gratuito
-
-Scribia descarga bajo demanda un conjunto compatible de DocScanner: detector de renglones PP-OCRv5 Mobile, reconocedor PP-OCRv6 Medium para escritura latina y su tabla de caracteres. El conjunto ocupa aproximadamente 78 MiB; la descarga requiere internet solo la primera vez. Después, el reconocimiento se ejecuta localmente y puede usarse sin conexión. Ninguna fotografía se envía a servidores y no hay coste por imagen. El modelo está publicado bajo Apache-2.0 y su ficha informa resultados en ejemplos manuscritos de español y francés; son mediciones del proveedor, no una garantía para todas las letras o condiciones de cámara. Revisa siempre la transcripción antes de generar la escritura.
-
-Para mejorar el reconocimiento de apuntes, encuadra la hoja completa, evita sombras fuertes y procura que la foto esté enfocada. La fuente digital de una tipografía no reproduce por sí sola las variaciones de la escritura a mano; una personalización posterior necesitaría ejemplos manuscritos acompañados por su transcripción correcta.
-
-Nota de tamaño: los modelos siguen descargándose fuera del APK, bajo demanda. Este cambio no reduce por sí solo el APK base; su tamaño también depende del runtime Python/Chaquopy y de las bibliotecas nativas que Scribia necesita.
-
-Consulta `THIRD_PARTY_NOTICES.md` para las atribuciones de software y modelos incluidos.
+La APK de prueba se genera en app/build/outputs/apk/debug/app-debug.apk. El workflow de GitHub Actions compila el proyecto cuando cambian los archivos de la app o del backend y publica la APK de prueba en el Release scribia-latest.
 
 ## Identidad de aplicación
 
-- Nombre mostrado: Scribia
-- `applicationId`: `com.scribia.app`
-- Versión de prueba: `0.1.8-test`
-- `minSdk`: 29 (Android 10 o superior, para almacenamiento multimedia moderno sin permisos heredados)
-- ABI incluida: `arm64-v8a` (teléfonos y tablets ARM64, incluyendo Samsung actuales)
+- Nombre: Scribia
+- applicationId: com.scribia.app
+- Versión de prueba: 0.2.0-test
+- minSdk: 29
+- ABI: arm64-v8a
 
-El `applicationId` y la firma deben mantenerse después del primer release que quieras actualizar sin desinstalar.
+Mantén el mismo applicationId para conservar la identidad de instalación de Scribia.

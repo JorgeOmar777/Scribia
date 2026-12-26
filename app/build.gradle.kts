@@ -1,3 +1,8 @@
+val configuredOcrEndpoint = providers.gradleProperty("scribiaOcrEndpoint")
+    .orElse(providers.environmentVariable("SCRIBIA_OCR_ENDPOINT"))
+    .getOrElse("")
+val escapedOcrEndpoint = configuredOcrEndpoint.replace("\\", "\\\\").replace("\"", "\\\"")
+
 plugins {
     id("com.android.application")
     // AGP 9 provides Kotlin support itself; do not apply org.jetbrains.kotlin.android.
@@ -13,8 +18,9 @@ android {
         applicationId = "com.scribia.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.1.9-test"
+        versionCode = 11
+        versionName = "0.2.0-test"
+        buildConfigField("String", "SCRIBIA_OCR_ENDPOINT", "\"$escapedOcrEndpoint\"")
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -35,7 +41,10 @@ android {
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -69,8 +78,6 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.7.0")
     implementation("androidx.camera:camera-lifecycle:1.7.0")
     implementation("androidx.camera:camera-view:1.7.0")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.1")
-    implementation("com.quickbirdstudios:opencv:4.5.3.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     testImplementation("junit:junit:4.13.2")
