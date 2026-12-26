@@ -214,7 +214,7 @@ internal fun ScribiaCameraScannerDialog(
                 }
                 croppedBitmap = area
 
-                val finalText = GoogleVisionOcr.recognize(area) { message ->
+                val finalText = GeminiOcr.recognize(area, math) { message ->
                     mainExecutor.execute { processingMessage = message }
                 }
 
@@ -308,9 +308,9 @@ internal fun ScribiaCameraScannerDialog(
 
                         Text(
                             if (math) {
-                                "Toma una foto de tus apuntes. Después marca el área que quieres leer. La imagen se enviará a Google Cloud Vision para transcribirla; el formato de fracciones, exponentes y otros símbolos puede requerir ajustes."
+                                "Toma una foto de tus apuntes. Después marca el área que quieres leer. La imagen se enviará a Google Gemini para transcribirla; el formato de fracciones, exponentes y otros símbolos puede requerir ajustes."
                             } else {
-                                "Toma una foto de la hoja y marca el área que quieres leer. La imagen seleccionada se enviará a Google Cloud Vision. El texto se devolverá sin autocorrección automática."
+                                "Toma una foto de la hoja y marca el área que quieres leer. La imagen seleccionada se enviará a Google Gemini. El texto se devolverá sin autocorrección automática."
                             },
                             color = Color(0xFFB8C0DF),
                             fontSize = 12.sp,
@@ -452,9 +452,9 @@ internal fun ScribiaScanReviewDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (math) {
-                        "Esta es la transcripción devuelta por Google Cloud Vision. No se reconstruye automáticamente el formato matemático; revisa fracciones, exponentes, signos y paréntesis. Puedes editar el resultado."
+                        "Esta es la transcripción devuelta por Gemini. No se reconstruye automáticamente el formato matemático; revisa fracciones, exponentes, signos y paréntesis. Puedes editar el resultado."
                     } else {
-                        "Esta es la transcripción original devuelta por Google Cloud Vision. No se aplica autocorrección automática. Revisa y edita cualquier palabra antes de usarla."
+                        "Esta es la transcripción original devuelta por Gemini. No se aplica autocorrección automática. Revisa y edita cualquier palabra antes de usarla."
                     },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
