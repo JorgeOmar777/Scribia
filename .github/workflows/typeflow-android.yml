@@ -10,6 +10,8 @@ on:
       - "settings.gradle.kts"
       - "gradle.properties"
       - "tools/test_python_core.py"
+      - "cloudflare-worker/**"
+      - "README.md"
   workflow_dispatch:
 
 permissions:
@@ -50,9 +52,13 @@ jobs:
           gradle-version: "9.5.0"
 
       - name: Run Android unit tests
+        env:
+          TYPEFLOW_WORKER_URL: ${{ vars.TYPEFLOW_WORKER_URL }}
         run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: Build debug APK
+        env:
+          TYPEFLOW_WORKER_URL: ${{ vars.TYPEFLOW_WORKER_URL }}
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Publish or update the stable test APK
