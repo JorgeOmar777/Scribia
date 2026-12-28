@@ -447,7 +447,7 @@ private fun decodeUprightBitmap(photoFile: File): Bitmap {
         ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
     }
 
-    val upright = if (matrix.isIdentity) {
+    val upright = if (matrix.isIdentity()) {
         sampled
     } else {
         Bitmap.createBitmap(sampled, 0, 0, sampled.width, sampled.height, matrix, true)
