@@ -51,6 +51,21 @@ jobs:
         with:
           gradle-version: "9.5.0"
 
+      # Sin esto cada APK sale con una firma distinta y Android obliga a desinstalar para actualizar,
+      # lo que borraría tipografías y trabajos. La llave vive en la caché privada del repositorio.
+      - name: Restore the debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: typeflow-firma-pruebas-v1
+
+      - name: Create the debug signing key the first time
+        run: |
+          [ -f ~/.android/debug.keystore ] && exit 0
+          mkdir -p ~/.android
+          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=Android Debug,O=Android,C=US"
+
       - name: Run Android unit tests
         env:
           TYPEFLOW_WORKER_URL: ${{ vars.TYPEFLOW_WORKER_URL }}

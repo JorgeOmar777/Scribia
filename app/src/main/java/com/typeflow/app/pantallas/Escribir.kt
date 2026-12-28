@@ -71,11 +71,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.typeflow.app.LocalNucleo
@@ -84,6 +87,7 @@ import com.typeflow.app.datos.Estilo
 import com.typeflow.app.datos.Tipo
 import com.typeflow.app.motor.Generador
 import com.typeflow.app.motor.Motor
+import com.typeflow.app.ui.ANCHO_LECTURA
 import com.typeflow.app.ui.Barra
 import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.BotonLapiz
@@ -181,10 +185,13 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String) {
         n.generador.iniciar(tipo, valor.text, estilo)
     }
 
+    val libre = estado !is Generador.Estado.Escribiendo
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding()) {
             Barra(if (calculo) "Nuevo cálculo" else "Nuevo texto", { nav.atras() }) {
-                BotonIcono(Iconos.Camara, "Escanear", { nav.ir(Pantalla.Escanear, tipo) })
+                // con el teclado abierto la acción principal sube a la barra: lo de abajo es todo para escribir
+                if (conTeclado) BotonLapiz("Escribir", ::generar, Modifier.testTag("generar").semantics { contentDescription = "Escribir a mano" }, Iconos.Lapiz, libre, compacto = true)
+                else BotonIcono(Iconos.Camara, "Escanear", { nav.ir(Pantalla.Escanear, tipo) })
                 val opciones = buildList {
                     add(OpcionMenu("Pegar", Iconos.Copiar) { pegar() })
                     if (valor.text.isNotEmpty()) add(OpcionMenu("Vaciar el campo", Iconos.Eliminar) { valor = TextFieldValue(""); n.ajustes.guardarBorrador(tipo, "") })
@@ -204,36 +211,41 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String) {
                 }
             }
             error?.let { Mensaje(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), error = true) { error = null } }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(Tf.c.superficie)) {
-                val alto = maxHeight
-                val rollo = rememberScrollState()
-                Column(Modifier.fillMaxSize().verticalScroll(rollo)) {
-                    Campo(
-                        valor, { valor = it }, if (calculo) "Escribe o pega aquí tu cálculo..." else "Escribe o pega aquí tu texto...",
-                        Modifier.fillMaxWidth().widthIn(max = ANCHO_MAXIMO.dp).heightIn(min = alto).padding(horizontal = 20.dp, vertical = 18.dp).focusRequester(foco).testTag("campo"),
-                        estilo = Tf.t.cuerpo.copy(fontSize = 17.sp, lineHeight = 27.sp, fontFamily = if (calculo) FontFamily.Monospace else Tf.t.cuerpo.fontFamily),
-                        teclado = KeyboardOptions(capitalization = if (calculo) KeyboardCapitalization.None else KeyboardCapitalization.Sentences, autoCorrectEnabled = !calculo)
-                    )
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val hay = maxHeight
+                Column(Modifier.fillMaxSize()) {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(Tf.c.superficie)) {
+                        val alto = maxHeight
+                        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+                            Campo(
+                                valor, { valor = it }, if (calculo) "Escribe o pega aquí tu cálculo..." else "Escribe o pega aquí tu texto...",
+                                Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().heightIn(min = alto).padding(horizontal = 20.dp, vertical = 18.dp).focusRequester(foco).testTag("campo"),
+                                estilo = Tf.t.cuerpo.copy(fontSize = 17.sp, lineHeight = 27.sp, fontFamily = if (calculo) FontFamily.Monospace else Tf.t.cuerpo.fontFamily),
+                                teclado = KeyboardOptions(capitalization = if (calculo) KeyboardCapitalization.None else KeyboardCapitalization.Sentences, autoCorrectEnabled = !calculo)
+                            )
+                        }
+                    }
+                    if (calculo) {
+                        // el campo siempre conserva unas cuatro líneas; la vista previa se conforma con lo que sobra
+                        VistaCalculo(valor.text, estilo, minOf(maxOf(118.dp, hay * 0.2f), hay - 210.dp))
+                        Raya()
+                        Paleta(::insertar) {
+                            // salta al siguiente hueco {} o, si ya no hay, detrás de la llave en la que se está
+                            val desde = valor.selection.max
+                            val hueco = valor.text.indexOf("{}", desde).takeIf { it >= 0 }?.plus(1)
+                            val cierre = valor.text.indexOfAny(charArrayOf('}', ']'), desde).takeIf { it >= 0 }?.plus(1)
+                            val siguiente = if (hueco != null && cierre != null && hueco - 1 == cierre) hueco else listOfNotNull(cierre, hueco).minOrNull()
+                            valor = valor.copy(selection = TextRange(siguiente ?: valor.text.length))
+                        }
+                    }
                 }
             }
-            if (calculo) {
-                VistaCalculo(valor.text, estilo)
+            if (!conTeclado) Column(Modifier.fillMaxWidth().background(Tf.c.fondo), horizontalAlignment = Alignment.CenterHorizontally) {
                 Raya()
-                Paleta(::insertar) {
-                    // salta al siguiente hueco {} o, si ya no hay, detrás de la llave en la que se está
-                    val desde = valor.selection.max
-                    val hueco = valor.text.indexOf("{}", desde).takeIf { it >= 0 }?.plus(1)
-                    val cierre = valor.text.indexOfAny(charArrayOf('}', ']'), desde).takeIf { it >= 0 }?.plus(1)
-                    val siguiente = if (hueco != null && cierre != null && hueco - 1 == cierre) hueco else listOfNotNull(cierre, hueco).minOrNull()
-                    valor = valor.copy(selection = TextRange(siguiente ?: valor.text.length))
-                }
-            }
-            Column(Modifier.fillMaxWidth().background(Tf.c.fondo)) {
-                Raya()
-                if (!conTeclado) FilaEstilo(estilo) { if (it == "todo") nav.ir(Pantalla.Escritura, tipo) else panel = it }
+                FilaEstilo(estilo) { if (it == "todo") nav.ir(Pantalla.Escritura, tipo) else panel = it }
                 BotonLapiz(
-                    "Escribir a mano", ::generar, Modifier.fillMaxWidth().then(if (conTeclado) Modifier.padding(horizontal = 12.dp, vertical = 6.dp) else Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 14.dp)).testTag("generar"),
-                    icono = Iconos.Lapiz, habilitado = estado !is Generador.Estado.Escribiendo
+                    "Escribir a mano", ::generar, Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 14.dp).widthIn(max = 560.dp).fillMaxWidth().testTag("generar"),
+                    icono = Iconos.Lapiz, habilitado = libre
                 )
             }
         }
@@ -255,7 +267,7 @@ private fun FilaEstilo(e: Estilo, onAbrir: (String) -> Unit) {
     val tipografias by n.tipografias.todas.collectAsState()
     val t = tintas.firstOrNull { it.id == e.tinta } ?: n.tinta(e.tinta)
     val nombre = if (e.tipografia.propia) tipografias.firstOrNull { it.id == e.tipografia.id }?.nombre ?: "Borrada" else e.tipografia.id
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pastilla(Iconos.Tipografia, nombre, "Cambiar tipografía") { onAbrir("tipografia") }
         Pastilla(if (t.esGrafito) Iconos.Lapiz else Iconos.Gota, nombreTinta(t), "Cambiar lápiz o tinta") { onAbrir("tinta") }
         Pastilla(Iconos.Fondo, fondos.firstOrNull { it.id == e.fondo }?.nombre ?: "Rayado", "Cambiar hoja") { onAbrir("hoja") }
@@ -263,7 +275,13 @@ private fun FilaEstilo(e: Estilo, onAbrir: (String) -> Unit) {
     }
 }
 
-internal fun nombreTinta(t: Tinta) = if (t.esGrafito && !t.nombre.startsWith("Lápiz")) "Lápiz ${t.nombre}" else if (t.esGrafito) t.nombre else "Tinta ${t.nombre.lowercase()}"
+internal fun nombreTinta(t: Tinta) = when {
+    t.id == "tinta:negro" -> "Tinta negra"
+    t.id == "tinta:rojo" -> "Tinta roja"
+    !t.esGrafito -> "Tinta ${t.nombre.lowercase()}"
+    t.nombre.startsWith("Lápiz") -> t.nombre
+    else -> "Lápiz ${t.nombre}"
+}
 
 @Composable
 private fun Pastilla(icono: ImageVector, texto: String, descripcion: String, onClick: () -> Unit) {
@@ -278,9 +296,9 @@ private fun Pastilla(icono: ImageVector, texto: String, descripcion: String, onC
 }
 
 // ---------------------------------------------------------------- matemáticas
-/** El cálculo escrito a mano mientras se teclea. */
+/** El cálculo escrito a mano mientras se teclea. Si no hay [alto] para que se lea, no se muestra. */
 @Composable
-private fun VistaCalculo(texto: String, estilo: Estilo) {
+private fun VistaCalculo(texto: String, estilo: Estilo, alto: Dp) {
     val n = LocalNucleo.current
     var vista by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(texto, estilo) {
@@ -293,10 +311,10 @@ private fun VistaCalculo(texto: String, estilo: Estilo) {
             Motor.imagen("vista_calculo", tramo, conf.toString())
         }.getOrNull()?.let { vista = it }
     }
-    AnimatedVisibility(vista != null) {
+    AnimatedVisibility(vista != null && alto >= 60.dp) {
         Column {
             Raya()
-            Box(Modifier.fillMaxWidth().height(118.dp).background(Tf.c.papel).padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(alto.coerceAtLeast(60.dp)).background(Tf.c.papel).padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                 vista?.let { Dibujo(it, "Así se verá el cálculo", Modifier.fillMaxSize()) { it } }
             }
         }

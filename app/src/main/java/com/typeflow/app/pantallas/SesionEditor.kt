@@ -61,6 +61,10 @@ internal class EstadoHoja(
 
     fun existe(s: Seleccion) = marco(s) != null
 
+    /** Lo que mide de alto una letra común en ese renglón, en píxeles de la hoja. */
+    fun altoDeLetra(s: Seleccion): Float =
+        renglon(s)?.palabras?.flatMap { it.letras }?.map { it.q[5] - it.q[1] }?.sorted()?.let { it.getOrNull(it.size / 2) } ?: 0f
+
     /** Lo que hay bajo el dedo en ese nivel; si no cayó justo encima, lo más cercano hasta [holgura]. */
     fun en(x: Float, y: Float, nivel: String, holgura: Float): Seleccion? {
         var mejor: Seleccion? = null
@@ -186,7 +190,10 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
         pieza = null
         preparando?.cancel()
         if (s == null) return
-        val p = estado?.pagina ?: return
+        val e = estado ?: return
+        val p = e.pagina
+        // una letra es demasiado chica para tocarla con la hoja completa a la vista: se acerca sola
+        e.marco(s)?.let { q -> vista?.enfocar(q, if (s.nivel == Nivel.LETRA) e.altoDeLetra(s) else 0f, 26f) }
         preparando = alcance.launch {
             runCatching {
                 val z = Zona.deJson(Motor.json("editor_zona_json", p, s.nivel, s.r, s.w, s.l)) ?: return@launch

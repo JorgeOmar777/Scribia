@@ -1,6 +1,31 @@
 # TypeFlow para Android
 
-TypeFlow es una aplicación Android para convertir texto y cálculos en escritura manuscrita y para transcribir apuntes fotografiados.
+TypeFlow es una aplicación Android para convertir texto y cálculos en escritura manuscrita, con tu propia letra, y para transcribir apuntes fotografiados.
+
+## Qué hace
+
+- **Crear texto y matemáticas** con lápiz de grafito (HB, B, 2B, 4B y mecánico) o tinta negra, azul y roja.
+- **Tipografías propias** de molde (260 muestras guiadas) y cursiva (posiciones, uniones, palabras y frases), dibujadas con el dedo o lápiz táctil. Vienen incluidas las de Ian y Jorge.
+- **Símbolos matemáticos propios**, raíces que se adaptan a su contenido y respuesta normal, subrayada o en recuadro.
+- **Editor** por renglón, palabra y letra, con un modo avanzado de precisión.
+- **Mis fondos**: 15 hojas digitales modificables y plantillas hechas con fotos de tus libretas, con perspectiva.
+- **Free Notes**, **Mis trabajos** y **Escaneos recientes**, guardados en el teléfono.
+- **Exportar** a PNG (200 o 300 ppp), PDF y ZIP.
+
+Todo funciona sin internet, salvo leer una foto con el escáner.
+
+## Cómo está organizado
+
+| Carpeta | Contenido |
+| --- | --- |
+| `app/src/main/python` | Motor de escritura: trazos vectoriales, grafito, cursiva, matemáticas, hojas y edición. `typeflow_api.py` es la única puerta hacia la app. |
+| `app/src/main/java/.../motor` | Puente con Python en un hilo propio y generación en segundo plano. |
+| `.../datos` | Tipografías y hojas en archivos, trabajos e historial en Room, exportación y copia de seguridad. |
+| `.../lienzo`, `.../foto` | Dibujo con dedo o lápiz, vista de la hoja, cámara, recorte y escáner. |
+| `.../pantallas`, `.../ui` | Pantallas, navegación, componentes, iconos y tema. |
+| `tools` | Pruebas del motor, pruebas en emulador y las muestras originales de Ian y Jorge. |
+
+El motor dibuja trazos, no imágenes: cada letra guarda su recorrido y su presión, y el lápiz deposita grafito según la textura del papel. Por eso un documento se puede corregir letra por letra y siempre se ve igual al volver a abrirlo.
 
 ## Reconocimiento de apuntes
 
@@ -55,11 +80,15 @@ Esta dirección se incorpora como configuración pública en el APK. No es una c
 
 El workflow está en `.github/workflows/typeflow-android.yml`. Se ejecuta automáticamente cuando hay cambios en la rama `main` dentro de las rutas configuradas, incluyendo `README.md`, o puede iniciarse manualmente desde Actions → Build Typeflow Android → Run workflow.
 
+La rama `rediseno-typeflow` tiene además `.github/workflows/typeflow-verificacion.yml`, que corre las pruebas del motor, las locales y un recorrido completo de la app en un emulador de Android 14 (`tools/pruebas_emulador.sh`).
+
 El proceso ejecuta las pruebas y genera un APK de depuración. Si termina correctamente:
 - El release de prueba se publica o actualiza con la etiqueta `typeflow-latest`.
 - También queda disponible el artefacto `typeflow-debug-apk` en la ejecución de GitHub Actions.
 
 El APK de depuración sirve para instalar y probar la aplicación; no es todavía una versión firmada de producción para Google Play.
+
+La firma de pruebas se conserva entre compilaciones en la caché privada de Actions. Si GitHub la borra por falta de uso, la siguiente versión no se podrá instalar encima de la anterior: guarda antes una copia desde Ajustes → Guardar una copia, desinstala, instala y recupérala.
 
 ## Compilar localmente
 
@@ -75,15 +104,16 @@ La APK de prueba se genera en `app/build/outputs/apk/debug/app-debug.apk`.
 
 - La clave de Gemini no se incluye en el APK ni en el repositorio.
 - El Worker no guarda imágenes ni transcripciones; procesa la petición y devuelve el texto.
-- Las fotografías se transmiten a Google para su transcripción.
+- La parte marcada de la fotografía se transmite a Google para su transcripción y no se guarda en el teléfono; solo queda el texto, en Escaneos recientes.
+- Las letras, hojas, trabajos y notas no salen del teléfono.
 - El endpoint del Worker es público y su límite por IP es aproximado. Antes de distribuir una aplicación con cuota compartida, añade autenticación, controles de uso por persona y supervisión de cuotas.
 - El escáner necesita conexión a internet.
 - El reconocimiento de escritura manuscrita y matemáticas puede cometer errores; revisa el resultado.
 
 ## Identidad de la aplicación
 
-- Nombre: Typeflow
+- Nombre: TypeFlow
 - `applicationId`: `com.typeflow.app`
-- Versión de prueba: `0.3.0-test`
+- Versión de prueba: `1.0.0-prueba`
 - `minSdk`: 29
 - ABI: `arm64-v8a`

@@ -1,7 +1,6 @@
 package com.typeflow.app.ui
 
 import android.app.Activity
-import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -173,7 +172,6 @@ internal fun TemaTypeflow(tema: String, content: @Composable () -> Unit) {
                 isAppearanceLightStatusBars = !oscuro
                 isAppearanceLightNavigationBars = !oscuro
             }
-            if (Build.VERSION.SDK_INT >= 29) ventana.isNavigationBarContrastEnforced = false
         }
     }
     // quien desactivó las animaciones en su teléfono no debe verlas aquí

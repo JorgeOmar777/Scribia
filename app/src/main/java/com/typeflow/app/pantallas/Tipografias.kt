@@ -14,15 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +50,7 @@ import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.BotonLapiz
 import com.typeflow.app.ui.BotonLinea
 import com.typeflow.app.ui.Campo
+import com.typeflow.app.ui.Desplazable
 import com.typeflow.app.ui.DialogoConfirmar
 import com.typeflow.app.ui.DialogoTexto
 import com.typeflow.app.ui.Etiqueta
@@ -67,6 +64,7 @@ import com.typeflow.app.ui.Mensaje
 import com.typeflow.app.ui.Menu
 import com.typeflow.app.ui.OpcionMenu
 import com.typeflow.app.ui.Pantalla
+import com.typeflow.app.ui.Pie
 import com.typeflow.app.ui.Pieza
 import com.typeflow.app.ui.Progreso
 import com.typeflow.app.ui.Raya
@@ -74,6 +72,7 @@ import com.typeflow.app.ui.Seccion
 import com.typeflow.app.ui.Segmentos
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
+import com.typeflow.app.ui.margenInferior
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -88,7 +87,7 @@ internal fun PantallaMiLetra() {
     val simbolos by n.tipografias.simbolos.collectAsState()
     Column(Modifier.fillMaxSize()) {
         Barra("Mi letra")
-        Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = ANCHO_MAXIMO.dp).padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Desplazable {
             Grupo {
                 Fila("Mis tipografías", { nav.ir(Pantalla.Tipografias) }, icono = Iconos.Tipografia, detalle = "Ver, elegir, renombrar, duplicar o borrar", dato = "${perfiles.size + 2}")
                 Raya()
@@ -113,7 +112,7 @@ internal fun PantallaTipografias() {
     val nav = LocalNavegador.current
     Column(Modifier.fillMaxSize()) {
         Barra("Mis tipografías", { nav.atras() }) { BotonIcono(Iconos.Crear, "Crear tipografía", { nav.ir(Pantalla.NuevaTipografia) }) }
-        Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = ANCHO_MAXIMO.dp).padding(horizontal = 20.dp, vertical = 8.dp).navigationBarsPadding()) {
+        Desplazable(abajo = margenInferior()) {
             ListaTipografias()
         }
     }
@@ -223,7 +222,7 @@ internal fun PantallaNuevaTipografia() {
 
     Column(Modifier.fillMaxSize().imePadding()) {
         Barra("Crear tipografía", { nav.atras() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = ANCHO_MAXIMO.dp).padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Desplazable(Modifier.weight(1f)) {
             Text("Nombre", style = Tf.t.etiqueta, color = Tf.c.suave)
             Campo(
                 nombre, { nombre = it }, "Mi letra", unaLinea = true,
@@ -238,7 +237,7 @@ internal fun PantallaNuevaTipografia() {
                 style = Tf.t.nota, color = Tf.c.suave, modifier = Modifier.padding(top = 18.dp)
             )
         }
-        BotonLapiz(
+        Pie { BotonLapiz(
             "Crear y empezar a dibujar", {
                 creando = true
                 alcance.launch {
@@ -248,8 +247,8 @@ internal fun PantallaNuevaTipografia() {
                         nav.ir(Pantalla.Captura, p.id, Practica.grupos(estilo)[0].ejercicios[0].clave)
                     } finally { creando = false }
                 }
-            }, Modifier.fillMaxWidth().widthIn(max = ANCHO_MAXIMO.dp).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp), ocupado = creando
-        )
+            }, Modifier.weight(1f), ocupado = creando
+        ) }
     }
 }
 

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -61,6 +60,8 @@ import com.typeflow.app.foto.Fotos
 import com.typeflow.app.foto.Marco
 import com.typeflow.app.foto.TomarFoto
 import com.typeflow.app.foto.describirFalla
+import com.typeflow.app.datos.legible
+import com.typeflow.app.ui.ANCHO_LECTURA
 import com.typeflow.app.ui.Barra
 import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.BotonLapiz
@@ -76,11 +77,12 @@ import com.typeflow.app.ui.Mensaje
 import com.typeflow.app.ui.Menu
 import com.typeflow.app.ui.OpcionMenu
 import com.typeflow.app.ui.Pantalla
+import com.typeflow.app.ui.Pie
 import com.typeflow.app.ui.Pieza
-import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Segmentos
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
+import com.typeflow.app.ui.margenInferior
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -122,7 +124,7 @@ internal fun PantallaEscanear(calculo: Boolean) {
                 error?.let { Mensaje(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), error = true) { error = null } }
                 ElegirMarco(f, marco, { marco = it }, Modifier.weight(1f).fillMaxWidth())
                 Text("Esta parte de la foto se envía a Google Gemini para leerla. No se guarda.", style = Tf.t.nota, color = Tf.c.suave, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Pie {
                     BotonLinea("Otra foto", { foto = null; error = null }, Modifier.weight(1f), Iconos.Camara)
                     BotonLapiz("Leer", {
                         error = null
@@ -167,7 +169,7 @@ internal fun PantallaEscaneos() {
             Vacio("Aquí quedan tus transcripciones", "Cada foto que leas con la cámara se guarda sola, para volver a abrirla sin escanear otra vez.", icono = Iconos.Escaneo, accion = "Escanear texto", onAccion = { nav.ir(Pantalla.Escanear, Tipo.TEXTO) })
             return@Column
         }
-        LazyColumn(Modifier.weight(1f).widthIn(max = ANCHO_MAXIMO.dp), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = ANCHO_LECTURA).fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = margenInferior()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(l, key = { it.id }) { e ->
                 Row(
                     Modifier.animateItem().fillMaxWidth().clip(Pieza).background(Tf.c.superficie).border(1.dp, Tf.c.linea, Pieza).clickable { nav.ir(Pantalla.VerEscaneo, e.id.toString()) }.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 2.dp),
@@ -176,8 +178,8 @@ internal fun PantallaEscaneos() {
                     Icon(if (e.tipo == Tipo.CALCULO) Iconos.Calculo else Iconos.Texto, if (e.tipo == Tipo.CALCULO) "Cálculo" else "Texto", Modifier.size(24.dp), tint = Tf.c.suave)
                     Column(Modifier.weight(1f).padding(start = 15.dp)) {
                         Text(e.titulo, style = Tf.t.fuerte, color = Tf.c.texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val resto = e.texto.replace(Regex("\\s+"), " ").trim()
-                        if (resto.length > e.titulo.length + 2) Text(resto, style = Tf.t.nota, color = Tf.c.suave, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val resto = resumen(e)
+                        if (resto.isNotEmpty()) Text(resto, style = Tf.t.nota, color = Tf.c.suave, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(cuando(e.creado) + if (e.corregido != null) ", corregido" else "", style = Tf.t.pie, color = Tf.c.tenue, modifier = Modifier.padding(top = 4.dp))
                     }
                     Menu(
@@ -194,6 +196,13 @@ internal fun PantallaEscaneos() {
     renombrar?.let { e -> DialogoTexto("Renombrar", e.titulo, "Título", "Renombrar", { v -> renombrar = null; alcance.launch { n.escaneos.renombrar(e.id, v) } }, { renombrar = null }) }
     eliminar?.let { e -> DialogoConfirmar("¿Eliminar esta transcripción?", "«${e.titulo}» se borra del historial. Los trabajos que hiciste con ella no cambian.", "Eliminar", { eliminar = null; alcance.launch { n.escaneos.eliminar(e.id) } }, { eliminar = null }) }
     if (vaciar) DialogoConfirmar("¿Borrar todo el historial?", "Se eliminan ${lista?.size ?: 0} transcripciones. No se puede deshacer.", "Borrar todo", { vaciar = false; alcance.launch { n.escaneos.vaciar(); avisar("Historial borrado") } }, { vaciar = false })
+}
+
+/** Lo que sigue después del título, en una línea. */
+private fun resumen(e: Escaneo): String {
+    val t = (if (e.tipo == Tipo.CALCULO) e.texto.lines().joinToString("\n") { legible(it) } else e.texto).replace(Regex("\\s+"), " ").trim()
+    val inicio = e.titulo.trimEnd('…')
+    return (if (t.startsWith(inicio)) t.removePrefix(inicio) else t).trim().trimStart('.', ',', ';', ':').trim()
 }
 
 internal fun copiar(context: Context, texto: String) = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Typeflow", texto))
@@ -248,20 +257,19 @@ internal fun PantallaVerEscaneo(id: Long, recien: Boolean) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp).background(Tf.c.superficie)) {
             val alto = maxHeight
             val estilo = Tf.t.cuerpo.copy(fontSize = 17.sp, lineHeight = 27.sp, fontFamily = if (calculo) FontFamily.Monospace else Tf.t.cuerpo.fontFamily)
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                if (original && valor.text != x.original) Text(x.original, style = estilo, color = Tf.c.suave, modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp))
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (original && valor.text != x.original) Text(x.original, style = estilo, color = Tf.c.suave, modifier = Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp))
                 else Campo(
-                    valor, { valor = it }, "La transcripción quedó vacía", Modifier.fillMaxWidth().widthIn(max = ANCHO_MAXIMO.dp).heightIn(min = alto).padding(horizontal = 20.dp, vertical = 18.dp).testTag("transcripcion"), estilo,
+                    valor, { valor = it }, "La transcripción quedó vacía", Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().heightIn(min = alto).padding(horizontal = 20.dp, vertical = 18.dp).testTag("transcripcion"), estilo,
                     teclado = KeyboardOptions(capitalization = if (calculo) KeyboardCapitalization.None else KeyboardCapitalization.Sentences, autoCorrectEnabled = false)
                 )
             }
         }
-        Raya()
-        BotonLapiz(
+        Pie { BotonLapiz(
             if (calculo) "Escribir este cálculo a mano" else "Escribir este texto a mano",
             { alcance.launch { n.escaneos.corregir(id, valor.text); nav.ir(if (calculo) Pantalla.CrearCalculo else Pantalla.CrearTexto, "escaneo:$id") } },
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp).testTag("usar"), Iconos.Lapiz, habilitado = valor.text.isNotBlank()
-        )
+            Modifier.weight(1f).testTag("usar"), Iconos.Lapiz, habilitado = valor.text.isNotBlank()
+        ) }
     }
     if (renombrar) DialogoTexto("Renombrar", x.titulo, "Título", "Renombrar", { v -> renombrar = false; alcance.launch { n.escaneos.renombrar(id, v); e = n.escaneos.uno(id) } }, { renombrar = false })
     if (eliminar) DialogoConfirmar("¿Eliminar esta transcripción?", "Se borra del historial. Los trabajos que hiciste con ella no cambian.", "Eliminar", { eliminar = false; listo = false; nav.atras(); n.alcance.launch { n.escaneos.eliminar(id) } }, { eliminar = false })

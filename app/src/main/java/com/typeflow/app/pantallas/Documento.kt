@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -71,6 +71,7 @@ import com.typeflow.app.ui.Menu
 import com.typeflow.app.ui.OpcionMenu
 import com.typeflow.app.ui.Panel
 import com.typeflow.app.ui.Pantalla
+import com.typeflow.app.ui.Pie
 import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
@@ -117,8 +118,7 @@ internal fun PantallaDocumento(id: Long) {
         }
         aviso?.let { Mensaje(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { aviso = null; n.generador.olvidarAviso(id) } }
         VisorPaginas(n.trabajos.paginas(t), t.modificado, paginas, Modifier.weight(1f).fillMaxWidth().background(Tf.c.hundido))
-        Raya()
-        Row(Modifier.fillMaxWidth().background(Tf.c.superficie).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Pie {
             BotonLinea("Exportar", { exportar = true }, Modifier.weight(1f), Iconos.Compartir)
             BotonLapiz("Editar", { nav.ir(Pantalla.Editor, id.toString(), paginas.currentPage.toString()) }, Modifier.weight(1f), Iconos.Editar)
         }
@@ -194,7 +194,7 @@ private fun HojaAmpliable(f: File, version: Any, activa: Boolean, onAmpliada: (B
         if (im == null) CircularProgressIndicator(Modifier.size(26.dp), color = Tf.c.suave, strokeWidth = 2.dp)
         else Image(
             im.asImageBitmap(), "Página escrita a mano", contentScale = ContentScale.Fit,
-            modifier = Modifier.padding(16.dp).graphicsLayer { scaleX = escala; scaleY = escala; translationX = mov.x; translationY = mov.y }.shadow(3.dp)
+            modifier = Modifier.padding(14.dp).aspectRatio(im.width / im.height.toFloat()).graphicsLayer { scaleX = escala; scaleY = escala; translationX = mov.x; translationY = mov.y }.shadow(3.dp)
         )
     }
 }

@@ -14,25 +14,31 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,7 +54,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -95,24 +100,24 @@ internal val Hoja = RoundedCornerShape(5.dp)
 internal val Pieza = RoundedCornerShape(12.dp)
 
 // ---------------------------------------------------------------- botones
-/** Acción principal de una pantalla. Solo hay una a la vista. */
+/** Acción principal de una pantalla. Solo hay una a la vista; [compacto] es para cuando va en la barra de arriba. */
 @Composable
 internal fun BotonLapiz(
     texto: String, onClick: () -> Unit, modifier: Modifier = Modifier, icono: ImageVector? = null,
-    habilitado: Boolean = true, ocupado: Boolean = false
+    habilitado: Boolean = true, ocupado: Boolean = false, compacto: Boolean = false
 ) {
     val c = Tf.c
     Button(
-        onClick = onClick, enabled = habilitado && !ocupado, modifier = modifier.heightIn(min = 52.dp), shape = Pieza,
-        colors = ButtonDefaults.buttonColors(
+        onClick = onClick, enabled = habilitado && !ocupado, modifier = modifier.heightIn(min = if (compacto) 40.dp else 52.dp), shape = Pieza,
+        contentPadding = PaddingValues(horizontal = if (compacto) 13.dp else 22.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(
             containerColor = c.lapiz, contentColor = c.sobreLapiz,
             disabledContainerColor = if (ocupado) c.lapiz else c.hundido, disabledContentColor = if (ocupado) c.sobreLapiz else c.tenue
         )
     ) {
         if (ocupado) CircularProgressIndicator(Modifier.size(19.dp), color = c.sobreLapiz, strokeWidth = 2.dp)
-        else if (icono != null) Icon(icono, null, Modifier.size(21.dp))
-        if (ocupado || icono != null) Spacer(Modifier.width(10.dp))
-        Text(texto, style = Tf.t.seccion, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        else if (icono != null) Icon(icono, null, Modifier.size(if (compacto) 18.dp else 21.dp))
+        if (ocupado || icono != null) Spacer(Modifier.width(if (compacto) 7.dp else 10.dp))
+        Text(texto, style = if (compacto) Tf.t.fuerte else Tf.t.seccion, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -123,10 +128,10 @@ internal fun BotonLinea(
 ) {
     val c = Tf.c
     OutlinedButton(
-        onClick = onClick, enabled = habilitado, modifier = modifier.heightIn(min = 48.dp), shape = Pieza,
+        onClick = onClick, enabled = habilitado, modifier = modifier.heightIn(min = 52.dp), shape = Pieza,
         border = BorderStroke(1.dp, c.linea),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = c.superficie, contentColor = if (peligro) c.goma else c.texto, disabledContentColor = c.tenue),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     ) {
         if (icono != null) {
             Icon(icono, null, Modifier.size(20.dp))
@@ -157,7 +162,7 @@ internal fun BotonIcono(
         else -> c.texto
     }
     Box(
-        modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(if (activo) c.azulTinte else Color.Transparent)
+        modifier.widthIn(max = 48.dp).height(48.dp).defaultMinSize(minWidth = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (activo) c.azulTinte else Color.Transparent)
             .clickable(enabled = habilitado, role = Role.Button, onClickLabel = descripcion, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { Icon(icono, descripcion, Modifier.size(24.dp), tint = color) }
@@ -181,6 +186,38 @@ internal fun Barra(titulo: String, onAtras: (() -> Unit)? = null, detalle: Strin
             if (detalle != null) Text(detalle, style = Tf.t.nota, color = Tf.c.suave, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         acciones()
+    }
+}
+
+/** Lo que ocupa la barra de navegación del teléfono, para que lo último de una lista no quede debajo. */
+@Composable
+internal fun margenInferior(extra: Dp = 24.dp): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + extra
+
+/** Ancho cómodo de leer. En tabletas el contenido queda centrado en vez de estirarse. */
+internal val ANCHO_LECTURA = 760.dp
+
+@Composable
+internal fun Desplazable(modifier: Modifier = Modifier, abajo: Dp = 24.dp, espacio: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
+    Box(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = abajo), verticalArrangement = Arrangement.spacedBy(espacio), content = content)
+    }
+}
+
+/** Márgenes de una cuadrícula. En tabletas queda centrada y aun así se desplaza tocando las orillas. */
+@Composable
+internal fun ConMargenes(modifier: Modifier = Modifier, arriba: Dp = 8.dp, abajo: Dp = margenInferior(28.dp), content: @Composable (PaddingValues) -> Unit) = BoxWithConstraints(modifier) {
+    val lado = maxOf(20.dp, (maxWidth - 920.dp) / 2)
+    content(PaddingValues(start = lado, end = lado, top = arriba, bottom = abajo))
+}
+
+/** Zona fija de abajo con las acciones de la pantalla. */
+@Composable
+internal fun Pie(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().background(Tf.c.superficie)) {
+        Raya()
+        Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
+            Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        }
     }
 }
 
@@ -279,10 +316,17 @@ internal fun Deslizador(etiqueta: String, valor: Float, rango: ClosedFloatingPoi
         Slider(
             value = valor.coerceIn(rango.start, rango.endInclusive), onValueChange = onCambio, valueRange = rango, steps = pasos, onValueChangeFinished = onFin,
             modifier = Modifier.semantics { contentDescription = "$etiqueta: $dato" },
-            colors = SliderDefaults.colors(
-                thumbColor = c.texto, activeTrackColor = c.texto, inactiveTrackColor = c.linea,
-                activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent
-            )
+            thumb = { Box(Modifier.size(24.dp).clip(CircleShape).background(c.fondo).padding(2.dp).clip(CircleShape).background(c.texto)) },
+            track = { e ->
+                // la raya parte del cero: en los ajustes que van a los dos lados, del centro
+                Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                    fun x(v: Float) = size.width * (v - rango.start) / (rango.endInclusive - rango.start)
+                    val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+                    drawRoundRect(c.linea, cornerRadius = r)
+                    val a = x(if (rango.start < 0f) 0f else rango.start); val b = x(e.value)
+                    drawRoundRect(c.texto, Offset(minOf(a, b), 0f), androidx.compose.ui.geometry.Size(kotlin.math.abs(b - a), size.height), r)
+                }
+            }
         )
     }
 }

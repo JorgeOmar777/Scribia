@@ -76,7 +76,7 @@ class DespuesDeCerrarTest {
         assertTrue("lo ya escrito no cambia", diferencia(antes, despues, 0, 1300) < 0.6)
         assertTrue("lo nuevo sí aparece", diferencia(antes, despues, 1400, 1620) > 0.5)
         Motor.usar { it.callAttr("editor_cerrar") }
-        captura("99_trabajo_editado_despues")
+        tomarCaptura("99_trabajo_editado_despues")
         Unit
     }
 
@@ -90,6 +90,22 @@ class DespuesDeCerrarTest {
         assertEquals(1, Motor.json("editor_estado", 1).getJSONArray("renglones").length())
         Motor.usar { it.callAttr("editor_cerrar") }
         Unit
+    }
+
+    @Test
+    fun laCopiaDeSeguridadRecuperaLoBorrado() = runBlocking {
+        val archivo = java.io.File(contexto.cacheDir, "copia.zip")
+        archivo.outputStream().use { nucleo.respaldo.escribir(it) }
+        val cursiva = nucleo.tipografias.todas.value.first { it.nombre == "Mi cursiva" }
+        val t = nucleo.trabajos.todos.first().first { it.tipografia == "Mi cursiva" }
+        nucleo.tipografias.eliminar(cursiva.id)
+        nucleo.trabajos.eliminar(t.id)
+        val r = archivo.inputStream().use { nucleo.respaldo.leer(it) }
+        assertEquals(com.typeflow.app.datos.Respaldo.Resumen(1, 0, 1, 0), r)
+        assertEquals(cursiva.conteos, nucleo.tipografias.buscar(cursiva.id)!!.conteos)
+        val v = nucleo.trabajos.todos.first().first { it.carpeta == t.carpeta }
+        assertTrue(nucleo.trabajos.paginas(v).all { it.isFile } && v.texto == t.texto)
+        assertTrue("repetirla no duplica nada", archivo.inputStream().use { nucleo.respaldo.leer(it) }.vacio)
     }
 
     private fun diferencia(a: Bitmap, b: Bitmap, y0: Int, y1: Int): Double {

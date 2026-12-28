@@ -8,6 +8,7 @@ import com.typeflow.app.datos.Margenes
 import com.typeflow.app.datos.RefTipografia
 import com.typeflow.app.datos.Tipografias
 import com.typeflow.app.datos.Perfil
+import com.typeflow.app.datos.legible
 import com.typeflow.app.datos.nombreArchivo
 import com.typeflow.app.datos.tituloDe
 import com.typeflow.app.foto.Cuadro
@@ -53,6 +54,16 @@ class DatosTest {
         assertEquals("Texto", tituloDe("  \n ", "Texto"))
         val largo = tituloDe("Este es un título larguísimo que no cabe completo en la tarjeta del historial", "x")
         assertTrue(largo, largo.length <= 43 && largo.endsWith("…") && !largo.contains(" …"))
+    }
+
+    @Test
+    fun elTituloDeUnCalculoSeLeeComoSeEscribe() {
+        assertEquals("x = (-b ± √(b² - 4ac))/2a", legible("x = \\frac{-b \\pm \\sqrt{b^{2} - 4ac}}{2a}"))
+        assertEquals("∫₀¹ x² dx = 1/3", legible("\\int_{0}^{1} x^2 dx = \\frac{1}{3}"))
+        assertEquals("³√27 = 3", legible("\\resultado{\\sqrt[3]{27} = 3}"))
+        assertEquals("lím(x → 0) sen(x)/x = 1", legible("\\lim_{x \\to 0} \\frac{sen(x)}{x} = 1"))
+        assertEquals("A · B = { 1, 2 }", legible("A \\cdot B = \\left\\{ 1, 2 \\right\\}"))
+        assertEquals("lo que no es código queda igual", "Total: 25 + 3 = 28", legible("Total: 25 + 3 = 28"))
     }
 
     @Test

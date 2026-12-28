@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -83,6 +82,8 @@ import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.BotonLapiz
 import com.typeflow.app.ui.BotonLinea
 import com.typeflow.app.ui.BotonTexto
+import com.typeflow.app.ui.ConMargenes
+import com.typeflow.app.ui.Desplazable
 import com.typeflow.app.ui.DialogoConfirmar
 import com.typeflow.app.ui.Fila
 import com.typeflow.app.ui.Grupo
@@ -98,6 +99,7 @@ import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Seccion
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
+import com.typeflow.app.ui.margenInferior
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.util.UUID
@@ -117,7 +119,7 @@ internal fun PantallaPracticarLetras() {
             )
             return@Column
         }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Desplazable(abajo = margenInferior(), espacio = 12.dp) {
             perfiles.sortedByDescending { it.modificado }.forEach { p -> TarjetaPractica(p) }
             BotonLinea("Crear otra tipografía", { nav.ir(Pantalla.NuevaTipografia) }, Modifier.fillMaxWidth().padding(top = 6.dp), Iconos.TipografiaNueva)
         }
@@ -184,8 +186,8 @@ internal fun RejillaPractica(p: Perfil, modifier: Modifier = Modifier, encabezad
     val portadas by produceState(emptyMap<String, Muestra>(), p.id, p.modificado) { value = n.tipografias.portadas(p.id) }
     val molde by produceState(emptyMap<String, List<Trazo>>()) { value = runCatching { n.guias(Perfil.MOLDE) }.getOrDefault(emptyMap()) }
     val propio by produceState(emptyMap<String, List<Trazo>>(), p.estilo) { value = if (p.estilo == Perfil.MOLDE) emptyMap() else runCatching { n.guias(p.estilo) }.getOrDefault(emptyMap()) }
-    LazyVerticalGrid(
-        GridCells.Adaptive(64.dp), modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+    ConMargenes(modifier.fillMaxWidth()) { margenes -> LazyVerticalGrid(
+        GridCells.Adaptive(64.dp), Modifier.fillMaxSize(), contentPadding = margenes,
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         encabezado()
@@ -204,7 +206,7 @@ internal fun RejillaPractica(p: Perfil, modifier: Modifier = Modifier, encabezad
                 Casilla(p, e, portadas[e.clave]?.trazos, if (e.guia == p.estilo) propio[e.signo] ?: molde[e.signo] else molde[e.signo]) { nav.ir(Pantalla.Captura, p.id, e.clave) }
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -272,6 +274,9 @@ private suspend fun Nucleo.guiaDe(e: Ejercicio): Guia = if (e.esTexto) {
     val ancho = cajaDe(t + ref)?.x1 ?: 1f
     Guia(listOf(t to ancho), ref)
 }
+
+/** Lo más que mide una «a» en la hoja de práctica: más grande ya no se dibuja con la soltura de escribir. */
+internal val ALTO_PRACTICA = 120.dp
 
 private val PUNTOS = setOf(".", ",", ":", ";", "·", "…", "′", "'", "´", "\"")
 
@@ -445,7 +450,7 @@ private fun HojaDeCaptura(e: Ejercicio, guia: Guia?, conGuia: Boolean, trazos: L
         val d = LocalDensity.current
         val w = with(d) { maxWidth.toPx() }
         val h = with(d) { maxHeight.toPx() }
-        val tope = with(d) { 104.dp.toPx() }
+        val tope = with(d) { ALTO_PRACTICA.toPx() }
         val hoja = remember(guia, w, h) {
             guia?.let { g -> if (e.esTexto) HojaPractica.paraTexto(g.partes.map { it.second }, w, h, tope) else HojaPractica.paraSigno(g.partes[0].second, w, h, tope) }
         }

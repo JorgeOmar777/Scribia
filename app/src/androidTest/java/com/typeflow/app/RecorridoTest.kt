@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasAnyAncestor
@@ -32,6 +33,7 @@ import com.typeflow.app.datos.Perfil
 import com.typeflow.app.datos.RefTipografia
 import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Tipografias
+import com.typeflow.app.lienzo.LienzoEditor
 import com.typeflow.app.motor.Motor
 import com.typeflow.app.pantallas.Practica
 import com.typeflow.app.ui.Pantalla
@@ -71,14 +73,20 @@ class RecorridoTest {
     }
 
     private fun hay(texto: String) = regla.onAllNodesWithText(texto).fetchSemanticsNodes().isNotEmpty()
-    private fun enDialogo(texto: String) = regla.onNode(hasText(texto) and hasAnyAncestor(isDialog()))
+    private fun captura(nombre: String, espera: Long = 450) = regla.captura(nombre, espera)
+    private fun pulsar(texto: String) = regla.pulsar(hasText(texto))
+    private fun pulsarIcono(descripcion: String) = regla.pulsar(hasContentDescription(descripcion))
+    private fun pulsarBoton(etiqueta: String) = regla.pulsar(hasTestTag(etiqueta))
+    private fun pulsarEnDialogo(texto: String) = regla.pulsar(hasText(texto) and hasAnyAncestor(isDialog()))
+    private fun escribirEnDialogo(texto: String) = regla.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(texto)
 
-    /** Dónde quedó en la pantalla un punto de la hoja, con el acomodo inicial del editor. */
-    private fun toque(tag: String, x: Float, y: Float, ancho: Int = 1700, alto: Int = 2200) = regla.onNodeWithTag(tag).performTouchInput {
-        val completa = minOf(width / ancho.toFloat(), height / alto.toFloat())
-        val k = minOf(width / ancho.toFloat(), completa * 1.7f)
-        down(Offset((width - ancho * k) / 2 + x * k, maxOf(0f, (height - alto * k) / 2) + y * k)); up()
+    /** Toca el lugar de la pantalla donde está ese punto de la hoja, con el acercamiento que tenga el editor. */
+    private fun toque(x: Float, y: Float) {
+        regla.pausa(350)
+        val p = regla.vista(LienzoEditor::class.java).enPantalla(x, y)
+        regla.onNodeWithTag("hoja").performTouchInput { down(Offset(p[0], p[1])); up() }
     }
+    private fun hojaCompleta() = regla.vista(LienzoEditor::class.java).let { v -> regla.runOnUiThread { v.ajustar() } }
 
     private fun palabra(texto: String): JSONObject {
         val rr = estadoDelMotor().getJSONArray("renglones")
@@ -92,7 +100,7 @@ class RecorridoTest {
     fun a1_textoNuevoAbreVacioYSeGenera() {
         regla.esperar("inicio") { hay("Crear texto") }
         captura("01_inicio_primera_vez")
-        regla.onNodeWithText("Crear texto").performClick()
+        pulsar("Crear texto")
         regla.esperar("campo") { regla.onNodeWithTag("campo").fetchSemanticsNode(); true }
         val campo = regla.onNodeWithTag("campo").fetchSemanticsNode()
         assertEquals("el campo debe abrir vacío", "", campo.config[SemanticsProperties.EditableText].text)
@@ -100,10 +108,9 @@ class RecorridoTest {
         captura("02_texto_nuevo_vacio")
         regla.onNodeWithTag("campo").performTextInput("Tarea de biología\n\nLa célula es la unidad básica de la vida. Todos los seres vivos están formados por una o más células, y cada una nace de otra que ya existía.\n\nHay dos tipos: las procariotas, que no tienen núcleo, y las eucariotas, que sí lo tienen.")
         captura("03_texto_escrito")
-        regla.onNodeWithTag("generar").performClick()
+        pulsarBoton("generar")
         regla.esperar("documento", 90) { hay("Exportar") && hay("Editar") }
-        Thread.sleep(900)
-        captura("04_documento")
+        captura("04_documento", 900)
         val t = runBlocking { nucleo.trabajos.todos.first() }.first()
         assertEquals("Tarea de biología", t.titulo); assertEquals(Tipo.TEXTO, t.tipo); assertEquals("Ian", t.tipografia)
         assertTrue(nucleo.trabajos.paginas(t).all { it.length() > 50_000 })
@@ -115,11 +122,11 @@ class RecorridoTest {
         assertFalse("lo ya generado no se ofrece como borrador", hay("Recuperar"))
         // lo que se queda a medias se ofrece, pero no se escribe solo
         regla.onNodeWithTag("campo").performTextInput("Idea a medias")
-        Thread.sleep(900)
+        regla.pausa(900)
         ir(Pantalla.Inicio)
         ir(Pantalla.CrearTexto)
         assertEquals("", regla.onNodeWithTag("campo").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
-        regla.onNodeWithText("Recuperar").performClick()
+        pulsar("Recuperar")
         regla.onNodeWithTag("campo").assertTextContains("Idea a medias")
     }
 
@@ -128,68 +135,69 @@ class RecorridoTest {
         val t = runBlocking { nucleo.trabajos.todos.first() }.first { it.titulo == "Tarea de biología" }
         ir(Pantalla.Editor, t.id.toString(), "0")
         regla.esperar("editor") { hay("Agregar texto") && estadoDelMotor().getInt("ancho") == 1700 }
-        Thread.sleep(600)
-        captura("10_editor")
+        captura("10_editor", 600)
         val antes = File(nucleo.trabajos.carpeta(t), "pagina_1.jpg").readBytes()
         // palabra: elegir, pintar de rojo, cambiar
-        centro(palabra("célula")).let { (x, y) -> toque("hoja", x, y) }
+        centro(palabra("célula")).let { (x, y) -> toque(x, y) }
         regla.esperar("selección") { hay("«célula»") }
-        regla.onNodeWithText("Color").performClick()
-        regla.onNodeWithContentDescription("Tinta rojo").performClick()
+        pulsar("Color")
+        pulsarIcono("Tinta rojo")
         regla.esperar("roja") { palabra("célula").getJSONArray("l").getJSONObject(0).getString("t") == "tinta:rojo" }
-        Thread.sleep(500)
-        captura("11_editor_palabra_roja")
-        regla.onNodeWithText("Cambiar").performClick()
-        regla.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("neurona")
+        captura("11_editor_palabra_roja", 500)
+        pulsar("Cambiar")
+        escribirEnDialogo("neurona")
         captura("12_editor_cambiar_palabra")
-        enDialogo("Cambiar").performClick()
+        pulsarEnDialogo("Cambiar")
         regla.esperar("cambiada") { palabra("neurona"); true }
         assertEquals("la palabra corregida conserva su color", "tinta:rojo", palabra("neurona").getJSONArray("l").getJSONObject(0).getString("t"))
         // deshacer y rehacer
-        regla.onNodeWithContentDescription("Deshacer").performClick()
+        pulsarIcono("Deshacer")
         regla.esperar("deshecha") { palabra("célula"); true }
-        regla.onNodeWithContentDescription("Rehacer").performClick()
+        pulsarIcono("Rehacer")
         regla.esperar("rehecha") { palabra("neurona"); true }
-        // letra
-        regla.onNodeWithText("Letra").performClick()
+        // letra: al elegirla la hoja se acerca sola, para poder tocar la de al lado
+        pulsarIcono("Quitar selección")
+        pulsar("Letra")
         val l = palabra("Todos").getJSONArray("l").getJSONObject(1)
-        centro(l).let { (x, y) -> toque("hoja", x, y) }
+        centro(l).let { (x, y) -> toque(x, y) }
         regla.esperar("letra elegida") { hay("«o»") }
-        Thread.sleep(500)
-        captura("13_editor_letra")
+        captura("13_editor_letra", 700)
+        val vista = regla.vista(LienzoEditor::class.java)
+        val cerca = l.getJSONArray("q").let { q -> vista.enPantalla(0f, q.getDouble(5).toFloat())[1] - vista.enPantalla(0f, q.getDouble(1).toFloat())[1] } / contexto.resources.displayMetrics.density
+        assertTrue("la letra mide $cerca dp", cerca > 14f)
         // renglón: arrastrarlo
-        regla.onNodeWithText("Renglón").performClick()
+        pulsar("Renglón")
+        regla.pausa(400)
+        hojaCompleta()
         val y0 = estadoDelMotor().getJSONArray("renglones").getJSONObject(0).getInt("y")
-        centro(palabra("Tarea")).let { (x, y) -> toque("hoja", x, y) }
+        centro(palabra("Tarea")).let { (x, y) -> toque(x, y) }
         regla.esperar("renglón elegido") { hay("«Tarea de biología»") }
-        Thread.sleep(900)
-        val c = centro(palabra("de"))
+        regla.pausa(900)
+        val c = centro(palabra("de")).let { (x, y) -> vista.enPantalla(x, y) }
         regla.onNodeWithTag("hoja").performTouchInput {
-            val k = minOf(width / 1700f, minOf(width / 1700f, height / 2200f) * 1.7f)
-            val x = (width - 1700 * k) / 2 + c.first * k; val y = maxOf(0f, (height - 2200 * k) / 2) + c.second * k
-            down(Offset(x, y)); for (i in 1..12) moveTo(Offset(x + i * 9f, y - i * 3f), 16)
+            down(Offset(c[0], c[1])); for (i in 1..12) moveTo(Offset(c[0] + i * 9f, c[1] - i * 3f), 16)
         }
         captura("14_editor_arrastrando_renglon")
         regla.onNodeWithTag("hoja").performTouchInput { up() }
         regla.esperar("renglón movido") { estadoDelMotor().getJSONArray("renglones").getJSONObject(0).getInt("y") < y0 - 10 }
         // texto nuevo en un espacio vacío
-        regla.onNodeWithContentDescription("Quitar selección").performClick()
-        regla.onNodeWithText("Agregar texto").performClick()
-        toque("hoja", 400f, 1500f)
+        pulsarIcono("Quitar selección")
+        pulsar("Agregar texto")
+        hojaCompleta()
+        toque(400f, 1500f)
         regla.onNodeWithTag("insertar").performTextInput("Preguntar en clase")
-        regla.onNodeWithTag("aceptar").performClick()
+        pulsarBoton("aceptar")
         regla.esperar("texto agregado") { palabra("Preguntar"); true }
-        Thread.sleep(700)
-        captura("15_editor_texto_agregado")
+        captura("15_editor_texto_agregado", 700)
         // modo avanzado
-        regla.onNodeWithContentDescription("Más opciones").performClick()
-        regla.onNodeWithText("Editor avanzado").performClick()
-        regla.onNodeWithContentDescription("Lista de renglones").performClick()
+        pulsarIcono("Más opciones")
+        pulsar("Editor avanzado")
+        pulsarIcono("Lista de renglones")
         val x1 = estadoDelMotor().getJSONArray("renglones").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.first { it.getString("t") == "Preguntar en clase" }.getInt("x") }
-        repeat(3) { regla.onNodeWithContentDescription("Mover a la derecha").performClick() }
+        repeat(3) { pulsarIcono("Mover a la derecha") }
         regla.esperar("empujones") { estadoDelMotor().getJSONArray("renglones").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.first { it.getString("t") == "Preguntar en clase" }.getInt("x") } >= x1 + 14 }
         captura("16_editor_avanzado")
-        regla.onNodeWithTag("guardar").performClick()
+        pulsarBoton("guardar")
         regla.esperar("guardado", 60) { runBlocking { nucleo.trabajos.uno(t.id) }!!.ediciones == 1 }
         val v = runBlocking { nucleo.trabajos.uno(t.id) }!!
         assertTrue(v.texto.contains("neurona") && v.texto.contains("Preguntar en clase"))
@@ -206,10 +214,9 @@ class RecorridoTest {
         ir(Pantalla.NuevaTipografia)
         captura("21_crear_tipografia")
         regla.onNodeWithTag("nombre").performTextInput("Mi molde")
-        regla.onNodeWithText("Crear y empezar a dibujar").performClick()
+        pulsar("Crear y empezar a dibujar")
         regla.esperar("primera letra") { hay("Letra a") }
-        Thread.sleep(900)
-        captura("22_practicar_a")
+        captura("22_practicar_a", 900)
         val p = nucleo.tipografias.todas.value.single()
         val mano = Mano(3)
         val e = Practica.ejercicio(Perfil.MOLDE, "lower_a")!!
@@ -217,19 +224,19 @@ class RecorridoTest {
             regla.dibujarEnPractica(regla.onNodeWithTag("lienzo"), e, mano)
             regla.waitForIdle()
             if (i == 2) captura("23_practicar_a_dibujada")
-            regla.onNodeWithTag("ok").performClick()
+            pulsarBoton("ok")
             regla.esperar("muestra ${i + 1}") { (nucleo.tipografias.buscar(p.id)!!.conteos["lower_a"] ?: 0) == i + 1 }
         }
         regla.esperar("pasa sola a la b") { hay("Letra b") }
         val m = runBlocking { nucleo.tipografias.muestras(p.id, "lower_a") }
         assertTrue("se guardan trazos, no imágenes", m.size == 5 && m.all { it.trazos.isNotEmpty() && it.trazos.sumOf { t -> t.n } > 15 })
         // corregir una ya guardada
-        regla.onNodeWithContentDescription("Signo anterior").performClick()
+        pulsarIcono("Signo anterior")
         regla.esperar("regresa a la a") { hay("Letra a") }
-        regla.onNodeWithContentDescription("Muestra 2, guardada").performClick()
-        regla.onNodeWithContentDescription("Borrar lo dibujado").performClick()
+        pulsarIcono("Muestra 2, guardada")
+        pulsarIcono("Borrar lo dibujado")
         regla.dibujarEnPractica(regla.onNodeWithTag("lienzo"), e, mano)
-        regla.onNodeWithTag("ok").performClick()
+        pulsarBoton("ok")
         regla.esperar("corregida") { runBlocking { nucleo.tipografias.muestras(p.id, "lower_a") }[1].hecha != m[1].hecha }
         assertEquals(5, nucleo.tipografias.buscar(p.id)!!.conteos["lower_a"])
         captura("24_practicar_corregida")
@@ -244,16 +251,14 @@ class RecorridoTest {
         assertEquals(260 to 260, lleno.obligatorias)
         ir(Pantalla.Perfil, p.id)
         regla.esperar("perfil") { hay("260 de 260") }
-        Thread.sleep(1500)
-        captura("25_perfil_molde_completo")
-        regla.onNodeWithText("Usar").performClick()
+        captura("25_perfil_molde_completo", 1500)
+        pulsar("Usar")
         assertEquals(RefTipografia(true, p.id), nucleo.ajustes.estilo.value.tipografia)
         val (t, avisos) = generar(Tipo.TEXTO, "El murciélago voló sobre la montaña. Mañana iré con Quique, Xavier y Wendy a jugar básquet, después haré la tarea.", nucleo.ajustes.estilo.value.copy(tinta = "grafito:2B"))
         assertTrue("todo sale con la letra propia: $avisos", avisos.prestados.isEmpty() && avisos.faltan.isEmpty() && avisos.modelo.isEmpty())
         assertEquals("Mi molde", t.tipografia)
         ir(Pantalla.Documento, t.id.toString())
-        Thread.sleep(1500)
-        captura("26_documento_mi_molde")
+        captura("26_documento_mi_molde", 1500)
     }
 
     @Test
@@ -261,16 +266,13 @@ class RecorridoTest {
         val p = runBlocking { nucleo.tipografias.crear("Mi cursiva", Perfil.CURSIVA) }
         practicarTodo(p.id, Perfil.CURSIVA, Mano(21, 0.0f, 1.0f)) { it.obligatorio }
         ir(Pantalla.Captura, p.id, "lower_h")
-        Thread.sleep(900)
-        captura("30_practicar_cursiva_h")
+        captura("30_practicar_cursiva_h", 900)
         ir(Pantalla.Captura, p.id, "frase_TypeFlow_es_mi_aplicación")
-        Thread.sleep(900)
-        captura("31_practicar_frase")
+        captura("31_practicar_frase", 900)
         val o = runBlocking { Motor.json("analizar_cursiva_json", nucleo.tipografias.carpeta(p.id).absolutePath) }
         assertTrue("aprendió uniones: $o", o.getInt("uniones") >= 30 && o.getInt("palabras") >= 20)
         ir(Pantalla.Perfil, p.id)
-        Thread.sleep(2500)
-        captura("32_perfil_cursiva")
+        captura("32_perfil_cursiva", 2500)
         val e = Estilo(tipografia = RefTipografia(true, p.id), tinta = "tinta:azul", tamano = 1.15f)
         val texto = "Hola, ¿cómo estás? Mi nombre es Jorge y esta es mi aplicación para escribir a mano. Buenos días a todos."
         val (t, a) = generar(Tipo.TEXTO, texto, e)
@@ -278,14 +280,12 @@ class RecorridoTest {
         val uniones = runBlocking { Motor.json("resumen_escena_json", nucleo.trabajos.escena(t).absolutePath) }
         assertNotNull(uniones)
         ir(Pantalla.Documento, t.id.toString())
-        Thread.sleep(1500)
-        captura("33_documento_cursiva")
+        captura("33_documento_cursiva", 1500)
         // separada
         runBlocking { nucleo.tipografias.conectar(p.id, false) }
         val (s, _) = generar(Tipo.TEXTO, texto, e)
         ir(Pantalla.Documento, s.id.toString())
-        Thread.sleep(1500)
-        captura("34_documento_cursiva_separada")
+        captura("34_documento_cursiva_separada", 1500)
         runBlocking { nucleo.tipografias.conectar(p.id, true); nucleo.trabajos.eliminar(s.id) }
     }
 
@@ -293,26 +293,24 @@ class RecorridoTest {
     fun b4_administrarTipografias() {
         ir(Pantalla.Tipografias)
         regla.esperar("lista") { hay("Mi cursiva") && hay("Mi molde") }
-        Thread.sleep(1500)
-        captura("35_tipografias")
-        regla.onNodeWithContentDescription("Opciones de Mi cursiva").performClick()
-        regla.onNodeWithText("Duplicar").performClick()
+        captura("35_tipografias", 1500)
+        pulsarIcono("Opciones de Mi cursiva")
+        pulsar("Duplicar")
         regla.esperar("copia") { nucleo.tipografias.todas.value.any { it.nombre == "Mi cursiva (copia)" } }
         val copia = nucleo.tipografias.todas.value.first { it.nombre == "Mi cursiva (copia)" }
         assertEquals(nucleo.tipografias.todas.value.first { it.nombre == "Mi cursiva" }.total, copia.total)
         regla.onNodeWithContentDescription("Opciones de Mi cursiva (copia)").performScrollTo().performClick()
-        regla.onNodeWithText("Renombrar").performClick()
-        regla.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Para borrar")
-        enDialogo("Renombrar").performClick()
+        pulsar("Renombrar")
+        escribirEnDialogo("Para borrar")
+        pulsarEnDialogo("Renombrar")
         regla.esperar("renombrada") { nucleo.tipografias.todas.value.any { it.nombre == "Para borrar" } }
         regla.onNodeWithContentDescription("Opciones de Para borrar").performScrollTo().performClick()
-        regla.onNodeWithText("Eliminar").performClick()
-        enDialogo("Eliminar").performClick()
+        pulsar("Eliminar")
+        pulsarEnDialogo("Eliminar")
         regla.esperar("eliminada") { nucleo.tipografias.todas.value.none { it.id == copia.id } }
         assertFalse(nucleo.tipografias.carpeta(copia.id).exists())
         ir(Pantalla.PracticarLetras)
-        Thread.sleep(600)
-        captura("36_practicar_letras")
+        captura("36_practicar_letras", 600)
     }
 
     // ------------------------------------------------------------ matemáticas
@@ -322,49 +320,42 @@ class RecorridoTest {
         val s = nucleo.tipografias.simbolos.value
         assertEquals(s.obligatorias.second, s.obligatorias.first)
         ir(Pantalla.PracticarMate)
-        Thread.sleep(2000)
-        captura("40_practicar_matematicas")
+        captura("40_practicar_matematicas", 2000)
         ir(Pantalla.Captura, Tipografias.SIMBOLOS, "root")
-        Thread.sleep(900)
-        captura("41_practicar_raiz")
+        captura("41_practicar_raiz", 900)
         ir(Pantalla.Captura, Tipografias.SIMBOLOS, "exponente")
-        Thread.sleep(900)
-        captura("42_practicar_exponente")
+        captura("42_practicar_exponente", 900)
         nucleo.ajustes.cambiarEstilo { it.copy(fondo = "cuadros", tinta = "grafito:2B", tipografia = RefTipografia(false, "Jorge")) }
         ir(Pantalla.CrearCalculo)
         regla.onNodeWithTag("campo").performTextInput("x = \\frac{-b + \\sqrt{b^2 - 4ac}}{2a}\n\\int_{0}^{1} x^2 dx = \\frac{1}{3}")
-        Thread.sleep(2500)
-        captura("43_calculo_nuevo")
+        captura("43_calculo_nuevo", 2500)
         val texto = "1) x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n   x = \\frac{-6 + \\sqrt{36 - 20}}{2} = -1\n\n2) \\sqrt[3]{27} + \\sqrt{x + 1} = 5\n\n3) \\lim_{x \\to 0} \\frac{sen(x)}{x} = 1\n\n4) \\int_{0}^{\\pi} sen(x) dx = 2\n\n5) \\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}\n\n6) f'(x) = 3x^2 + 2x_1 - \\frac{\\partial y}{\\partial x}"
         val (t, a) = generar(Tipo.CALCULO, texto, nucleo.ajustes.estilo.value.copy(formato = Formato.RECUADRO, aplicar = "cada"))
         assertTrue("$a", a.faltan.isEmpty() && a.modelo.isEmpty())
         assertTrue("el documento lleva sus símbolos", JSONObject(t.mate).getString("simbolos").contains(t.carpeta))
         ir(Pantalla.Documento, t.id.toString())
-        Thread.sleep(1500)
-        captura("44_documento_calculo")
+        captura("44_documento_calculo", 1500)
     }
 
     @Test
     fun c2_formatoDeRespuestaDibujado() {
         ir(Pantalla.FormatoRespuesta)
         regla.esperar("lienzo") { regla.onNodeWithTag("lienzo").fetchSemanticsNode(); true }
-        Thread.sleep(1200)
-        regla.onNodeWithText("Recuadro").performClick()
+        regla.pausa(1200)
+        pulsar("Recuadro")
         // un óvalo alrededor del ejemplo, de un solo trazo
         regla.onNodeWithTag("lienzo").performTouchInput {
             val cx = width / 2f; val cy = height / 2f
             fun p(i: Int) = Offset(cx + width * .27f * kotlin.math.cos(-1.7 + i * 6.6 / 60).toFloat(), cy + height * .33f * kotlin.math.sin(-1.7 + i * 6.6 / 60).toFloat())
             down(p(0)); for (i in 1..60) moveTo(p(i), 8); up()
         }
-        Thread.sleep(2500)
-        captura("45_formato_respuesta")
-        regla.onNodeWithTag("usar").performClick()
+        captura("45_formato_respuesta", 2500)
+        pulsarBoton("usar")
         assertEquals(Formato.RECUADRO, nucleo.ajustes.estilo.value.formato)
         assertEquals(1, nucleo.ajustes.recuadro.value.trazos.size)
         val (t, _) = generar(Tipo.CALCULO, "A = \\frac{8 \\cdot 5}{2} = 20 cm^2\n\nP = 2(3 + 4) = \\frac{28}{2}", nucleo.ajustes.estilo.value.copy(aplicar = "cada"))
         ir(Pantalla.Documento, t.id.toString())
-        Thread.sleep(1500)
-        captura("46_respuesta_encerrada")
+        captura("46_respuesta_encerrada", 1500)
         nucleo.ajustes.cambiarEstilo { it.copy(formato = Formato.NORMAL, fondo = "rayas") }
     }
 
@@ -372,17 +363,15 @@ class RecorridoTest {
     @Test
     fun d1_fondoDigitalPropio() {
         ir(Pantalla.Fondos)
-        Thread.sleep(3500)
-        captura("50_fondos")
+        captura("50_fondos", 3500)
         ir(Pantalla.FondoDigital, "copia:cuadros")
-        Thread.sleep(1500)
+        regla.pausa(1500)
         regla.onNodeWithContentDescription("Papel Verde").performScrollTo().performClick()
         regla.onNodeWithContentDescription("Líneas Morado").performScrollTo().performClick()
-        Thread.sleep(1800)
-        captura("51_fondo_digital")
-        regla.onNodeWithTag("guardar").performClick()
-        regla.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Cuadrícula verde")
-        enDialogo("Guardar").performClick()
+        captura("51_fondo_digital", 1800)
+        pulsarBoton("guardar")
+        escribirEnDialogo("Cuadrícula verde")
+        pulsarEnDialogo("Guardar")
         regla.esperar("fondo guardado") { nucleo.fondos.todos.value.any { it.nombre == "Cuadrícula verde" && it.propio } }
         assertEquals(nucleo.fondos.todos.value.first { it.nombre == "Cuadrícula verde" }.id, nucleo.ajustes.estilo.value.fondo)
     }
@@ -399,31 +388,25 @@ class RecorridoTest {
         val f = runBlocking { nucleo.fondos.guardar("Mi libreta de espiral", d, foto) }
         ir(Pantalla.FondoFoto, f.id)
         regla.esperar("ajuste de la foto") { hay("Renglones en el área") }
-        Thread.sleep(2500)
-        captura("52_fondo_foto_ajuste")
+        captura("52_fondo_foto_ajuste", 2500)
         regla.onNodeWithText("Mover el área").performScrollTo().performClick()
-        Thread.sleep(900)
-        captura("53_fondo_foto_area")
+        captura("53_fondo_foto_area", 900)
         val (t, _) = generar(Tipo.TEXTO, "Apuntes de la clase de hoy. La letra sigue la inclinación de la libreta y se queda dentro del área que marqué, aunque el texto sea largo y ocupe varios renglones seguidos.", nucleo.ajustes.estilo.value.copy(fondo = f.id, tinta = "grafito:2B", tipografia = RefTipografia(false, "Ian")))
         ir(Pantalla.Documento, t.id.toString())
-        Thread.sleep(1500)
-        captura("54_documento_en_foto")
+        captura("54_documento_en_foto", 1500)
     }
 
     @Test
     fun d3_tomarFotoConLaCamara() {
         ir(Pantalla.FondoFoto)
-        Thread.sleep(4000)
-        captura("55_camara")
-        regla.onNodeWithTag("disparador").performClick()
+        captura("55_camara", 4000)
+        pulsarBoton("disparador")
         regla.esperar("foto tomada", 40) { hay("Recortar") }
-        Thread.sleep(700)
-        captura("56_recortar")
-        regla.onNodeWithTag("continuar").performClick()
+        captura("56_recortar", 700)
+        pulsarBoton("continuar")
         regla.esperar("área", 40) { hay("Área para escribir") }
-        Thread.sleep(700)
-        captura("57_area")
-        regla.onNodeWithTag("continuar").performClick()
+        captura("57_area", 700)
+        pulsarBoton("continuar")
         regla.esperar("ajustes", 40) { hay("Ajustar la hoja") }
     }
 
@@ -433,11 +416,11 @@ class RecorridoTest {
         nucleo.escaner.transcribir = { _, _, avisa -> avisa("Enviando la fotografía a Gemini…"); kotlinx.coroutines.delay(600); "Resumen de química\nEl agua hierve a 100 grados al nivel del mar." }
         try {
             ir(Pantalla.Escanear, "texto")
-            Thread.sleep(3500)
-            regla.onNodeWithTag("disparador").performClick()
+            regla.pausa(3500)
+            pulsarBoton("disparador")
             regla.esperar("foto", 40) { hay("Marcar qué leer") }
             captura("60_marcar_que_leer")
-            regla.onNodeWithTag("leer").performClick()
+            pulsarBoton("leer")
             regla.esperar("transcripción", 40) { hay("Escribir este texto a mano") }
             // ya está en la base antes de tocar nada
             val e = runBlocking { nucleo.escaneos.todos.first() }.first()
@@ -446,7 +429,7 @@ class RecorridoTest {
             regla.onNodeWithTag("transcripcion").performTextReplacement("Resumen de química\nEl agua hierve a 100 °C al nivel del mar.")
             regla.esperar("corrección guardada") { runBlocking { nucleo.escaneos.uno(e.id) }!!.corregido?.contains("100 °C") == true }
             assertTrue("el original se conserva", runBlocking { nucleo.escaneos.uno(e.id) }!!.original.contains("100 grados"))
-            regla.onNodeWithTag("usar").performClick()
+            pulsarBoton("usar")
             regla.esperar("pasa al texto nuevo") { regla.onNodeWithTag("campo").assertTextContains("100 °C", substring = true); true }
         } finally { nucleo.escaner.transcribir = GeminiOcr::recognize }
         runBlocking { nucleo.escaneos.registrar("x^2 + 1 = 5", true) }
@@ -455,9 +438,9 @@ class RecorridoTest {
         captura("62_escaneos")
         runBlocking { nucleo.escaneos.registrar("Para borrar", false) }
         regla.esperar("nuevo") { hay("Para borrar") }
-        regla.onNodeWithContentDescription("Opciones de Para borrar").performClick()
-        regla.onNodeWithText("Eliminar").performClick()
-        enDialogo("Eliminar").performClick()
+        pulsarIcono("Opciones de Para borrar")
+        pulsar("Eliminar")
+        pulsarEnDialogo("Eliminar")
         regla.esperar("borrado") { runBlocking { nucleo.escaneos.todos.first() }.none { it.titulo == "Para borrar" } }
     }
 
@@ -479,41 +462,39 @@ class RecorridoTest {
         nucleo.ajustes.soloLapiz = false
         ir(Pantalla.Notas)
         captura("70_notas_vacias")
-        regla.onNodeWithTag("nueva").performClick()
+        pulsarBoton("nueva")
         regla.esperar("nota abierta", 60) { hay("Nota sin título") && estadoDelMotor().getString("modo") == "nota" }
-        Thread.sleep(1200)
+        regla.pausa(1200)
         val nota = regla.onNodeWithTag("nota")
         fun renglones() = estadoDelMotor().getJSONArray("renglones").length()
         nota.performTouchInput {
             for (k in 0..2) { down(Offset(width * .2f, height * (.25f + k * .1f))); for (i in 1..40) moveTo(Offset(width * (.2f + i * .013f), height * (.25f + k * .1f) + 30f * kotlin.math.sin(i / 3f)), 8); up(); advanceEventTime(80) }
         }
         regla.esperar("tres trazos") { renglones() == 3 }
-        regla.onNodeWithContentDescription("Lápiz, tinta y grosor").performClick()
-        Thread.sleep(1200)
-        captura("71_nota_lapices")
+        pulsarIcono("Lápiz, tinta y grosor")
+        captura("71_nota_lapices", 1200)
         regla.onNodeWithText("Azul").performScrollTo().performClick()
-        regla.onNodeWithContentDescription("Lápiz, tinta y grosor").performClick()
+        pulsarIcono("Lápiz, tinta y grosor")
+        regla.pausa(400)
         nota.performTouchInput { down(Offset(width * .3f, height * .6f)); for (i in 1..30) moveTo(Offset(width * (.3f + i * .012f), height * .6f + 40f * kotlin.math.cos(i / 4f)), 8); up() }
         regla.esperar("trazo azul") { renglones() == 4 }
-        regla.onNodeWithContentDescription("Borrar trazos").performClick()
+        pulsarIcono("Borrar trazos")
         nota.performTouchInput { down(Offset(width * .45f, height * .18f)); for (i in 1..10) moveTo(Offset(width * .45f, height * (.18f + i * .012f)), 16); up() }
         regla.esperar("un trazo borrado") { renglones() == 3 }
-        regla.onNodeWithContentDescription("Deshacer").performClick()
+        pulsarIcono("Deshacer")
         regla.esperar("regresa el trazo") { renglones() == 4 }
-        regla.onNodeWithContentDescription("Poner texto con mi letra").performClick()
+        pulsarIcono("Poner texto con mi letra")
         nota.performTouchInput { down(Offset(width * .2f, height * .75f)); up() }
         regla.onNodeWithTag("insertar").performTextInput("Notas de la junta")
-        regla.onNodeWithTag("aceptar").performClick()
+        pulsarBoton("aceptar")
         regla.esperar("texto en la nota") { renglones() == 5 }
-        Thread.sleep(900)
-        captura("72_nota")
-        regla.onNodeWithContentDescription("Agregar hoja").performClick()
+        captura("72_nota", 900)
+        pulsarIcono("Agregar hoja")
         regla.esperar("segunda hoja") { hay("Hoja 2 de 2") }
         ir(Pantalla.Inicio)
         regla.esperar("nota guardada", 60) { runBlocking { nucleo.trabajos.todos.first() }.any { it.tipo == Tipo.NOTA && it.paginas == 2 && it.texto.contains("Notas de la junta") } }
         ir(Pantalla.Notas)
-        Thread.sleep(900)
-        captura("73_notas")
+        captura("73_notas", 900)
     }
 
     // ------------------------------------------------------------ exportar
@@ -560,24 +541,20 @@ class RecorridoTest {
         assertEquals(android.content.Intent.ACTION_CHOOSER, i.action)
         ir(Pantalla.Documento, t.id.toString())
         regla.esperar("documento") { hay("Exportar") }
-        regla.onNodeWithText("Exportar").performClick()
-        Thread.sleep(900)
-        captura("80_exportar")
+        pulsar("Exportar")
+        captura("80_exportar", 900)
     }
 
     @Test
     fun h1_trabajosYAjustes() {
         ir(Pantalla.Trabajos)
-        Thread.sleep(1500)
-        captura("90_trabajos")
+        captura("90_trabajos", 1500)
         regla.onNodeWithTag("buscar").performTextInput("murciélago")
         regla.esperar("búsqueda") { regla.onAllNodesWithText("Tarea de biología").fetchSemanticsNodes().isEmpty() }
         ir(Pantalla.Escritura, "texto")
-        Thread.sleep(3000)
-        captura("91_ajustes_de_escritura")
+        captura("91_ajustes_de_escritura", 3000)
         regla.onNodeWithText("Lápiz de grafito").performScrollTo()
-        Thread.sleep(900)
-        captura("92_lapices_y_tintas")
+        captura("92_lapices_y_tintas", 900)
         regla.onNodeWithText("Márgenes").performScrollTo()
         captura("93_medidas")
         ir(Pantalla.Ajustes)
@@ -587,11 +564,10 @@ class RecorridoTest {
         ir(Pantalla.Crear)
         captura("96_crear")
         ir(Pantalla.Inicio)
-        Thread.sleep(1500)
-        captura("97_inicio")
+        captura("97_inicio", 1500)
         regla.onAllNodesWithText("Practicar letras").onFirst().performScrollTo()
         captura("98_inicio_abajo")
-        assertTrue(regla.onAllNodesWithText("Mis fondos").fetchSemanticsNodes().isNotEmpty() || true)
+        assertTrue(hay("Mis fondos"))
         regla.onNode(hasContentDescription("¿Qué vamos a escribir hoy?")).fetchSemanticsNode()
     }
 }

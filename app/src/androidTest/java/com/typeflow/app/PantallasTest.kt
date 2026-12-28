@@ -25,9 +25,7 @@ class PantallasTest {
 
     private fun ver(nombre: String, p: Pantalla, dato: String = "", extra: String = "", espera: Long = 1200) {
         regla.runOnUiThread { regla.activity.navegador.ir(p, dato, extra) }
-        regla.waitForIdle()
-        Thread.sleep(espera)
-        captura(nombre)
+        regla.captura(nombre, espera)
     }
 
     @Test
@@ -35,8 +33,7 @@ class PantallasTest {
         val trabajos = runBlocking { nucleo.trabajos.todos.first() }
         val texto = trabajos.first { it.tipo == Tipo.TEXTO }
         val molde = nucleo.tipografias.todas.value.first { it.nombre == "Mi molde" }
-        Thread.sleep(1500)
-        captura("01_inicio")
+        regla.captura("01_inicio", 1500)
         ver("02_trabajos", Pantalla.Trabajos)
         ver("03_crear", Pantalla.Crear)
         ver("04_mi_letra", Pantalla.MiLetra)
@@ -44,8 +41,7 @@ class PantallasTest {
         ver("06_texto", Pantalla.CrearTexto)
         ver("07_calculo", Pantalla.CrearCalculo)
         regla.onNodeWithTag("campo").performTextInput("x = \\frac{1}{2} + \\sqrt{5}")
-        Thread.sleep(2000)
-        captura("08_calculo_con_vista")
+        regla.captura("08_calculo_con_vista", 2000)
         ver("09_escritura", Pantalla.Escritura, "texto", espera = 2500)
         ver("10_documento", Pantalla.Documento, texto.id.toString())
         ver("11_editor", Pantalla.Editor, texto.id.toString(), "0", 2500)

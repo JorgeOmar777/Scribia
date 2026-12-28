@@ -80,7 +80,7 @@ internal class Trabajos(
         val conf = r.getJSONObject("config")
         val ahora = System.currentTimeMillis()
         return Trabajo(
-            titulo = tituloDe(texto, if (tipo == Tipo.CALCULO) "Cálculo" else "Texto"), tipo = tipo, texto = texto,
+            titulo = if (tipo == Tipo.CALCULO) tituloDe(legible(texto), "Cálculo") else tituloDe(texto, "Texto"), tipo = tipo, texto = texto,
             tipografia = nombreTipografia(estilo.tipografia), perfil = tipografias.buscar(estilo.tipografia.id)?.estilo ?: Perfil.MOLDE,
             fondo = fondos.buscar(estilo.fondo)?.nombre ?: "Rayado", tinta = r.getString("tinta"),
             margenes = conf.optJSONObject("geometria")?.toString() ?: "{}", mate = conf.optJSONObject("mate")?.toString() ?: "{}",

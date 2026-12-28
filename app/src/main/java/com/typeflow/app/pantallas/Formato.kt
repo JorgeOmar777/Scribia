@@ -12,11 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,12 +49,13 @@ import com.typeflow.app.ui.Barra
 import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.BotonLapiz
 import com.typeflow.app.ui.Deslizador
+import com.typeflow.app.ui.Desplazable
 import com.typeflow.app.ui.Dibujo
 import com.typeflow.app.ui.Iconos
 import com.typeflow.app.ui.LocalAvisar
 import com.typeflow.app.ui.LocalNavegador
+import com.typeflow.app.ui.Pie
 import com.typeflow.app.ui.Pieza
-import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Segmentos
 import com.typeflow.app.ui.Tf
 import kotlinx.coroutines.delay
@@ -94,7 +91,7 @@ internal fun PantallaFormato() {
 
     Column(Modifier.fillMaxSize()) {
         Barra("Formato de la respuesta", { nav.atras() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = ANCHO_MAXIMO.dp).padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Desplazable(Modifier.weight(1f)) {
             Segmentos(listOf(Formato.SUBRAYADA to "Subrayada", Formato.RECUADRO to "Recuadro"), formato, { formato = it }, iconos = listOf(Iconos.Subrayado, Iconos.Recuadro))
             Lienzo(ejemplo, d, if (formato == Formato.SUBRAYADA) "Subraya el número como lo harías en tu cuaderno" else "Encierra el número como lo harías en tu cuaderno", Modifier.padding(top = 14.dp)) { d = it }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -112,15 +109,14 @@ internal fun PantallaFormato() {
             Deslizador("Posición horizontal", d.dx, -1.2f..1.2f, posicion(d.dx, "a la izquierda", "a la derecha"), { d = d.copy(dx = centrar(it)) })
             Deslizador("Posición vertical", d.dy, -0.9f..0.9f, posicion(d.dy, "arriba", "abajo"), { d = d.copy(dy = centrar(it)) })
         }
-        Raya()
-        BotonLapiz(
+        Pie { BotonLapiz(
             "Usar este formato", {
                 n.ajustes.elegirMarca(formato, d)
                 n.ajustes.cambiarEstilo { it.copy(formato = formato) }
                 avisar("Tus respuestas saldrán con tu $cual")
                 nav.atras()
-            }, Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp).testTag("usar"), Iconos.Listo
-        )
+            }, Modifier.weight(1f).testTag("usar"), Iconos.Listo
+        ) }
     }
 }
 

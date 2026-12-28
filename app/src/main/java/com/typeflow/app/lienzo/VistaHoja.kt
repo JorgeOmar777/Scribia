@@ -1,5 +1,6 @@
 package com.typeflow.app.lienzo
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -10,9 +11,11 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /**
  * Una hoja que se puede recorrer: se acomoda al ancho, se acerca con dos dedos y se desplaza sin
@@ -33,6 +36,7 @@ internal abstract class VistaHoja(context: Context) : View(context) {
     private var fy = 0f
     private var separacion = 1f
     private val pinturaHoja = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    private var animacion: ValueAnimator? = null
 
     /** Muestra otra hoja. El acercamiento se conserva si mide lo mismo que la anterior. */
     fun ponerHoja(b: Bitmap?) {
@@ -62,15 +66,54 @@ internal abstract class VistaHoja(context: Context) : View(context) {
         limitar()
     }
 
-    /** Acerca la zona dada (en píxeles de la hoja) si quedó fuera de la vista. */
-    fun mostrar(x0: Float, y0: Float, x1: Float, y1: Float) {
-        val r = RectF(x0, y0, x1, y1)
-        aPantalla.mapRect(r)
+    /**
+     * Lleva la vista a una zona de la hoja con un movimiento corto. La acerca hasta que [alto], en píxeles de la
+     * hoja, mida [minimo] dp; la aleja si no cabe a lo ancho; y si ya se ve bien, no mueve nada.
+     */
+    fun enfocar(q: FloatArray, alto: Float = 0f, minimo: Float = 0f) {
+        val h = hoja ?: return
+        if (width == 0 || height == 0) return
+        val r = cajaDe(q)
         val m = 24 * densidad
-        val dx = if (r.width() > width - 2 * m) 0f else if (r.left < m) m - r.left else if (r.right > width - m) width - m - r.right else 0f
-        val dy = if (r.top < m) m - r.top else if (r.bottom > height - m) height - m - r.bottom else 0f
-        if (dx != 0f || dy != 0f) desplazar(dx, dy)
+        val menor = min(width.toFloat() / h.width, height.toFloat() / h.height)
+        val k0 = escala
+        val k = min(if (alto > 0) max(k0, minimo * densidad / alto) else k0, (width - 2 * m) / r.width().coerceAtLeast(1f)).coerceIn(menor, max(menor * 8, 4f))
+        val c0 = enPantalla(r.centerX(), r.centerY())
+        // el destino se vuelve a calcular en cada cuadro: el panel de abajo puede estar creciendo a la vez
+        fun lugar(c: Float, medio: Float, largo: Int) = if (2 * (medio + m) > largo) largo / 2f else c.coerceIn(m + medio, largo - m - medio)
+        fun poner(t: Float) {
+            val kt = k0 * (k / k0).pow(t)
+            val x = c0[0] + (lugar(c0[0], r.width() * k / 2, width) - c0[0]) * t
+            val y = c0[1] + (lugar(c0[1], r.height() * k / 2, height) - c0[1]) * t
+            aPantalla.reset()
+            aPantalla.postScale(kt, kt)
+            aPantalla.postTranslate(x - r.centerX() * kt, y - r.centerY() * kt)
+            limitar()
+        }
+        detener()
+        animacion = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 230
+            interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener { poner(it.animatedValue as Float) }
+            start()
+        }
     }
+
+    /** Corta el movimiento que esté en curso: manda el dedo. */
+    protected fun detener() { animacion?.cancel(); animacion = null }
+
+    /** Desplaza lo justo para que la zona no quede tapada. */
+    protected fun asomar(q: FloatArray) {
+        val r = cajaDe(q).also { aPantalla.mapRect(it) }
+        val m = 16 * densidad
+        val dy = if (r.height() > height - 2 * m) 0f else if (r.top < m) m - r.top else if (r.bottom > height - m) height - m - r.bottom else 0f
+        if (dy != 0f) desplazar(0f, dy)
+    }
+
+    private fun cajaDe(q: FloatArray) = RectF(minOf(q[0], q[6]), minOf(q[1], q[3]), maxOf(q[2], q[4]), maxOf(q[5], q[7]))
+
+    /** Lugar de la vista donde cae un punto de la hoja. */
+    fun enPantalla(x: Float, y: Float): FloatArray = floatArrayOf(x, y).also { aPantalla.mapPoints(it) }
 
     protected fun desplazar(dx: Float, dy: Float) {
         aPantalla.postTranslate(dx, dy)
@@ -94,6 +137,8 @@ internal abstract class VistaHoja(context: Context) : View(context) {
         // al abrirse el teclado o un panel solo cambia el alto: la hoja no debe saltar
         if (hoja != null) { if (w != ow || escala == 1f) ajustar() else limitar() }
     }
+
+    override fun onDetachedFromWindow() { detener(); super.onDetachedFromWindow() }
 
     override fun onDraw(canvas: Canvas) {
         hoja?.let { canvas.drawBitmap(it, aPantalla, pinturaHoja) }

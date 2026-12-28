@@ -63,6 +63,9 @@ internal interface EscaneosDao {
     @Query("SELECT * FROM escaneos ORDER BY creado DESC")
     fun todos(): Flow<List<Escaneo>>
 
+    @Query("SELECT * FROM escaneos ORDER BY creado")
+    suspend fun lista(): List<Escaneo>
+
     @Query("SELECT * FROM escaneos WHERE id = :id")
     suspend fun uno(id: Long): Escaneo?
 
@@ -89,6 +92,9 @@ internal interface TrabajosDao {
 
     @Query("SELECT * FROM trabajos WHERE id = :id")
     suspend fun uno(id: Long): Trabajo?
+
+    @Query("SELECT * FROM trabajos ORDER BY creado")
+    suspend fun lista(): List<Trabajo>
 
     @Query("SELECT carpeta FROM trabajos")
     suspend fun carpetas(): List<String>

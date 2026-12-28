@@ -1,21 +1,15 @@
-# Third-party notices
+# Avisos de terceros
 
-## Google Cloud Vision backend
+TypeFlow usa estos componentes. Los textos completos de sus licencias están en cada proyecto; el de Fira Sans también viaja dentro de la app (Ajustes → Licencias).
 
-The backend uses the official Google Cloud Vision Node.js client:
+| Componente | Uso | Licencia |
+| --- | --- | --- |
+| AndroidX, Jetpack Compose, CameraX, Room | Interfaz, cámara y base de datos local | Apache 2.0 |
+| Kotlin, kotlinx.coroutines | Lenguaje y tareas en segundo plano | Apache 2.0 |
+| Chaquopy 17 | Python dentro de la app | MIT |
+| CPython 3.12 | Ejecuta el motor de escritura | PSF |
+| NumPy 1.26 | Cálculo del motor | BSD de 3 cláusulas |
+| Pillow 11 | Lectura y escritura de imágenes | MIT-CMU |
+| Fira Sans (subconjunto) | Letra de la interfaz | SIL OFL 1.1 |
 
-- Package: @google-cloud/vision 6.3.1
-- Project: https://github.com/googleapis/google-cloud-node
-- License: Apache License 2.0
-
-## Backend web framework
-
-- Package: Express 5.3.0
-- Project: https://github.com/expressjs/express
-- License: MIT
-
-## Android and generation runtime
-
-Typeflow also uses AndroidX / Jetpack Compose, CameraX, Chaquopy, NumPy and Pillow under their respective licenses. See the upstream projects and package metadata for full license texts and notices.
-
-The previous local OCR stack (PaddleOCR/ONNX Runtime/OpenCV, DocScanner model weights, Spanish frequency dictionaries and the local math glyph model) has been removed from the application source and APK dependencies.
+Los modelos de letra para practicar, los iconos, los diseños de hoja y las texturas de grafito y papel son originales: los dibuja el código de este repositorio. No se incluyen fotografías, imágenes de bancos ni recursos con marca de agua.

@@ -1,14 +1,10 @@
 package com.typeflow.app.pantallas
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -23,19 +19,27 @@ import androidx.compose.ui.unit.dp
 import com.typeflow.app.BuildConfig
 import com.typeflow.app.LocalNucleo
 import com.typeflow.app.datos.Tipo
+import com.typeflow.app.motor.mensajeDe
 import com.typeflow.app.ui.Barra
+import com.typeflow.app.ui.Desplazable
 import com.typeflow.app.ui.Fila
 import com.typeflow.app.ui.Grupo
 import com.typeflow.app.ui.Iconos
 import com.typeflow.app.ui.Interruptor
+import com.typeflow.app.ui.LocalAvisar
 import com.typeflow.app.ui.LocalNavegador
 import com.typeflow.app.ui.Pantalla
 import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Seccion
 import com.typeflow.app.ui.Segmentos
 import com.typeflow.app.ui.Tf
+import com.typeflow.app.ui.margenInferior
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 internal fun PantallaAjustes() {
@@ -45,9 +49,24 @@ internal fun PantallaAjustes() {
     val alta by n.ajustes.altaDefinicion.collectAsState()
     val estilo by n.ajustes.estilo.collectAsState()
     var soloLapiz by remember { mutableStateOf(n.ajustes.soloLapiz) }
+    val avisar = LocalAvisar.current
+    val guardar = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) n.alcance.launch {
+            avisar("Guardando la copia…")
+            runCatching { n.respaldo.guardar(uri) }.onSuccess { avisar("Copia guardada") }.onFailure { avisar(mensajeDe(it, "No se pudo guardar la copia. Revisa que haya espacio libre.")) }
+        }
+    }
+    val recuperar = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) n.alcance.launch {
+            avisar("Recuperando la copia…")
+            runCatching { n.respaldo.recuperar(uri) }
+                .onSuccess { r -> avisar(if (r.vacio) "Todo lo de esa copia ya estaba aquí" else "Se agregaron ${r.tipografias} tipografías, ${r.fondos} hojas, ${r.trabajos} trabajos y ${r.escaneos} escaneos") }
+                .onFailure { avisar(if (it is IllegalArgumentException) it.message.orEmpty() else mensajeDe(it, "No se pudo leer ese archivo.")) }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Barra("Ajustes")
-        Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = ANCHO_MAXIMO.dp).padding(horizontal = 20.dp, vertical = 4.dp)) {
+        Desplazable {
             Seccion("Escritura", Modifier.padding(bottom = 6.dp))
             Grupo {
                 Fila("Ajustes de escritura", { nav.ir(Pantalla.Escritura, Tipo.TEXTO) }, icono = Iconos.Ajustes, detalle = "Tipografía, lápiz y tinta, hoja, tamaño, márgenes")
@@ -67,6 +86,10 @@ internal fun PantallaAjustes() {
                 Fila("Escaneos recientes", { nav.ir(Pantalla.Escaneos) }, icono = Iconos.Escaneo, detalle = "Abrir, corregir o borrar el historial")
                 Raya()
                 Fila("Mis trabajos", { nav.ir(Pantalla.Trabajos) }, icono = Iconos.Trabajos)
+                Raya()
+                Fila("Guardar una copia", { guardar.launch("TypeFlow copia ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip") }, icono = Iconos.Descargar, detalle = "Letras, hojas, trabajos e historial en un archivo")
+                Raya()
+                Fila("Recuperar una copia", { recuperar.launch(arrayOf("application/zip", "application/octet-stream")) }, icono = Iconos.Reiniciar, detalle = "Agrega lo que falte sin borrar lo que ya tienes")
             }
             Text(
                 "Tus letras, fondos y trabajos viven solo en este teléfono. Lo único que sale a internet es la parte de la foto que mandas leer al escanear, y no se guarda.",
@@ -78,7 +101,6 @@ internal fun PantallaAjustes() {
                 Raya()
                 Fila("Licencias", { nav.ir(Pantalla.Licencias) }, icono = Iconos.Info)
             }
-            Spacer(Modifier.height(28.dp))
         }
     }
 }
@@ -94,7 +116,7 @@ internal fun PantallaLicencias() {
     }
     Column(Modifier.fillMaxSize()) {
         Barra("Licencias", { nav.atras() })
-        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Desplazable(abajo = margenInferior()) {
             textos.forEach { (nombre, texto) ->
                 Text(nombre, style = Tf.t.seccion, color = Tf.c.texto, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
                 Text(texto, style = Tf.t.nota, color = Tf.c.suave)

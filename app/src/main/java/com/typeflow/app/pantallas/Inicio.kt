@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -60,6 +59,7 @@ import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Trabajo
 import com.typeflow.app.motor.Motor
 import com.typeflow.app.ui.Barra
+import com.typeflow.app.ui.Desplazable
 import com.typeflow.app.ui.Fila
 import com.typeflow.app.ui.Grupo
 import com.typeflow.app.ui.Iconos
@@ -80,8 +80,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-internal const val ANCHO_MAXIMO = 760
-
 @Composable
 internal fun PantallaInicio() {
     val nav = LocalNavegador.current
@@ -92,34 +90,14 @@ internal fun PantallaInicio() {
     val simbolos by n.tipografias.simbolos.collectAsState()
     val fondos by n.fondos.todos.collectAsState()
     val error by n.errorMotor.collectAsState()
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("TypeFlow", style = Tf.t.titular, color = Tf.c.texto, modifier = Modifier.semantics { heading() })
-        }
-        Saludo(n)
-        Column(Modifier.widthIn(max = ANCHO_MAXIMO.dp).padding(horizontal = 20.dp)) {
-            error?.let { Mensaje(it, Modifier.padding(top = 16.dp), error = true) }
-            Spacer(Modifier.height(18.dp))
-            CuatroCaminos(
-                listOf(
-                    Camino("Crear texto", Iconos.Texto) { nav.ir(Pantalla.CrearTexto) },
-                    Camino("Crear matemáticas", Iconos.Calculo) { nav.ir(Pantalla.CrearCalculo) },
-                    Camino("Free Notes", Iconos.Nota) { nav.ir(Pantalla.Notas) },
-                    Camino("Escanear apuntes", Iconos.Camara) { nav.ir(Pantalla.Escanear, "texto") }
-                )
-            )
-        }
-        if (trabajos.isNotEmpty()) {
-            Seccion("Continuar", Modifier.padding(start = 20.dp, end = 8.dp, top = 22.dp), "Ver todos", { nav.ir(Pantalla.Trabajos) })
-            LazyRow(
-                Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp)
-            ) {
-                items(trabajos.take(8), key = { it.id }) { t -> HojaReciente(t, n) { nav.ir(if (t.tipo == Tipo.NOTA) Pantalla.Nota else Pantalla.Documento, t.id.toString()) } }
-            }
-        }
-        Column(Modifier.widthIn(max = ANCHO_MAXIMO.dp).padding(horizontal = 20.dp)) {
+    val caminos = listOf(
+        Camino("Crear texto", Iconos.Texto) { nav.ir(Pantalla.CrearTexto) },
+        Camino("Crear matemáticas", Iconos.Calculo) { nav.ir(Pantalla.CrearCalculo) },
+        Camino("Free Notes", Iconos.Nota) { nav.ir(Pantalla.Notas) },
+        Camino("Escanear apuntes", Iconos.Camara) { nav.ir(Pantalla.Escanear, "texto") }
+    )
+    val miLetra: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
             Seccion("Mi letra", Modifier.padding(top = 22.dp, bottom = 6.dp))
             Grupo {
                 Fila("Mis tipografías", { nav.ir(Pantalla.Tipografias) }, icono = Iconos.Tipografia, dato = "${perfiles.size + 2}")
@@ -128,8 +106,12 @@ internal fun PantallaInicio() {
                 Raya()
                 Fila("Practicar letras", { nav.ir(Pantalla.PracticarLetras) }, icono = Iconos.Practicar, dato = avanceLetras(perfiles))
                 Raya()
-                Fila("Practicar matemáticas", { nav.ir(Pantalla.PracticarMate) }, icono = Iconos.PracticarMate, dato = simbolos.conteos.size.takeIf { it > 0 }?.let { "$it símbolos" })
+                Fila("Practicar matemáticas", { nav.ir(Pantalla.PracticarMate) }, icono = Iconos.PracticarMate, dato = simbolos.conteos.size.takeIf { it > 0 }?.let { if (it == 1) "1 símbolo" else "$it símbolos" })
             }
+        }
+    }
+    val guardado: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
             Seccion("Guardado", Modifier.padding(top = 22.dp, bottom = 6.dp))
             Grupo {
                 Fila("Mis trabajos", { nav.ir(Pantalla.Trabajos) }, icono = Iconos.Trabajos, dato = trabajos.size.toString())
@@ -138,6 +120,32 @@ internal fun PantallaInicio() {
                 Raya()
                 Fila("Mis fondos", { nav.ir(Pantalla.Fondos) }, icono = Iconos.Fondo, dato = fondos.size.toString())
             }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val ancha = maxWidth >= 720.dp
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("TypeFlow", style = Tf.t.titular, color = Tf.c.texto, modifier = Modifier.semantics { heading() })
+            }
+            Saludo(n)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                error?.let { Mensaje(it, Modifier.padding(top = 16.dp), error = true) }
+                Spacer(Modifier.height(18.dp))
+                CuatroCaminos(caminos, porFila = if (ancha) 4 else 2)
+            }
+            if (trabajos.isNotEmpty()) {
+                Seccion("Continuar", Modifier.padding(start = 20.dp, end = 8.dp, top = 22.dp), "Ver todos", { nav.ir(Pantalla.Trabajos) })
+                LazyRow(
+                    Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp)
+                ) {
+                    items(trabajos.take(8), key = { it.id }) { t -> HojaReciente(t, n) { nav.ir(if (t.tipo == Tipo.NOTA) Pantalla.Nota else Pantalla.Documento, t.id.toString()) } }
+                }
+            }
+            if (ancha) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) { miLetra(Modifier.weight(1f)); guardado(Modifier.weight(1f)) }
+            else Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { miLetra(Modifier); guardado(Modifier) }
             Spacer(Modifier.height(28.dp))
         }
     }
@@ -160,7 +168,7 @@ private fun Saludo(n: Nucleo) {
         )
         Row(Modifier.fillMaxWidth().clickable { nav.ir(Pantalla.Tipografias) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Escrito con la letra ${nombre.let { if (estilo.tipografia.propia) "«$it»" else "de $it" }} y ${if (tinta.esGrafito) "lápiz ${tinta.nombre}".replace("lápiz Lápiz", "lápiz") else "tinta ${tinta.nombre.lowercase()}"}",
+                "Escrito con la letra ${nombre.let { if (estilo.tipografia.propia) "«$it»" else "de $it" }} y ${nombreTinta(tinta).replaceFirstChar { it.lowercase() }}",
                 style = Tf.t.nota, color = Tf.c.suave, modifier = Modifier.weight(1f)
             )
             Text("Cambiar", style = Tf.t.etiqueta, color = Tf.c.azul)
@@ -218,10 +226,10 @@ private class Camino(val nombre: String, val icono: ImageVector, val ir: () -> U
 
 /** Las cuatro formas de empezar, en una sola superficie dividida como una hoja doblada en cuatro. */
 @Composable
-private fun CuatroCaminos(caminos: List<Camino>) {
+private fun CuatroCaminos(caminos: List<Camino>, porFila: Int) {
     val c = Tf.c
     Column(Modifier.fillMaxWidth().clip(Pieza).background(c.superficie).border(1.dp, c.linea, Pieza)) {
-        caminos.chunked(2).forEachIndexed { i, par ->
+        caminos.chunked(porFila).forEachIndexed { i, par ->
             if (i > 0) Raya()
             Row(Modifier.height(IntrinsicSize.Min)) {
                 par.forEachIndexed { j, k ->
@@ -277,7 +285,7 @@ internal fun PantallaCrear() {
     val nav = LocalNavegador.current
     Column(Modifier.fillMaxSize()) {
         Barra("Crear")
-        Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = ANCHO_MAXIMO.dp).padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Desplazable {
             Grupo {
                 Fila("Texto", { nav.ir(Pantalla.CrearTexto) }, icono = Iconos.Texto, detalle = "Escribe o pega algo y sale con tu letra")
                 Raya()

@@ -54,6 +54,7 @@ import com.typeflow.app.datos.Margenes
 import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Trabajos
 import com.typeflow.app.motor.Motor
+import com.typeflow.app.ui.ANCHO_LECTURA
 import com.typeflow.app.ui.Barra
 import com.typeflow.app.ui.BotonLinea
 import com.typeflow.app.ui.BotonTexto
@@ -88,7 +89,7 @@ internal fun PantallaEscritura(calculo: Boolean) {
         Barra("Ajustes de escritura", { nav.atras() })
         VistaDelEstilo(estilo, calculo, Modifier.fillMaxWidth().height(176.dp))
         Raya()
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Bloque("Tipografía") { ListaTipografias() }
             Bloque("Lápiz y tinta", lleno = true) { SelectorTinta(estilo.tinta, { t -> n.ajustes.cambiarEstilo { it.copy(tinta = t) } }) }
             Bloque("Hoja", lleno = true, accion = "Mis fondos", onAccion = { nav.ir(Pantalla.Fondos) }) { SelectorHoja(estilo.fondo, { f -> n.ajustes.cambiarEstilo { it.copy(fondo = f) } }) }
@@ -105,7 +106,7 @@ internal fun PantallaEscritura(calculo: Boolean) {
 
 @Composable
 private fun Bloque(titulo: String, lleno: Boolean = false, accion: String? = null, onAccion: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().widthIn(max = ANCHO_MAXIMO.dp).padding(top = 20.dp)) {
+    Column(Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().padding(top = 20.dp)) {
         Seccion(titulo, Modifier.padding(start = 20.dp, end = 12.dp, bottom = 6.dp), accion, onAccion)
         Column(if (lleno) Modifier else Modifier.padding(horizontal = 20.dp), content = content)
     }

@@ -455,7 +455,7 @@ private fun ListaRenglones(s: SesionEditor, e: EstadoHoja) {
             val aqui = s.sel?.r == r.i
             Row(
                 Modifier.fillMaxWidth().background(if (aqui) Tf.c.azulTinte else Color.Transparent)
-                    .clickable { if (s.nivel != Nivel.RENGLON) { s.elegir(null); s.cambiarNivel(Nivel.RENGLON) }; s.elegir(Seleccion(Nivel.RENGLON, r.i)); s.vista?.mostrar(r.q[0], r.q[1], r.q[4], r.q[5]) }
+                    .clickable { if (s.nivel != Nivel.RENGLON) { s.elegir(null); s.cambiarNivel(Nivel.RENGLON) }; s.elegir(Seleccion(Nivel.RENGLON, r.i)) }
                     .padding(horizontal = 20.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("${r.i + 1}", style = Tf.t.etiqueta, color = Tf.c.tenue, modifier = Modifier.width(30.dp))

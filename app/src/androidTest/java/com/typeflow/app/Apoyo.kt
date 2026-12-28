@@ -6,9 +6,17 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,6 +26,7 @@ import com.typeflow.app.lienzo.Muestra
 import com.typeflow.app.lienzo.Trazo
 import com.typeflow.app.lienzo.cajaDe
 import com.typeflow.app.motor.Motor
+import com.typeflow.app.pantallas.ALTO_PRACTICA
 import com.typeflow.app.pantallas.Ejercicio
 import com.typeflow.app.pantallas.Practica
 import kotlinx.coroutines.runBlocking
@@ -31,20 +40,46 @@ internal typealias Regla = AndroidComposeTestRule<ActivityScenarioRule<MainActiv
 internal val contexto: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
 internal val nucleo: Nucleo get() = (contexto.applicationContext as TypeflowApp).nucleo
 
-/** Captura de la pantalla completa. Se revisan a ojo después de cada corrida. */
-internal fun captura(nombre: String) {
+/** Foto de la pantalla completa. Se revisan a ojo después de cada corrida. */
+internal fun tomarCaptura(nombre: String) {
     val prefijo = InstrumentationRegistry.getArguments().getString("prefijo").orEmpty()
-    Thread.sleep(350)
     val b = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
     val f = File(File(contexto.filesDir, "capturas").apply { mkdirs() }, "$prefijo$nombre.jpg")
     f.outputStream().use { b.copy(Bitmap.Config.ARGB_8888, false).compress(Bitmap.CompressFormat.JPEG, 90, it) }
 }
 
-internal fun Regla.esperar(que: String, segundos: Int = 40, f: () -> Boolean) = try {
-    waitUntil(segundos * 1000L) { runCatching(f).getOrDefault(false) }
-} catch (e: Throwable) {
-    captura("FALLA_" + que.replace(' ', '_').take(40))
-    throw AssertionError("No llegó: $que", e)
+/** Deja pasar tiempo real con la interfaz al día: en las pruebas, el reloj de Compose solo avanza al sincronizar. */
+internal fun Regla.pausa(ms: Long) {
+    val fin = SystemClock.uptimeMillis() + ms
+    do { waitForIdle(); Thread.sleep(30) } while (SystemClock.uptimeMillis() < fin)
+    waitForIdle()
+}
+
+internal fun Regla.captura(nombre: String, espera: Long = 450) { pausa(espera); tomarCaptura(nombre) }
+
+internal fun Regla.esperar(que: String, segundos: Int = 40, f: () -> Boolean) {
+    try {
+        waitUntil(segundos * 1000L) { runCatching(f).getOrDefault(false) }
+    } catch (e: Throwable) {
+        tomarCaptura("FALLA_" + que.replace(Regex("[^\\p{L}0-9]+"), "_").take(40))
+        throw AssertionError("No llegó: $que", e)
+    }
+    waitForIdle()
+}
+
+/** Pulsa en cuanto el botón aparece y se puede usar, como haría una persona. */
+internal fun Regla.pulsar(que: SemanticsMatcher) {
+    val listo = que and hasClickAction() and isEnabled()
+    esperar("poder pulsar ${que.description}") { onAllNodes(listo).fetchSemanticsNodes().isNotEmpty() }
+    onAllNodes(listo).onFirst().performClick()
+    waitForIdle()
+}
+
+/** La vista de Android que hay debajo de la interfaz: sabe dónde cae cada punto de la hoja. */
+internal fun <T : View> Regla.vista(clase: Class<T>): T {
+    fun buscar(v: View): View? = if (clase.isInstance(v)) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { buscar(g.getChildAt(it)) } }
+    val v = runOnIdle { buscar(activity.window.decorView) } ?: throw AssertionError("No está ${clase.simpleName}")
+    return clase.cast(v)!!
 }
 
 internal fun esperarMotor(segundos: Int = 90) {
@@ -111,7 +146,7 @@ internal fun Regla.dibujarEnPractica(lienzo: SemanticsNodeInteraction, e: Ejerci
     val copia = mano.copia(modelo)
     lienzo.performTouchInput {
         val ancho = cajaDe(modelo)!!.x1
-        val hoja = HojaPractica.paraSigno(ancho, width.toFloat(), height.toFloat(), 104 * density)
+        val hoja = HojaPractica.paraSigno(ancho, width.toFloat(), height.toFloat(), ALTO_PRACTICA.toPx())
         for (t in copia) trazar(hoja.aLienzo(t))
     }
 }

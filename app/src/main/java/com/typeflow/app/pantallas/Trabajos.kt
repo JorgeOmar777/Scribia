@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +40,7 @@ import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Trabajo
 import com.typeflow.app.ui.Barra
 import com.typeflow.app.ui.Campo
+import com.typeflow.app.ui.ConMargenes
 import com.typeflow.app.ui.DialogoConfirmar
 import com.typeflow.app.ui.DialogoTexto
 import com.typeflow.app.ui.Etiqueta
@@ -97,8 +97,9 @@ internal fun RejillaTrabajos(lista: List<Trabajo>, modifier: Modifier = Modifier
     val alcance = rememberCoroutineScope()
     var renombrar by remember { mutableStateOf<Trabajo?>(null) }
     var eliminar by remember { mutableStateOf<Trabajo?>(null) }
-    LazyVerticalGrid(
-        GridCells.Adaptive(150.dp), modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp),
+    // debajo siempre hay una barra o un botón, que ya deja libre la zona de gestos del teléfono
+    ConMargenes(modifier.fillMaxWidth(), arriba = 0.dp, abajo = 28.dp) { margenes -> LazyVerticalGrid(
+        GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = margenes,
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         items(lista, key = { it.id }) { t ->
@@ -122,7 +123,7 @@ internal fun RejillaTrabajos(lista: List<Trabajo>, modifier: Modifier = Modifier
                 }
             }
         }
-    }
+    } }
     renombrar?.let { t -> DialogoTexto("Renombrar", t.titulo, "Título", "Renombrar", { v -> renombrar = null; alcance.launch { n.trabajos.renombrar(t.id, v) } }, { renombrar = null }) }
     eliminar?.let { t ->
         DialogoConfirmar("¿Eliminar «${t.titulo}»?", "Ya no se podrá abrir ni editar. Lo que hayas exportado a tu galería se conserva.", "Eliminar", { eliminar = null; alcance.launch { n.trabajos.eliminar(t.id); avisar("Se eliminó") } }, { eliminar = null })

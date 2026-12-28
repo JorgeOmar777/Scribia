@@ -11,7 +11,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,8 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -74,6 +72,7 @@ import com.typeflow.app.ui.Menu
 import com.typeflow.app.ui.OpcionMenu
 import com.typeflow.app.ui.Panel
 import com.typeflow.app.ui.Pantalla
+import com.typeflow.app.ui.Pie
 import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
@@ -113,8 +112,7 @@ internal fun PantallaNotas() {
         val notas = todos?.filter { it.tipo == Tipo.NOTA } ?: return@Column
         if (notas.isEmpty()) Vacio("Una hoja libre para lo que quieras", "Escribe y dibuja con el dedo o con lápiz táctil. También puedes poner texto con tu propia letra.", Modifier.weight(1f), Iconos.Nota)
         else RejillaTrabajos(notas, Modifier.weight(1f).padding(top = 8.dp))
-        Raya()
-        BotonLapiz("Nueva nota", ::nueva, Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp).testTag("nueva"), Iconos.PaginaNueva, ocupado = creando)
+        Pie { BotonLapiz("Nueva nota", ::nueva, Modifier.weight(1f).testTag("nueva"), Iconos.PaginaNueva, ocupado = creando) }
     }
 }
 
@@ -271,6 +269,16 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
         }
     }
 
+    /** Borra la nota. Espera a que termine lo que esté en curso, para que nada vuelva a escribir en su carpeta. */
+    suspend fun eliminar() {
+        pausa?.cancel()
+        candado.withLock {
+            cambios = false
+            runCatching { Motor.usar { it.callAttr("editor_cerrar", numero) } }
+            n.trabajos.eliminar(nota.id)
+        }
+    }
+
     fun salir() { val s = numero; n.alcance.launch { runCatching { guardar() }; runCatching { Motor.usar { it.callAttr("editor_cerrar", s) } } } }
 
     private fun lanzar(bloque: suspend () -> Unit) { alcance.launch { candado.withLock { seguro(null, bloque) } } }
@@ -389,19 +397,19 @@ private fun Cuaderno(s: SesionNota) {
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                BotonIcono(Iconos.Lapiz, "Escribir", { util = Util.Lapiz }, activo = util == Util.Lapiz)
-                BotonIcono(Iconos.Goma, "Borrar trazos", { util = Util.Goma }, activo = util == Util.Goma)
-                BotonIcono(Iconos.Texto, "Poner texto con mi letra", { util = Util.Texto; avisar("Toca la hoja donde quieras el texto") }, activo = util == Util.Texto)
-                BotonIcono(Iconos.Mover, "Mover la hoja", { util = Util.Mano }, activo = util == Util.Mano)
-                Box(Modifier.width(1.dp).height(28.dp).background(Tf.c.linea))
+            // ocho botones que caben también en un teléfono angosto
+            Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                val m = Modifier.weight(1f)
+                BotonIcono(Iconos.Lapiz, "Escribir", { util = Util.Lapiz }, m, activo = util == Util.Lapiz)
+                BotonIcono(Iconos.Goma, "Borrar trazos", { util = Util.Goma }, m, activo = util == Util.Goma)
+                BotonIcono(Iconos.Texto, "Poner texto con mi letra", { util = Util.Texto; avisar("Toca la hoja donde quieras el texto") }, m, activo = util == Util.Texto)
+                BotonIcono(Iconos.Mover, "Mover la hoja", { util = Util.Mano }, m, activo = util == Util.Mano)
                 Box(
-                    Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(if (paleta) Tf.c.azulTinte else Color.Transparent).clickable { paleta = !paleta }.semantics { contentDescription = "Lápiz, tinta y grosor" },
+                    m.height(48.dp).clip(RoundedCornerShape(12.dp)).background(if (paleta) Tf.c.azulTinte else Color.Transparent).clickable { paleta = !paleta }.semantics { contentDescription = "Lápiz, tinta y grosor" },
                     contentAlignment = Alignment.Center
                 ) { Box(Modifier.size(27.dp).border(1.5.dp, Tf.c.linea, CircleShape).padding(3.5.dp).clip(CircleShape).background(Color(n.tinta(tinta).color))) }
-                Box(Modifier.width(1.dp).height(28.dp).background(Tf.c.linea))
-                BotonIcono(Iconos.Atras, "Hoja anterior", { s.irA(s.pagina - 1) }, habilitado = s.pagina > 0)
-                BotonIcono(if (s.pagina < s.paginas - 1) Iconos.Adelante else Iconos.PaginaNueva, if (s.pagina < s.paginas - 1) "Hoja siguiente" else "Agregar hoja", { if (s.pagina < s.paginas - 1) s.irA(s.pagina + 1) else s.hojaNueva() })
+                BotonIcono(Iconos.Atras, "Hoja anterior", { s.irA(s.pagina - 1) }, m, habilitado = s.pagina > 0)
+                BotonIcono(if (s.pagina < s.paginas - 1) Iconos.Adelante else Iconos.PaginaNueva, if (s.pagina < s.paginas - 1) "Hoja siguiente" else "Agregar hoja", { if (s.pagina < s.paginas - 1) s.irA(s.pagina + 1) else s.hojaNueva() }, m)
             }
         }
     }
@@ -413,7 +421,7 @@ private fun Cuaderno(s: SesionNota) {
     exportar?.let { t -> PanelExportar(t, s.pagina) { exportar = null } }
     if (renombrar) DialogoTexto("Renombrar nota", titulo?.titulo ?: "", "Título", "Renombrar", { v -> renombrar = false; alcance.launch { n.trabajos.renombrar(s.nota.id, v) } }, { renombrar = false })
     if (quitar) DialogoConfirmar(if (s.paginas > 1) "¿Quitar esta hoja?" else "¿Vaciar esta hoja?", if (s.paginas > 1) "Se borra todo lo que tiene y no se puede deshacer." else "Se borra todo lo escrito. Puedes deshacerlo.", if (s.paginas > 1) "Quitar" else "Vaciar", { quitar = false; s.quitarHoja() }, { quitar = false })
-    if (eliminar) DialogoConfirmar("¿Eliminar esta nota?", "Se borran sus ${s.paginas} hojas. Lo que hayas exportado se conserva.", "Eliminar", { eliminar = false; nav.atras(); n.alcance.launch { delay(400); n.trabajos.eliminar(s.nota.id) } }, { eliminar = false })
+    if (eliminar) DialogoConfirmar("¿Eliminar esta nota?", "Se borran sus ${s.paginas} hojas. Lo que hayas exportado se conserva.", "Eliminar", { eliminar = false; nav.atras(); n.alcance.launch { s.eliminar() } }, { eliminar = false })
 }
 
 /** Medio ancho de cada punta en píxeles de la hoja; el mismo que usa el motor al pintar. */

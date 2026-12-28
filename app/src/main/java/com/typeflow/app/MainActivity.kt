@@ -38,6 +38,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -122,6 +123,14 @@ private fun Aplicacion(nav: Navegador) {
     val ancha = LocalConfiguration.current.screenWidthDp >= 720
     val conBarra = nav.actual.pantalla in Pantalla.PESTANAS
 
+    // al salir de una pantalla se olvida lo que tenía a medias; las pestañas y lo que sigue abierto se conservan
+    val visitadas = remember { HashSet<String>() }
+    LaunchedEffect(nav.pila.map { it.clave }) {
+        val abiertas = nav.pila.map { it.clave }.toSet()
+        visitadas += nav.pila.filter { it.visita > 0 }.map { it.clave }
+        (visitadas - abiertas).forEach { guardado.removeState(it); visitadas -= it }
+    }
+
     BackHandler(enabled = nav.pila.size > 1) { nav.atras() }
     CompositionLocalProvider(LocalNavegador provides nav, LocalAvisar provides avisar) {
         Row(Modifier.fillMaxSize().background(Tf.c.fondo)) {
@@ -142,7 +151,7 @@ private fun Aplicacion(nav: Navegador) {
                     ) { d ->
                         guardado.SaveableStateProvider(d.clave) { Box(Modifier.fillMaxSize().background(Tf.c.fondo)) { Contenido(d) } }
                     }
-                    SnackbarHost(avisos, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)) { data ->
+                    SnackbarHost(avisos, Modifier.align(Alignment.BottomCenter).then(if (conBarra) Modifier.padding(bottom = 8.dp) else Modifier.navigationBarsPadding().padding(bottom = 80.dp))) { data ->
                         Snackbar(data, containerColor = Tf.c.texto, contentColor = Tf.c.superficie, shape = RoundedCornerShape(12.dp))
                     }
                 }

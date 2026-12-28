@@ -9,6 +9,7 @@ import com.typeflow.app.datos.Escaneos
 import com.typeflow.app.datos.Exportar
 import com.typeflow.app.datos.Fondo
 import com.typeflow.app.datos.Fondos
+import com.typeflow.app.datos.Respaldo
 import com.typeflow.app.datos.Tipografias
 import com.typeflow.app.datos.Trabajos
 import com.typeflow.app.foto.Escaner
@@ -53,6 +54,7 @@ internal class Nucleo(app: Application) {
     val exportar = Exportar(app, trabajos)
     val generador = Generador(alcance, trabajos, tipografias)
     val escaner = Escaner(alcance, escaneos)
+    val respaldo = Respaldo(app, raiz, base, tipografias, fondos)
 
     private val _incluidas = MutableStateFlow(listOf("Ian", "Jorge"))
     val incluidas: StateFlow<List<String>> = _incluidas
@@ -68,7 +70,9 @@ internal class Nucleo(app: Application) {
     }
 
     init {
-        File(app.filesDir, "typeflow/output").deleteRecursively()       // hojas sueltas de la versión 0.3
+        // hojas sueltas y modelos de lectura local de versiones anteriores, que ya no se usan
+        File(app.filesDir, "typeflow/output").deleteRecursively()
+        File(app.filesDir, "typeflow/htr").deleteRecursively()
         Motor.iniciar(app)
         alcance.launch { tipografias.cargar() }
         alcance.launch { fondos.cargar() }

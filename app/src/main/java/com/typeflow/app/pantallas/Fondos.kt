@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -73,6 +72,7 @@ import com.typeflow.app.ui.BotonLapiz
 import com.typeflow.app.ui.BotonLinea
 import com.typeflow.app.ui.BotonTexto
 import com.typeflow.app.ui.Cargando
+import com.typeflow.app.ui.ConMargenes
 import com.typeflow.app.ui.Deslizador
 import com.typeflow.app.ui.DialogoConfirmar
 import com.typeflow.app.ui.DialogoTexto
@@ -121,8 +121,8 @@ internal fun PantallaFondos() {
 
     Column(Modifier.fillMaxSize()) {
         Barra("Mis fondos", { nav.atras() })
-        LazyVerticalGrid(
-            GridCells.Adaptive(104.dp), Modifier.weight(1f).testTag("fondos"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp),
+        ConMargenes(Modifier.weight(1f), arriba = 0.dp) { margenes -> LazyVerticalGrid(
+            GridCells.Adaptive(104.dp), Modifier.fillMaxSize().testTag("fondos"), contentPadding = margenes,
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -138,7 +138,7 @@ internal fun PantallaFondos() {
             items(propios, key = { it.id }) { f -> TarjetaFondo(f, f.id == estilo.fondo, Modifier.animateItem()) { abierto = f.id } }
             item(span = { GridItemSpan(maxLineSpan) }) { Seccion("Incluidos", Modifier.padding(top = 6.dp)) }
             items(incluidos, key = { it.id }) { f -> TarjetaFondo(f, f.id == estilo.fondo) { abierto = f.id } }
-        }
+        } }
     }
     todos.firstOrNull { it.id == abierto }?.let { f ->
         Panel(f.nombre, { abierto = null }) {
@@ -351,6 +351,7 @@ internal fun PantallaFondoFoto(id: String) {
         val d = JSONObject(viejo.datos.toString())
         runCatching { withContext(Dispatchers.IO) { Fotos.abrir(File(d.getString("imagen")), 2200) } }.onSuccess { b ->
             hoja = b
+            if (!d.has("fase0")) d.put("fase0", d.optDouble("fase", 1 / d.optDouble("renglones", 26.0)))
             datos = d
             area = d.optJSONArray("area")?.let { a -> Cuadro((0 until 4).map { Offset(a.getJSONArray(it).getDouble(0).toFloat(), a.getJSONArray(it).getDouble(1).toFloat()) }) } ?: area
             paso = Paso.Ajuste
@@ -403,6 +404,8 @@ internal fun PantallaFondoFoto(id: String) {
                 if (r.optBoolean("encontrado")) d.put("renglones", r.getDouble("renglones")).put("fase", r.getDouble("fase"))
                 else if (!d.has("renglones")) d.put("renglones", 26.0).put("fase", 1 / 26.0)
             }.onFailure { detectado = false }
+            // de aquí parte «Subir o bajar»: cero es la raya que se encontró
+            d.put("fase0", d.optDouble("fase", 1 / 26.0)).put("impresos", detectado == true)
             datos = d
             paso = Paso.Ajuste
             ocupado = false
@@ -458,8 +461,9 @@ private fun Botones(uno: String, onUno: () -> Unit, dos: String, onDos: () -> Un
 private fun AjustesDeFoto(d: JSONObject, detectado: Boolean?, poner: (Array<out Pair<String, Any>>) -> Unit, onArea: () -> Unit, onFoto: () -> Unit) {
     fun cambia(vararg v: Pair<String, Any>) = poner(v)
     val n = d.optDouble("renglones", 26.0).toFloat()
-    // cuánto está corrida la raya respecto a la letra, en renglones: entre medio arriba y medio abajo
-    val corrida = (((d.optDouble("fase", 1 / 26.0) * n + 0.5) % 1.0) - 0.5).toFloat()
+    val fase0 = d.optDouble("fase0", 1 / 26.0)
+    // cuánto se movió la letra respecto a la raya de la foto, en renglones: medio hacia arriba o medio hacia abajo
+    val corrida = ((d.optDouble("fase", fase0) - fase0) * n).toFloat().coerceIn(-0.5f, 0.5f)
     fun p(k: String, v: Double) = d.optDouble(k, v).toFloat()
     fun pc(v: Float) = "${(v * 100).roundToInt()} %"
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -468,8 +472,15 @@ private fun AjustesDeFoto(d: JSONObject, detectado: Boolean?, poner: (Array<out 
             false -> Mensaje("No vi renglones impresos. Elige cuántos quieres en el área.")
             null -> Unit
         }
-        Deslizador("Renglones en el área", n, 5f..60f, String.format(java.util.Locale("es", "MX"), "%.1f", n), { v -> cambia("renglones" to v.toDouble(), "fase" to ((corrida + 1f) / v).toDouble()) })
-        Deslizador("Subir o bajar", corrida, -0.5f..0.5f, "${(corrida * 100).roundToInt()} %", { v -> cambia("fase" to ((v + 1f) / n).toDouble()) })
+        Deslizador("Renglones en el área", n, 5f..60f, String.format(java.util.Locale("es", "MX"), "%.1f", n), { v ->
+            // con rayas impresas la primera no se mueve al cambiar cuántas hay; sin ellas, el reparto empieza arriba
+            val f0 = if (d.optBoolean("impresos", true)) fase0 else 1.0 / v
+            cambia("renglones" to v.toDouble(), "fase0" to f0, "fase" to f0 + corrida / v)
+        })
+        Deslizador(
+            "Subir o bajar", corrida, -0.5f..0.5f, (corrida * 100).roundToInt().let { if (it == 0) "En la raya" else "${kotlin.math.abs(it)} % más ${if (it < 0) "arriba" else "abajo"}" },
+            { v -> cambia("fase" to fase0 + v / n) }
+        )
         Text("Márgenes dentro del área", style = Tf.t.seccion, color = Tf.c.texto, modifier = Modifier.padding(top = 10.dp))
         Deslizador("Izquierdo", p("izq", 0.02), 0f..0.35f, pc(p("izq", 0.02)), { cambia("izq" to it.toDouble()) })
         Deslizador("Derecho", p("der", 0.02), 0f..0.35f, pc(p("der", 0.02)), { cambia("der" to it.toDouble()) })

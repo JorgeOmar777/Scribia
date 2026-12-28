@@ -30,7 +30,7 @@ internal class LienzoEditor(context: Context) : VistaHoja(context) {
         set(v) { field = v; if (!arrastrando) { soltada = false; dx = 0f; dy = 0f }; invalidate() }
     var puedeArrastrar = true
     var colorMarco = 0xFF2F63AE.toInt()
-        set(v) { field = v; linea.color = v; relleno.color = (v and 0x00FFFFFF) or 0x1A000000; tenue.color = (v and 0x00FFFFFF) or 0x38000000 }
+        set(v) { field = v; linea.color = v; relleno.color = (v and 0x00FFFFFF) or 0x16000000; tenue.color = (v and 0x00FFFFFF) or 0x2C000000 }
 
     var alTocar: (Float, Float) -> Unit = { _, _ -> }
     var alDobleToque: (Float, Float) -> Unit = { _, _ -> }
@@ -49,9 +49,9 @@ internal class LienzoEditor(context: Context) : VistaHoja(context) {
     private var toqueAnterior = 0L
     private val holgura = ViewConfiguration.get(context).scaledTouchSlop
 
-    private val linea = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.8f * densidad; color = colorMarco; strokeJoin = Paint.Join.ROUND }
-    private val relleno = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1A2F63AE }
-    private val tenue = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = densidad; color = 0x382F63AE }
+    private val linea = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * densidad; color = colorMarco; strokeJoin = Paint.Join.ROUND }
+    private val relleno = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x162F63AE }
+    private val tenue = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = densidad; color = 0x2C2F63AE }
     private val suave = Paint(Paint.FILTER_BITMAP_FLAG)
 
     override fun onDraw(canvas: Canvas) {
@@ -65,9 +65,9 @@ internal class LienzoEditor(context: Context) : VistaHoja(context) {
             canvas.drawBitmap(p.silueta, p.zona.x0 + dx, p.zona.y0 + dy, suave)
         }
         canvas.restoreToCount(s)
-        if (!arrastrando) for (q in vecinos) canvas.drawPath(contorno(q, 0f, 0f, 2f), tenue)
+        if (!arrastrando) for (q in vecinos) canvas.drawPath(contorno(q, 0f, 0f, 1f), tenue)
         marco?.let { q ->
-            val c = contorno(q, dx, dy, 5f)
+            val c = contorno(q, dx, dy, 3f)
             canvas.drawPath(c, relleno)
             canvas.drawPath(c, linea)
         }
@@ -105,6 +105,7 @@ internal class LienzoEditor(context: Context) : VistaHoja(context) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
+                detener()
                 x0 = e.x; y0 = e.y; ux = e.x; uy = e.y
                 movio = false
                 enMarco = puedeArrastrar && pieza != null && !soltada && dentroDelMarco(e.x, e.y)
@@ -155,6 +156,12 @@ internal class LienzoEditor(context: Context) : VistaHoja(context) {
     }
 
     override fun performClick(): Boolean { super.performClick(); return true }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        // el panel de abajo crece al elegir algo: lo elegido no debe quedar detrás
+        if (h < oh) marco?.let { asomar(it) }
+    }
 
     /** El movimiento no se pudo hacer: la pieza vuelve a su lugar. */
     fun cancelarArrastre() { soltada = false; dx = 0f; dy = 0f; invalidate() }

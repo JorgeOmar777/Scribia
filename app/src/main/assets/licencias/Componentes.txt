@@ -1,0 +1,11 @@
+TypeFlow usa estos componentes de código abierto:
+
+AndroidX, Jetpack Compose, CameraX y Room, de The Android Open Source Project. Licencia Apache 2.0.
+Kotlin y kotlinx.coroutines, de JetBrains. Licencia Apache 2.0.
+Chaquopy, de Malcolm Smith. Licencia MIT.
+Python, de la Python Software Foundation. Licencia PSF.
+NumPy, de sus desarrolladores. Licencia BSD de 3 cláusulas.
+Pillow, de Jeffrey A. Clark y colaboradores. Licencia MIT-CMU.
+Fira Sans, de Mozilla y Carrois Corporate. SIL Open Font License 1.1 (texto completo en esta misma pantalla).
+
+Los modelos de letra, los iconos, los papeles y las texturas de grafito son diseños propios de TypeFlow, generados por el programa. No se usan fotografías ni imágenes de terceros.
