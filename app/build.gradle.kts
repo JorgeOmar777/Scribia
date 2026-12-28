@@ -5,10 +5,14 @@ plugins {
     id("com.chaquo.python")
 }
 
-val firebaseConfigAvailable = file("google-services.json").isFile
-if (firebaseConfigAvailable) {
-    apply(plugin = "com.google.gms.google-services")
-}
+val typeflowWorkerUrl = providers.gradleProperty("typeflowWorkerUrl")
+    .orElse(providers.environmentVariable("TYPEFLOW_WORKER_URL"))
+    .getOrElse("")
+    .trim()
+    .trimEnd('/')
+val escapedWorkerUrl = typeflowWorkerUrl
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
 
 android {
     namespace = "com.typeflow.app"
@@ -20,7 +24,7 @@ android {
         targetSdk = 36
         versionCode = 12
         versionName = "0.3.0-test"
-        buildConfigField("boolean", "TYPEFLOW_FIREBASE_CONFIGURED", firebaseConfigAvailable.toString())
+        buildConfigField("String", "TYPEFLOW_WORKER_URL", "\"$escapedWorkerUrl\"")
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -51,10 +55,6 @@ chaquopy {
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
-    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
-    implementation("com.google.firebase:firebase-ai")
-    implementation("com.google.firebase:firebase-appcheck-debug")
-    implementation("com.google.firebase:firebase-appcheck-playintegrity")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
