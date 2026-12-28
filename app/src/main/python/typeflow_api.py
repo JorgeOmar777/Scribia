@@ -1,329 +1,525 @@
-"""Small bridge used by Kotlin/Chaquopy. Keeps the v19 rendering engines intact."""
+"""Puente entre la app (Kotlin, vía Chaquopy) y el motor. Todo entra y sale como JSON, bytes o rutas.
+
+Aquí no hay lógica de escritura: solo se traducen peticiones, se guardan archivos y se mantiene abierta
+una sesión de edición a la vez. Nada de lo que hay en este módulo usa internet.
+"""
 from __future__ import annotations
+
+import io
 import json
-import random
+import threading
+import time
 from pathlib import Path
-from types import SimpleNamespace
 
-import escribir
+import numpy as np
+from PIL import Image
+
+import cursiva as C
+import edicion as Ed
 import escena as E
-import matematicas
+import escribir as W
+import fondos as F
+import guias as G
+import layout as L
+import matematicas as M
+import perfiles as P
+import pintor
+import tinta as I
+import trazos as T
 
-BASE = Path(__file__).resolve().parent
-FONTS = BASE / "tipografias"
-
-
-def _glyph_dir(name: str) -> Path:
-    safe = (name or "Ian").strip()
-    candidate = FONTS / safe / "glyphs"
-    if not (candidate / "index.json").is_file():
-        raise ValueError(f"No existe la tipografía '{safe}' en los recursos incluidos.")
-    return candidate
-
-
-def get_typefaces_json() -> str:
-    names = sorted(p.name for p in FONTS.iterdir() if (p / "glyphs" / "index.json").is_file())
-    if "Ian" in names:
-        names.remove("Ian")
-        names.insert(0, "Ian")
-    return json.dumps(names, ensure_ascii=False)
+VERSION_MOTOR = "2.0"
+CALIDAD = 95                 # JPEG de las páginas guardadas; los PNG se pintan de nuevo desde la escena
+_CANDADO = threading.RLock()
 
 
-def _clean_output(out_dir: Path):
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for p in out_dir.glob("typeflow_result*.png"):
+def _js(o) -> str:
+    return json.dumps(o, ensure_ascii=False, separators=(",", ":"))
+
+
+# ------------------------------------------------------------------ catálogos
+def catalogos_json() -> str:
+    """Tipografías incluidas, lápices, tintas y diseños de hoja."""
+    return _js({
+        "motor": VERSION_MOTOR,
+        "tipografias": P.listar_incluidas(),
+        "grafitos": [{"id": "grafito:" + k, "nombre": v["nombre"], "tono": list(v["tono"]), "ancho": v["ancho"]} for k, v in I.GRAFITOS.items()],
+        "tintas": [{"id": "tinta:" + k, "nombre": v["nombre"], "color": list(v["color"])} for k, v in I.TINTAS.items()],
+        "fondos": F.catalogo(),
+    })
+
+
+def diagnostico_json() -> str:
+    import PIL
+    return _js({"motor": VERSION_MOTOR, "numpy": np.__version__, "pillow": PIL.__version__, "tipografias": P.listar_incluidas()})
+
+
+def calentar() -> str:
+    """Prepara lo que se usa siempre (papel, tipografía inicial) para que la primera hoja no tarde."""
+    t = time.monotonic()
+    I._papel()
+    T._vetas()
+    return _js({"ms": int((time.monotonic() - t) * 1000)})
+
+
+# ------------------------------------------------------------------ guías de práctica
+def guias_json(estilo: str) -> str:
+    """Todos los modelos de un estilo: {"a": [[x, y, x, y, ...], ...]} en unidades de guía."""
+    tabla = {"molde": G.MOLDE, "cursiva": G.CURSIVA, "mate": G.MATE}[estilo]
+    return _js({ch: [[round(float(v), 3) for v in q.ravel()] for q in G.modelo(estilo, ch, 0.05)] for ch in tabla})
+
+
+def claves_json() -> str:
+    """Nombre de archivo de cada signo practicable."""
+    signos = set(G.MOLDE) | set(G.CURSIVA) | set(G.MATE)
+    return _js({ch: "rule" if ch == "raya" else L.slug("-" if ch == "−" else ch) for ch in sorted(signos)})
+
+
+def guia_texto_json(texto: str) -> str:
+    """Palabra o frase en cursiva modelo, para verla detrás del lienzo."""
+    ts, ancho = C.recorrido_modelo(texto)
+    return _js({"ancho": round(float(ancho), 3), "trazos": [[round(float(v), 3) for v in q.ravel()] for q in ts]})
+
+
+def analizar_cursiva_json(ruta: str) -> str:
+    """Qué aprendió el motor de las uniones, palabras y frases de un perfil."""
+    with _CANDADO:
+        g = P.abrir({"tipo": "propia", "ruta": ruta})
+        c = W._cursiva_de(g)
+        d = dict(c.informe, inclinacion=round(c.inclinacion, 1), espacio=round(c.espacio / C.XH, 2) if c.espacio else None)
+        d["pares"] = sorted({a + b for a, b in c.uniones})
+        return _js(d)
+
+
+# ------------------------------------------------------------------ generar documentos
+def _limpiar(carpeta: Path):
+    carpeta.mkdir(parents=True, exist_ok=True)
+    for p in list(carpeta.glob("pagina_*.jpg")) + list(carpeta.glob("miniatura.jpg")):
         p.unlink(missing_ok=True)
-    (out_dir / "typeflow_scene.npz").unlink(missing_ok=True)
 
 
-def _result(out_dir: Path, pages: int, missing=None, truncated=False):
-    files = []
-    for i in range(1, pages + 1):
-        name = "typeflow_result.png" if i == 1 else f"typeflow_result_{i}.png"
-        path = out_dir / name
-        if path.exists():
-            files.append(str(path))
-    return json.dumps({
-        "files": files,
-        "pages": len(files),
-        "missing": list(missing or []),
-        "truncated": bool(truncated),
-        "scene": str(out_dir / "typeflow_scene.npz"),
-    }, ensure_ascii=False)
+def _guardar_pagina(esc, p, carpeta: Path) -> str:
+    im = pintor.imagen(esc, p)
+    ruta = carpeta / f"pagina_{p + 1}.jpg"
+    tmp = carpeta / f"_pagina_{p + 1}.tmp"
+    im.save(tmp, "JPEG", quality=CALIDAD, subsampling=0, dpi=(200, 200))
+    tmp.replace(ruta)
+    if p == 0:
+        mini = im.resize((420, max(1, round(420 * im.height / im.width))), Image.Resampling.LANCZOS)
+        mini.save(carpeta / "miniatura.jpg", "JPEG", quality=88)
+    return str(ruta)
 
 
-def generate_text(text: str, typeface: str, paper: str, background: str, ink: str,
-                  seed: int, output_dir: str) -> str:
-    text = (text or "").replace("\r", "")
-    if not text.strip():
+def _resultado(esc, carpeta: Path, paginas, avisos=None) -> str:
+    return _js({"paginas": paginas, "escena": str(carpeta / "escena.npz"), "miniatura": str(carpeta / "miniatura.jpg"),
+                "avisos": avisos or {}, "config": esc.config, "modo": esc.modo, "tinta": esc.tinta})
+
+
+def generar(modo: str, texto: str, config_json: str, carpeta: str, avance=None) -> str:
+    """Genera un documento completo en `carpeta`: escena editable, páginas y miniatura.
+
+    avance: objeto con alAvanzar(página, total); la app lo usa para mostrar el progreso.
+    """
+    texto = (texto or "").replace("\r", "")
+    if not texto.strip():
         raise ValueError("Escribe algo antes de generar.")
-    glyph_dir = _glyph_dir(typeface)
-    out_dir = Path(output_dir)
-    _clean_output(out_dir)
-    fondo = "real" if background == "real" else paper
-    a = SimpleNamespace(
-        semilla=int(seed), tamano=0.62, interlineado=62,
-        espaciado=1.0, espaciado_palabras=1.0,
-        ancho=1700, alto=2200, margen_izq=160, margen_der=90,
-        margen_inf=110, primera_linea=200, tinta=ink,
-    )
-    # Match the exact adjustments in the v19 command-line entry point for real paper.
-    if fondo == "real":
-        a.tamano = 0.95
-        a.interlineado = 90
-    g = escribir.Glifos(str(glyph_dir))
-    engine = escribir.Escritor(g, a)
-    page_layers = engine.renderizar(text)
-    real_order = escribir.secuencia_fondos_reales(a.semilla, len(page_layers)) if fondo == "real" else []
-    scene = E.Escena(ancho=a.ancho, alto=a.alto, fondo=fondo, tinta=ink,
-                     interlineado=a.interlineado, primera_linea=a.primera_linea,
-                     margen_izq=a.margen_izq, semilla=a.semilla, modo="texto")
-    for i, layers in enumerate(page_layers, 1):
-        scene.paginas.append(E.PaginaEscena(
-            capas=layers,
-            semilla=escribir.semilla_de_pagina(a.semilla, i),
-            indice_real=real_order[i - 1] if real_order else 0,
-        ))
-    for i in range(len(page_layers)):
-        dest = out_dir / ("typeflow_result.png" if i == 0 else f"typeflow_result_{i+1}.png")
-        escribir.componer_pagina_escena(scene, i).save(dest, dpi=(200, 200), compress_level=1)
-    E.guardar_escena(scene, out_dir / "typeflow_scene.npz")
-    return _result(out_dir, len(page_layers), sorted(engine.faltan), engine.truncado)
+    with _CANDADO:
+        conf = json.loads(config_json or "{}")
+        esc, avisos = (M.generar if modo == "calculo" else W.generar)(texto, conf)
+        destino = Path(carpeta)
+        _limpiar(destino)
+        E.guardar_escena(esc, destino / "escena.npz")
+        rutas = []
+        for i in range(len(esc.paginas)):
+            rutas.append(_guardar_pagina(esc, i, destino))
+            if avance is not None:
+                avance.alAvanzar(i + 1, len(esc.paginas))
+        return _resultado(esc, destino, rutas, avisos)
 
 
-def generate_math(source: str, typeface: str, paper: str, background: str, ink: str,
-                  seed: int, output_dir: str) -> str:
-    source = (source or "").replace("\r", "")
-    if not source.strip():
-        raise ValueError("Escribe una expresión antes de generar.")
-    glyph_dir = _glyph_dir(typeface)
-    out_dir = Path(output_dir)
-    _clean_output(out_dir)
-    fondo = "real" if background == "real" else paper
-    missing = matematicas.render_to_file(
-        source,
-        out_dir / "typeflow_result.png",
-        fondo=fondo,
-        tinta=ink,
-        seed=int(seed),
-        glyph_dir=str(glyph_dir),
-        escena_ruta=str(out_dir / "typeflow_scene.npz"),
-    )
-    # The existing renderer numbers additional pages with _2, _3, ...
-    matches = [out_dir / "typeflow_result.png"]
-    i = 2
-    while (out_dir / f"typeflow_result_{i}.png").exists():
-        matches.append(out_dir / f"typeflow_result_{i}.png")
-        i += 1
-    return _result(out_dir, len(matches), sorted(missing), False)
+def exportar_png(escena: str, pagina: int, destino: str, escala: float = 1.0) -> str:
+    """Pinta una página sin pérdida; escala 1.5 equivale a 300 puntos por pulgada."""
+    with _CANDADO:
+        esc = E.cargar_escena(escena)
+        ppp = int(round(200 * float(escala)))
+        pintor.imagen(esc, int(pagina), float(escala)).save(destino, "PNG", dpi=(ppp, ppp), compress_level=3)
+        return destino
 
 
-def diagnostics_json() -> str:
-    import numpy
-    from PIL import __version__ as pillow_version
-    return json.dumps({
-        "engine": "Typeflow v19 Python core",
-        "numpy": numpy.__version__,
-        "pillow": pillow_version,
-        "typefaces": json.loads(get_typefaces_json()),
-        "real_paper_photos": len(escribir.fondos_reales()),
-    }, ensure_ascii=False)
-
-# ---------------------------------------------------------------------------
-# Editor de renglones Android: reutiliza el mismo ModeloEdicion de v19.
-import edicion as _edicion
-
-_EDITOR_SCENE = None
-_EDITOR_MODEL = None
-_EDITOR_SCENE_PATH = None
-_EDITOR_SELECTED = None
+def resumen_escena_json(escena: str) -> str:
+    """Datos con los que se hizo un documento guardado."""
+    esc = E.cargar_escena(escena)
+    return _js({"modo": esc.modo, "tinta": esc.tinta, "fondo": esc.fondo, "config": esc.config, "paginas": len(esc.paginas),
+                "texto": "\n".join(r.texto for p in esc.paginas for r in p.renglones)})
 
 
-def _editor_required():
-    if _EDITOR_SCENE is None or _EDITOR_MODEL is None:
-        raise RuntimeError("No hay una hoja abierta en el editor.")
-    return _EDITOR_SCENE, _EDITOR_MODEL
+# ------------------------------------------------------------------ vistas previas (sin papel)
+def _png_transparente(trs, sems, lados, ident, forma, origen=(0, 0)) -> bytes:
+    """Escritura suelta sobre transparente, para tarjetas y vistas en vivo."""
+    perfil = I.datos(ident)
+    graf = ident.startswith("grafito:")
+    P_ = T.rasterizar(trs, forma, origen, I.radio_px(ident), borde=perfil["borde"], veta=perfil.get("veta", 0), bisel=perfil.get("bisel", 0),
+                      semillas=sems, lados=lados)
+    cob, color = (I.deposito_grafito if graf else I.deposito_tinta)(P_, perfil, origen, 5)
+    out = np.empty(forma + (4,), np.uint8)
+    out[..., :3] = np.clip(color, 0, 255)
+    out[..., 3] = np.clip(cob * 255, 0, 255)
+    b = io.BytesIO()
+    Image.fromarray(out).save(b, "PNG", compress_level=1)
+    return b.getvalue()
 
 
-def _editor_state(page: int) -> str:
-    scene, model = _editor_required()
-    p = max(0, min(int(page), model.n_paginas - 1))
-    overlaps = model.encimadas(p)
-    layers = []
-    for i, capa in enumerate(model.capas(p)):
-        x, y = model.posicion(p, i)
-        layers.append({
-            "index": i, "label": model.etiqueta(p, i), "text": capa.texto,
-            "x": int(x), "y": int(y), "w": int(capa.ancho), "h": int(capa.alto),
-            "dx": int(model.desp[p][i][0]), "dy": int(model.desp[p][i][1]),
-            "overlap": i in overlaps,
-        })
-    return json.dumps({
-        "page": p, "pages": model.n_paginas, "width": scene.ancho, "height": scene.alto,
-        "selected": _EDITOR_SELECTED if _EDITOR_SELECTED is not None and _EDITOR_SELECTED < len(layers) else -1,
-        "layers": layers, "overlaps": sorted(int(i) for i in overlaps),
-        "can_undo": model.puede_deshacer(), "can_redo": model.puede_rehacer(),
-        "can_reset": any(tuple(d) != (0, 0) for d in model.desp[p]),
-        "has_changes": model.hay_cambios(),
-    }, ensure_ascii=False)
+def _trazos_de(renglones):
+    trs, sems, lados = [], [], []
+    for r in renglones:
+        for x in r.letras():
+            for k, t in enumerate(x.trazos):
+                trs.append(t); sems.append(x.sem + 101 * k); lados.append(k % 2)
+    return trs, sems, lados
 
 
-def editor_open(scene_path: str) -> str:
-    global _EDITOR_SCENE, _EDITOR_MODEL, _EDITOR_SCENE_PATH, _EDITOR_SELECTED
-    path = Path(scene_path)
-    if not path.is_file():
-        raise FileNotFoundError("No se encontró la escena editable de esta hoja.")
-    _EDITOR_SCENE = E.cargar_escena(path)
-    if not _EDITOR_SCENE.paginas:
-        raise ValueError("La escena no contiene páginas que se puedan editar.")
-    _EDITOR_MODEL = _edicion.ModeloEdicion(_EDITOR_SCENE)
-    _EDITOR_SCENE_PATH = path
-    _EDITOR_SELECTED = None
-    return _editor_state(0)
+def muestra_tipografia(tipografia_json: str, texto: str, tinta: str = "tinta:negro", ancho: int = 900) -> bytes:
+    """PNG transparente con una frase escrita con esa tipografía (b"" si todavía no tiene letras)."""
+    with _CANDADO:
+        tip = json.loads(tipografia_json)
+        conf = W.preparar({"tipografia": tip, "tinta": tinta, "fondo": "blanca", "semilla": 9})
+        conf["geometria"].update(izq=6, der=6, ancho=int(ancho), alto=4000, primera=60)
+        e = W.escritor_de(conf)
+        if e.g.propia and not any(k.startswith(("lower_", "upper_")) for k in e.g.m):
+            return b""
+        pags = e.renderizar(texto)
+        trs, sems, lados = _trazos_de(pags[0])
+        c = T.caja(trs, 4)
+        if c is None:
+            return b""
+        o = (int(c[0]) - 4, int(c[1]) - 4)
+        return _png_transparente(trs, sems, lados, conf["tinta"], (int(c[3]) - o[1] + 8, int(c[2]) - o[0] + 8), o)
 
 
-def editor_state(page: int) -> str:
-    return _editor_state(page)
+def vista_calculo(texto: str, config_json: str) -> bytes:
+    """PNG transparente del cálculo tal como se escribirá; se usa mientras la persona teclea."""
+    if not (texto or "").strip():
+        return b""
+    with _CANDADO:
+        conf = json.loads(config_json or "{}")
+        conf["fondo"] = "blanca"
+        conf.setdefault("semilla", 5)
+        c = W.preparar(conf)
+        r = M.MathRenderer(c)
+        pags = r.render_page(texto.replace("\r", ""))
+        trs, sems, lados = _trazos_de(pags[0])
+        q = T.caja(trs, 4)
+        if q is None:
+            return b""
+        o = (int(q[0]) - 6, int(q[1]) - 6)
+        return _png_transparente(trs, sems, lados, c["tinta"], (int(q[3]) - o[1] + 12, int(q[2]) - o[0] + 12), o)
 
 
-def editor_set_page(page: int) -> str:
-    global _EDITOR_SELECTED
-    _editor_required()
-    _EDITOR_SELECTED = None
-    return _editor_state(page)
+def muestra_tinta(ident: str, texto: str = "Aa", tipografia: str = "Jorge") -> bytes:
+    return muestra_tipografia(_js({"tipo": "incluida", "nombre": tipografia}), texto, ident, 700)
 
 
-def editor_select_index(page: int, index: int) -> str:
-    global _EDITOR_SELECTED
-    _, model = _editor_required()
-    p = int(page)
-    if 0 <= int(index) < len(model.capas(p)):
-        _EDITOR_SELECTED = int(index)
-    else:
-        _EDITOR_SELECTED = None
-    return _editor_state(p)
+# ------------------------------------------------------------------ fondos
+def _jpeg(im: Image.Image, calidad=88) -> bytes:
+    b = io.BytesIO()
+    im.convert("RGB").save(b, "JPEG", quality=calidad)
+    return b.getvalue()
 
 
-def editor_select_at(page: int, x: float, y: float, radio: int = 4) -> str:
-    global _EDITOR_SELECTED
-    _, model = _editor_required()
-    p = int(page)
-    candidates = model.candidatos(p, float(x), float(y), radio=max(2, int(radio)))
-    _EDITOR_SELECTED = model.siguiente_candidato(candidates, _EDITOR_SELECTED)
-    return _editor_state(p)
+def miniatura_fondo(fondo_json: str, ancho: int = 360) -> bytes:
+    with _CANDADO:
+        return _jpeg(F.miniatura(fondo_json, int(ancho)))
 
 
-def editor_move(page: int, index: int, dx: int, dy: int, following: bool = False) -> str:
-    global _EDITOR_SELECTED
-    _, model = _editor_required()
-    p, i = int(page), int(index)
-    if not (0 <= i < len(model.capas(p))):
-        raise IndexError("Selecciona primero un renglón válido.")
-    _EDITOR_SELECTED = i
-    model.empujar(p, i, int(dx), int(dy), bool(following))
-    return _editor_state(p)
+def detectar_renglones_json(fondo_json: str) -> str:
+    with _CANDADO:
+        return _js(F.detectar_renglones(json.loads(fondo_json)))
 
 
-def editor_drag_move(page: int, index: int, dx: int, dy: int, following: bool = False) -> str:
-    """Arrastre táctil: un solo paso de deshacer por gesto."""
-    global _EDITOR_SELECTED
-    _, model = _editor_required()
-    p, i = int(page), int(index)
-    if not (0 <= i < len(model.capas(p))):
-        raise IndexError("No se encontró el renglón que intentaste mover.")
-    before = model.comenzar_cambio(p)
-    model.mover_desde(p, i, before, int(dx), int(dy), bool(following))
-    model.terminar_cambio(p, before)
-    _EDITOR_SELECTED = i
-    return _editor_state(p)
+def muestra_fondo(fondo_json: str, texto: str, ancho: int = 720) -> bytes:
+    """El fondo con unas líneas escritas: enseña cómo cae la letra en el área elegida."""
+    with _CANDADO:
+        esc, _ = W.generar(texto, {"tipografia": {"tipo": "incluida", "nombre": P.PREDETERMINADA}, "fondo": json.loads(fondo_json),
+                                   "tinta": "grafito:2B", "semilla": 8})
+        im = pintor.imagen(esc, 0)
+        return _jpeg(im.resize((int(ancho), max(1, round(ancho * im.height / im.width))), Image.Resampling.LANCZOS))
 
 
-def editor_undo(page: int) -> str:
-    _, model = _editor_required()
-    model.deshacer()
-    return _editor_state(int(page))
+def geometria_json(fondo_json: str) -> str:
+    return _js(F.geometria(json.loads(fondo_json)))
 
 
-def editor_redo(page: int) -> str:
-    _, model = _editor_required()
-    model.rehacer()
-    return _editor_state(int(page))
+# ------------------------------------------------------------------ sesión de edición (documentos y notas)
+class _Sesion:
+    modelo: Ed.ModeloEdicion | None = None
+    ruta: Path | None = None
 
 
-def editor_reset(page: int) -> str:
-    _, model = _editor_required()
-    model.restablecer(int(page))
-    return _editor_state(int(page))
+def _m() -> Ed.ModeloEdicion:
+    if _Sesion.modelo is None:
+        raise RuntimeError("No hay ninguna hoja abierta en el editor.")
+    return _Sesion.modelo
 
 
-def editor_render_preview(page: int, output_path: str) -> str:
-    """Compone la página con los movimientos provisionales, sin cerrar el editor."""
-    scene, model = _editor_required()
-    p = int(page)
-    original = [(c.dx, c.dy) for c in scene.paginas[p].capas]
-    try:
-        for capa, displacement in zip(scene.paginas[p].capas, model.desp[p]):
-            capa.dx, capa.dy = int(displacement[0]), int(displacement[1])
-        image = escribir.componer_pagina_escena(scene, p)
-        dest = Path(output_path)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        image.save(dest, dpi=(200, 200), compress_level=1)
-        return str(dest)
-    finally:
-        for capa, (dx, dy) in zip(scene.paginas[p].capas, original):
-            capa.dx, capa.dy = dx, dy
+def _sel(nivel, r, w, l):
+    return (str(nivel), int(r), int(w), int(l))
 
 
-def editor_render_highlight(page: int, index: int, output_path: str) -> str:
-    """PNG transparente con el renglón seleccionado teñido de naranja, como en v19."""
-    import numpy as np
-    from PIL import Image
-
-    scene, model = _editor_required()
-    p, i = int(page), int(index)
-    layers = model.capas(p)
-    if not 0 <= i < len(layers):
-        raise IndexError("El renglón seleccionado ya no existe.")
-    capa = layers[i]
-    x, y = model.posicion(p, i)
-    h, w = capa.mascara.shape
-    xa, ya = max(0, x), max(0, y)
-    xb, yb = min(scene.ancho, x + w), min(scene.alto, y + h)
-    rgba = np.zeros((scene.alto, scene.ancho, 4), dtype=np.uint8)
-    if xb > xa and yb > ya:
-        alpha = capa.mascara[ya - y:yb - y, xa - x:xb - x]
-        target = rgba[ya:yb, xa:xb]
-        target[..., 0] = 240
-        target[..., 1] = 140
-        target[..., 2] = 0
-        target[..., 3] = alpha
-    dest = Path(output_path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(rgba, "RGBA").save(dest, compress_level=1)
-    return str(dest)
+def _cambio(p, zona, **extra) -> str:
+    return _js(dict(extra, zona=zona, estado=_m().estado(int(p))))
 
 
-def editor_apply() -> str:
-    global _EDITOR_SCENE, _EDITOR_MODEL, _EDITOR_SCENE_PATH, _EDITOR_SELECTED
-    scene, model = _editor_required()
-    changed = model.aplicar_a_escena()
-    out_dir = _EDITOR_SCENE_PATH.parent
-    for p in changed:
-        image = escribir.componer_pagina_escena(scene, p)
-        name = "typeflow_result.png" if p == 0 else f"typeflow_result_{p + 1}.png"
-        image.save(out_dir / name, dpi=(200, 200), compress_level=1)
-    E.guardar_escena(scene, _EDITOR_SCENE_PATH)
-    result = _result(out_dir, len(scene.paginas))
-    _EDITOR_SCENE = None
-    _EDITOR_MODEL = None
-    _EDITOR_SCENE_PATH = None
-    _EDITOR_SELECTED = None
-    return result
+def editor_abrir(escena: str) -> str:
+    with _CANDADO:
+        ruta = Path(escena)
+        if not ruta.is_file():
+            raise FileNotFoundError("No se encontró el documento editable de esta hoja.")
+        _Sesion.modelo, _Sesion.ruta = Ed.ModeloEdicion(E.cargar_escena(ruta)), ruta
+        return _js(_m().estado(0))
 
 
-def editor_cancel() -> None:
-    global _EDITOR_SCENE, _EDITOR_MODEL, _EDITOR_SCENE_PATH, _EDITOR_SELECTED
-    _EDITOR_SCENE = None
-    _EDITOR_MODEL = None
-    _EDITOR_SCENE_PATH = None
-    _EDITOR_SELECTED = None
+def editor_estado(p: int) -> str:
+    with _CANDADO:
+        return _js(_m().estado(int(p)))
+
+
+def editor_pixeles(p: int, x0: int, y0: int, x1: int, y1: int) -> bytes:
+    """RGBA de una zona de la página, tal como quedará al guardar."""
+    with _CANDADO:
+        return pintor.rgba(pintor.pintar(_m().escena, int(p), 1.0, (int(x0), int(y0), int(x1), int(y1))))
+
+
+def editor_silueta(p: int, nivel: str, r: int, w: int, l: int) -> bytes:
+    """PNG transparente de la selección, para verla moverse bajo el dedo."""
+    with _CANDADO:
+        m = _m()
+        sel = _sel(nivel, r, w, l)
+        z = m.zona(m.caja(int(p), sel))
+        base = pintor.grupos(m.escena.paginas[int(p)], m.escena.tinta, m.proy, (0, 0, 1, 1))[1]
+        out = np.zeros((z[3] - z[1], z[2] - z[0], 4), np.float32)
+        por: dict = {}
+        for _, x in m.letras_de(int(p), sel):
+            g = por.setdefault(I.normalizar_id(x.tinta or m.escena.tinta), ([], [], []))
+            for k, t in enumerate(x.trazos):
+                g[0].append(m.proy.trazo(t, base)); g[1].append(x.sem + 101 * k); g[2].append(k % 2)
+        for ident, (trs, sems, lados) in por.items():
+            perfil = I.datos(ident)
+            P_ = T.rasterizar(trs, out.shape[:2], (z[0], z[1]), I.radio_px(ident, base), borde=perfil["borde"], semillas=sems, lados=lados)
+            f = I.deposito_grafito if ident.startswith("grafito:") else I.deposito_tinta
+            cob, color = f(P_, perfil, (z[0], z[1]), m.escena.paginas[int(p)].semilla, base)
+            out[..., :3] = out[..., :3] * (1 - cob[..., None]) + color * cob[..., None]
+            out[..., 3] = np.maximum(out[..., 3], cob * 255)
+        a = np.maximum(out[..., 3:4] / 255.0, 1e-3)
+        out[..., :3] = np.clip(out[..., :3] / a, 0, 255)
+        b = io.BytesIO()
+        Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)).save(b, "PNG", compress_level=1)
+        return b.getvalue()
+
+
+def editor_mover(p, nivel, r, w, l, dx, dy, siguientes=False, empujon=False) -> str:
+    with _CANDADO:
+        z = _m().mover(int(p), _sel(nivel, r, w, l), float(dx), float(dy), bool(siguientes), "empujar" if empujon else "mover")
+        return _cambio(p, z)
+
+
+def editor_reemplazar(p, nivel, r, w, l, texto: str) -> str:
+    with _CANDADO:
+        z = _m().reemplazar(int(p), _sel(nivel, r, w, l), texto)
+        return _cambio(p, z, desborda=_m().desborda(int(p), int(r)), faltan=_faltan())
+
+
+def _faltan():
+    m = _m()
+    e = m._escritor
+    f = set(e.faltan) if e else set()
+    if m._mate:
+        f |= m._mate.missing
+        m._mate.missing = set()
+    if e:
+        e.faltan = set()
+    return sorted(f)
+
+
+def editor_eliminar(p, nivel, r, w, l) -> str:
+    with _CANDADO:
+        return _cambio(p, _m().eliminar(int(p), _sel(nivel, r, w, l)))
+
+
+def editor_color(p, nivel, r, w, l, tinta: str) -> str:
+    with _CANDADO:
+        return _cambio(p, _m().colorear(int(p), _sel(nivel, r, w, l), tinta))
+
+
+def editor_escalar(p, nivel, r, w, l, k) -> str:
+    with _CANDADO:
+        return _cambio(p, _m().escalar(int(p), _sel(nivel, r, w, l), float(k)))
+
+
+def editor_insertar(p, x, y, texto: str, calculo=False, tinta="") -> str:
+    with _CANDADO:
+        z, i = _m().insertar_libre(int(p), float(x), float(y), texto, bool(calculo), tinta or None)
+        return _cambio(p, z, nuevo=i, faltan=_faltan())
+
+
+def editor_insertar_en(p, r, pos, texto: str) -> str:
+    with _CANDADO:
+        z = _m().insertar_en_renglon(int(p), int(r), int(pos), texto)
+        return _cambio(p, z, desborda=_m().desborda(int(p), int(r)), faltan=_faltan())
+
+
+def _historial(p, res) -> str:
+    q, z = res if res else (int(p), None)
+    return _js({"zona": z, "pagina": q, "estado": _m().estado(q)})
+
+
+def editor_deshacer(p) -> str:
+    with _CANDADO:
+        return _historial(p, _m().deshacer())
+
+
+def editor_rehacer(p) -> str:
+    with _CANDADO:
+        return _historial(p, _m().rehacer())
+
+
+def editor_restablecer(p) -> str:
+    with _CANDADO:
+        return _cambio(p, _m().restablecer(int(p)))
+
+
+def editor_guardar() -> str:
+    """Guarda la escena y vuelve a pintar solo las páginas que cambiaron. La sesión sigue abierta."""
+    with _CANDADO:
+        m, ruta = _m(), _Sesion.ruta
+        E.guardar_escena(m.escena, ruta)
+        carpeta = ruta.parent
+        for q in sorted(m.tocadas):
+            if q < len(m.escena.paginas):
+                _guardar_pagina(m.escena, q, carpeta)
+        rutas = []
+        for i in range(len(m.escena.paginas)):
+            r = carpeta / f"pagina_{i + 1}.jpg"
+            rutas.append(str(r) if r.is_file() else _guardar_pagina(m.escena, i, carpeta))
+        m.tocadas.clear()
+        m._deshacer.clear()
+        m._rehacer.clear()
+        texto = "\n".join(r.texto for q in m.escena.paginas for r in q.renglones)
+        d = json.loads(_resultado(m.escena, carpeta, rutas))
+        return _js(dict(d, texto=texto))
+
+
+def editor_cerrar() -> None:
+    with _CANDADO:
+        _Sesion.modelo = _Sesion.ruta = None
+
+
+# ------------------------------------------------------------------ Free Notes
+def nota_crear(carpeta: str, config_json: str) -> str:
+    """Cuaderno nuevo: una hoja vacía con el fondo elegido, en el mismo formato que los documentos."""
+    with _CANDADO:
+        c = W.preparar(json.loads(config_json or "{}"))
+        geo = c["geometria"]
+        esc = E.Escena(int(geo["ancho"]), int(geo["alto"]), c["fondo"], c["tinta"], c["semilla"], "nota", c,
+                       [E.Pagina([], W.semilla_de_pagina(c["semilla"], 1))])
+        destino = Path(carpeta)
+        destino.mkdir(parents=True, exist_ok=True)
+        E.guardar_escena(esc, destino / "escena.npz")
+        return _resultado(esc, destino, [_guardar_pagina(esc, 0, destino)])
+
+
+def nota_pagina_nueva() -> str:
+    """Agrega una hoja al final del cuaderno abierto y pasa a ella."""
+    with _CANDADO:
+        m = _m()
+        n = len(m.escena.paginas) + 1
+        m.escena.paginas.append(E.Pagina([], W.semilla_de_pagina(m.escena.semilla, n)))
+        m.inicial.append(E.Pagina())
+        m.tocadas.add(n - 1)
+        return _js(m.estado(n - 1))
+
+
+def nota_borrar_pagina(p) -> str:
+    with _CANDADO:
+        m, p = _m(), int(p)
+        if len(m.escena.paginas) <= 1:
+            m._registrar(0)
+            m.escena.paginas[0].renglones.clear()
+            return _js(m.estado(0))
+        del m.escena.paginas[p]
+        del m.inicial[p]
+        # el historial de otras páginas ya no apunta a la hoja correcta
+        m._deshacer.clear()
+        m._rehacer.clear()
+        for f in _Sesion.ruta.parent.glob("pagina_*.jpg"):
+            f.unlink(missing_ok=True)
+        m.tocadas = set(range(len(m.escena.paginas)))
+        return _js(m.estado(min(p, len(m.escena.paginas) - 1)))
+
+
+def nota_trazo(p, puntos_json: str, tinta: str, grosor: float = 1.0) -> str:
+    """Agrega un trazo hecho a mano. puntos: [x, y, presión, ms, ...] en píxeles de la imagen."""
+    with _CANDADO:
+        m, p = _m(), int(p)
+        a = np.asarray(json.loads(puntos_json), np.float32).reshape(-1, 4)
+        if len(a) == 0:
+            return _cambio(p, None)
+        ident = I.normalizar_id(tinta)
+        t = np.empty((len(a), 4), np.float32)
+        t[:, :2] = m.proy.a_hoja(a[:, :2]) if not m.proy.identidad else a[:, :2] / m.proy.escala
+        medida = np.all(a[:, 2] >= 0) and float(a[:, 2].std()) > 0.01
+        t[:, 2] = np.clip(a[:, 2], 0.02, 1.0) if medida else np.nan
+        t[:, 3] = float(np.clip(grosor, 0.4, 6.0))
+        if T.largo(t) < 1.5:
+            c = t[:, :2].mean(axis=0)
+            t = T.trazo([[c[0] - 0.8, c[1] - 0.5], [c[0] + 0.8, c[1] + 0.5]], grosor=1.4 * float(grosor))
+        t = T.suavizar(T.remuestrear(t, W.PASO), 1.6)
+        rng = np.random.default_rng([m.escena.semilla, len(m.renglones(p)), len(a)])
+        t = T.fijar(T.presion_natural(t, rng, W.PASO, I.presion_base(ident)))
+        m._registrar(p)
+        letra = E.Letra("", [t], int(rng.integers(1, W.SEMILLA_MAX)), None if ident == m.escena.tinta else ident, "libre")
+        r = E.Renglon("", [E.Palabra("", [letra])], base=float(t[:, 1].max()), x=float(t[:, 0].min()), clase="libre")
+        m.escena.paginas[p].renglones.append(r)
+        return _js({"zona": m.zona(E.caja_letra(letra, 3)), "deshacer": True, "rehacer": False})
+
+
+def nota_borrador(p, puntos_json: str, radio: float) -> str:
+    """Borra los trazos que toca el borrador. puntos: [x, y, ...] en píxeles de la imagen."""
+    with _CANDADO:
+        m, p = _m(), int(p)
+        q = m.proy.a_hoja(np.asarray(json.loads(puntos_json), np.float64).reshape(-1, 2))
+        r = float(radio) / max(float(np.median(m.proy.escala_en(q))), 1e-3)
+        q = T.remuestrear(T.trazo(q), max(1.0, r / 2))[:, :2] if len(q) > 1 else q      # un gesto rápido no deja huecos
+        pag = m.escena.paginas[p]
+        fuera, cajas = [], []
+        for i, ren in enumerate(pag.renglones):
+            if ren.clase != "libre":
+                continue
+            c = E.caja_renglon(ren)
+            if c is None or c[2] < q[:, 0].min() - r or c[0] > q[:, 0].max() + r or c[3] < q[:, 1].min() - r or c[1] > q[:, 1].max() + r:
+                continue
+            pts = np.concatenate([t[:, :2] for x in ren.letras() for t in x.trazos])
+            d = np.hypot(pts[:, None, 0] - q[None, :, 0], pts[:, None, 1] - q[None, :, 1])
+            if float(d.min()) < r:
+                fuera.append(i)
+                cajas.append(c)
+        if not fuera:
+            return _js({"zona": None, "deshacer": bool(m._deshacer), "rehacer": bool(m._rehacer)})
+        m._registrar(p)
+        for i in reversed(fuera):
+            del pag.renglones[i]
+        return _js({"zona": m.zona(*cajas), "deshacer": True, "rehacer": False})
+
+
+def nota_fondo(fondo_json: str) -> str:
+    """Cambia la hoja de todo el cuaderno sin tocar lo escrito."""
+    with _CANDADO:
+        m = _m()
+        f = F.completar(json.loads(fondo_json))
+        geo = F.geometria(f)
+        m.escena.fondo = f
+        m.escena.config["fondo"] = f
+        m.escena.config["geometria"] = {k: round(float(v), 2) for k, v in geo.items()}
+        m.escena.ancho, m.escena.alto = int(geo["ancho"]), int(geo["alto"])
+        m.proy = F.proyeccion(f)
+        m._escritor = m._mate = None
+        m.tocadas = set(range(len(m.escena.paginas)))
+        return _js(m.estado(0))

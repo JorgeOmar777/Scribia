@@ -1,0 +1,30 @@
+name: Verificar TypeFlow
+
+# Comprueba cada avance de la rama de trabajo antes de pasarlo a main. No publica nada.
+on:
+  push:
+    branches: [rediseno-typeflow]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: typeflow-verificacion-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  motor:
+    name: Motor de escritura
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Probar con las mismas versiones que lleva el teléfono
+        run: |
+          python -m pip install -q numpy==1.26.2 Pillow==11.0.0
+          python -m compileall -q app/src/main/python
+          python tools/test_python_core.py

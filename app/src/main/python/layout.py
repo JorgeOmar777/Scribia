@@ -36,7 +36,25 @@ NAMES = {
     "/": "slash", "*": "asterisk", "%": "percent", '"': "quote",
     "´": "acute", "~": "tilde",
 }
+# Símbolos matemáticos que se pueden practicar aparte (no están en las plantillas de Ian y Jorge)
+MATE = {
+    "√": "root", "≤": "le", "≥": "ge", "±": "pm", "∓": "mp", "·": "cdot", "≈": "approx", "≡": "equiv",
+    "∮": "oint", "∂": "partial", "∇": "nabla", "′": "prime", "∑": "sum", "∏": "prod",
+    "→": "to", "←": "from", "↔": "tofrom", "⇒": "implies", "⇔": "iff", "∈": "in", "∉": "notin", "⊂": "subset",
+    "⊆": "subseteq", "∪": "cup", "∩": "cap", "∅": "empty", "∀": "forall", "∃": "exists", "∴": "therefore",
+    "∝": "propto", "⊥": "perp", "∥": "parallel", "∠": "angle", "°": "degree", "…": "dots",
+    "α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "epsilon", "ζ": "zeta", "η": "eta", "θ": "theta",
+    "ι": "iota", "κ": "kappa", "λ": "lambda", "μ": "mu", "ν": "nu", "ξ": "xi", "ρ": "rho", "σ": "sigma",
+    "τ": "tau", "υ": "upsilon", "φ": "phi", "χ": "chi", "ψ": "psi", "ω": "omega",
+    "Γ": "uGamma", "Δ": "uDelta", "Θ": "uTheta", "Λ": "uLambda", "Ξ": "uXi", "Π": "uPi", "Σ": "uSigma",
+    "Φ": "uPhi", "Ψ": "uPsi", "Ω": "uOmega",
+}
+NAMES.update(MATE)
 NAME_TO_CHAR = {v: k for k, v in NAMES.items()}
+
+
+def tiene_slug(ch: str) -> bool:
+    return ch in NAMES or (len(ch) == 1 and ch.isascii() and ch.isalnum())
 
 
 def slug(ch: str) -> str:

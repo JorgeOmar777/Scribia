@@ -1,10 +1,11 @@
-"""Escena editable: cada renglón escrito es una CAPA (su máscara de tinta + su posición en la hoja).
+"""Escena editable: hoja -> renglones -> palabras -> letras, cada letra con sus propios trazos.
 
-Los motores (escribir.py y matematicas.py) arman una Escena en vez de pintar todo en una sola
-imagen; así el botón «Editar» puede mover cada renglón por separado y volver a componer la hoja
-con el mismo fondo y la misma textura de tinta.
+Los motores (escribir.py y matematicas.py) arman una Escena en vez de pintar una imagen. Con eso el
+editor puede tocar un renglón, una palabra o una sola letra y volver a dibujar únicamente esa zona,
+y un trabajo guardado se abre igual aunque la tipografía original cambie o se borre: los trazos y su
+presión van dentro del archivo.
 
-Este módulo no usa tkinter ni escribir.py (solo numpy), para poder probarse solo.
+Todas las coordenadas son píxeles de la hoja plana (1700 de ancho).
 """
 from __future__ import annotations
 
@@ -14,103 +15,162 @@ from pathlib import Path
 
 import numpy as np
 
+import trazos as T
 
-@dataclass
-class Capa:
-    mascara: np.ndarray      # uint8 (alto, ancho): 0 = sin tinta, 255 = tinta completa (recortada al borde de la tinta)
-    x: int                   # esquina superior izquierda en la hoja, tal como salió del motor
-    y: int
-    texto: str = ""          # lo que dice el renglón (solo para mostrarlo en la lista del editor)
-    dx: int = 0              # cuánto lo movió el usuario con «Editar»
-    dy: int = 0
-
-    @property
-    def ancho(self) -> int:
-        return int(self.mascara.shape[1])
-
-    @property
-    def alto(self) -> int:
-        return int(self.mascara.shape[0])
+VERSION = 2
 
 
 @dataclass
-class PaginaEscena:
-    capas: list = field(default_factory=list)
-    semilla: int = 1         # semilla del fondo y del grano de tinta de esta página
-    indice_real: int = 0     # qué fotografía de libreta se usó (solo en «Fondo real»)
+class Letra:
+    ch: str                      # lo que representa: "a", "≥", "raya", "raíz"...
+    trazos: list                 # matrices (n, 4): x, y, presión, grosor (ver trazos.py)
+    sem: int = 1                 # semilla de su textura: al moverla conserva el mismo aspecto
+    tinta: str | None = None     # None = la tinta de la hoja
+    clase: str = "letra"         # letra | union (enlace de cursiva) | marca (rayas, raíces, recuadros) | libre
+    esc: float = 1.0             # cuánto la agrandó o achicó la persona
+
+    def copia(self):
+        return Letra(self.ch, list(self.trazos), self.sem, self.tinta, self.clase, self.esc)
+
+
+@dataclass
+class Palabra:
+    texto: str
+    letras: list = field(default_factory=list)
+
+    def copia(self):
+        return Palabra(self.texto, [x.copia() for x in self.letras])
+
+
+@dataclass
+class Renglon:
+    texto: str
+    palabras: list = field(default_factory=list)
+    base: float = 0.0            # y de la línea base
+    x: float = 0.0               # donde empieza a escribirse
+    cuerpo: float = 1.0          # tamaño relativo de la letra (1 = el de la hoja)
+    clase: str = "texto"         # texto | calculo | libre
+    dx: float = 0.0              # cuánto lo movió la persona (para «Restablecer»)
+    dy: float = 0.0
+
+    def copia(self):
+        return Renglon(self.texto, [p.copia() for p in self.palabras], self.base, self.x, self.cuerpo,
+                       self.clase, self.dx, self.dy)
+
+    def letras(self):
+        return [x for p in self.palabras for x in p.letras]
+
+
+@dataclass
+class Pagina:
+    renglones: list = field(default_factory=list)
+    semilla: int = 1             # papel y grano de esta hoja
+
+    def copia(self):
+        return Pagina([r.copia() for r in self.renglones], self.semilla)
 
 
 @dataclass
 class Escena:
     ancho: int
     alto: int
-    fondo: str               # rayas | cuadros | blanca | real | ruta a una foto
-    tinta: str               # negro | azul | lapiz
-    interlineado: int
-    primera_linea: int
-    margen_izq: int
+    fondo: dict
+    tinta: str
     semilla: int
-    modo: str = "texto"      # texto | calculo
+    modo: str = "texto"          # texto | calculo | nota
+    config: dict = field(default_factory=dict)   # con qué se generó: tipografía, márgenes, tamaños...
     paginas: list = field(default_factory=list)
 
 
-def capa_desde_mascara(mascara: np.ndarray, x: int, y: int, texto: str = "") -> Capa | None:
-    """Crea una capa recortando la máscara al borde de su tinta. None si no tiene nada de tinta."""
-    ys, xs = np.nonzero(mascara)
-    if len(ys) == 0:
+# ------------------------------------------------------------------ cajas
+def caja_letra(l: Letra, margen: float = 2.6):
+    return T.caja(l.trazos, margen)
+
+
+def unir_cajas(cajas):
+    c = [b for b in cajas if b is not None]
+    if not c:
         return None
-    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
-    return Capa(np.ascontiguousarray(mascara[y0:y1, x0:x1]), int(x + x0), int(y + y0), texto)
+    return min(b[0] for b in c), min(b[1] for b in c), max(b[2] for b in c), max(b[3] for b in c)
 
 
-def tinta_de_capas(capas, ancho: int, alto: int) -> np.ndarray:
-    """Junta todas las capas (con su desplazamiento dx, dy) en una sola máscara uint8 de la hoja."""
-    ink = np.zeros((alto, ancho), np.uint8)
-    for c in capas:
-        x0, y0 = c.x + c.dx, c.y + c.dy
-        h, w = c.mascara.shape
-        xa, ya = max(x0, 0), max(y0, 0)
-        xb, yb = min(x0 + w, ancho), min(y0 + h, alto)
-        if xb <= xa or yb <= ya:
-            continue
-        reg = ink[ya:yb, xa:xb]
-        np.maximum(reg, c.mascara[ya - y0:yb - y0, xa - x0:xb - x0], out=reg)
-    return ink
+def caja_palabra(p: Palabra):
+    return unir_cajas(caja_letra(x) for x in p.letras)
+
+
+def caja_renglon(r: Renglon):
+    return unir_cajas(caja_palabra(p) for p in r.palabras)
+
+
+def mover_letra(l: Letra, dx, dy):
+    # en pasos de 1/64 px, que es lo que se guarda: la hoja editada y la reabierta son idénticas
+    l.trazos = T.mover(l.trazos, round(float(dx) * 64) / 64, round(float(dy) * 64) / 64)
 
 
 # ------------------------------------------------------------------ guardar / cargar
 def guardar_escena(escena: Escena, ruta) -> None:
-    """Guarda la escena en un .npz (máscaras comprimidas + un JSON con posiciones y ajustes)."""
+    """Un .npz con todos los puntos en una matriz compacta y la estructura en JSON."""
     ruta = Path(ruta)
-    arrays = {}
-    meta = {
-        "version": 1, "ancho": escena.ancho, "alto": escena.alto, "fondo": escena.fondo,
-        "tinta": escena.tinta, "interlineado": escena.interlineado,
-        "primera_linea": escena.primera_linea, "margen_izq": escena.margen_izq,
-        "semilla": escena.semilla, "modo": escena.modo, "paginas": [],
-    }
-    for p, pag in enumerate(escena.paginas):
-        capas_meta = []
-        for i, c in enumerate(pag.capas):
-            arrays[f"m_{p}_{i}"] = c.mascara
-            capas_meta.append({"x": c.x, "y": c.y, "dx": c.dx, "dy": c.dy, "texto": c.texto})
-        meta["paginas"].append({"semilla": pag.semilla, "indice_real": pag.indice_real, "capas": capas_meta})
-    datos = np.frombuffer(json.dumps(meta, ensure_ascii=False).encode("utf-8"), dtype=np.uint8)
+    pts, cuentas = [], []
+    paginas = []
+    for pag in escena.paginas:
+        rr = []
+        for r in pag.renglones:
+            pp = []
+            for p in r.palabras:
+                ll = []
+                for x in p.letras:
+                    ns = []
+                    for t in x.trazos:
+                        if len(t) == 0:
+                            continue
+                        pts.append(t)
+                        ns.append(len(t))
+                    cuentas += ns
+                    d = {"c": x.ch, "n": len(ns), "s": int(x.sem)}
+                    if x.tinta:
+                        d["t"] = x.tinta
+                    if x.clase != "letra":
+                        d["k"] = x.clase
+                    if x.esc != 1.0:
+                        d["e"] = round(x.esc, 4)
+                    ll.append(d)
+                pp.append({"t": p.texto, "l": ll})
+            rr.append({"t": r.texto, "b": round(r.base, 2), "x": round(r.x, 2), "z": round(r.cuerpo, 4), "k": r.clase,
+                       "dx": round(r.dx, 2), "dy": round(r.dy, 2), "p": pp})
+        paginas.append({"semilla": int(pag.semilla), "renglones": rr})
+    meta = {"version": VERSION, "ancho": escena.ancho, "alto": escena.alto, "fondo": escena.fondo, "tinta": escena.tinta,
+            "semilla": int(escena.semilla), "modo": escena.modo, "config": escena.config, "paginas": paginas}
+    a = np.concatenate(pts) if pts else np.zeros((0, 4), np.float32)
+    xy, pg = T.empacar(a)
     tmp = ruta.with_name(ruta.stem + "_tmp.npz")
-    np.savez_compressed(tmp, meta=datos, **arrays)
-    tmp.replace(ruta)    # se escribe aparte y se renombra: nunca queda un archivo a medias
+    np.savez_compressed(tmp, meta=np.frombuffer(json.dumps(meta, ensure_ascii=False).encode("utf-8"), dtype=np.uint8),
+                        xy=xy, pg=pg, n=np.asarray(cuentas, np.int32))
+    tmp.replace(ruta)            # se escribe aparte y se renombra: nunca queda un archivo a medias
 
 
 def cargar_escena(ruta) -> Escena:
     with np.load(Path(ruta), allow_pickle=False) as z:
         meta = json.loads(bytes(z["meta"]).decode("utf-8"))
-        paginas = []
-        for p, pm in enumerate(meta["paginas"]):
-            capas = []
-            for i, cm in enumerate(pm["capas"]):
-                capas.append(Capa(np.array(z[f"m_{p}_{i}"]), int(cm["x"]), int(cm["y"]),
-                                  cm.get("texto", ""), int(cm.get("dx", 0)), int(cm.get("dy", 0))))
-            paginas.append(PaginaEscena(capas, int(pm["semilla"]), int(pm.get("indice_real", 0))))
-    return Escena(meta["ancho"], meta["alto"], meta["fondo"], meta["tinta"], meta["interlineado"],
-                  meta["primera_linea"], meta["margen_izq"], meta["semilla"],
-                  meta.get("modo", "texto"), paginas)
+        if meta.get("version") != VERSION:
+            raise ValueError("Este documento se guardó con un formato que esta versión no puede abrir.")
+        a = T.desempacar(z["xy"], z["pg"])
+        n = z["n"]
+    cortes = np.concatenate([[0], np.cumsum(n)]).astype(int)
+    i = 0
+    paginas = []
+    for pm in meta["paginas"]:
+        renglones = []
+        for rm in pm["renglones"]:
+            palabras = []
+            for pp in rm["p"]:
+                letras = []
+                for d in pp["l"]:
+                    ts = [a[cortes[j]:cortes[j + 1]].copy() for j in range(i, i + d["n"])]
+                    i += d["n"]
+                    letras.append(Letra(d["c"], ts, d["s"], d.get("t"), d.get("k", "letra"), d.get("e", 1.0)))
+                palabras.append(Palabra(pp["t"], letras))
+            renglones.append(Renglon(rm["t"], palabras, rm["b"], rm["x"], rm["z"], rm["k"], rm["dx"], rm["dy"]))
+        paginas.append(Pagina(renglones, pm["semilla"]))
+    return Escena(meta["ancho"], meta["alto"], meta["fondo"], meta["tinta"], meta["semilla"], meta["modo"],
+                  meta.get("config", {}), paginas)
