@@ -1,6 +1,6 @@
 """Convierte las muestras PNG de Ian y Jorge en trazos vectoriales (línea central + grosor).
 
-Los PNG originales no se tocan. El resultado (glyphs/trazos.json) permite que el motor dibuje
+Los PNG originales (tools/muestras_originales) no se tocan. El resultado (glyphs/trazos.json) permite que el motor dibuje
 esas letras con presión, dirección y grosor de lápiz, igual que las tipografías que crea la persona.
 
 Solo se usa en el equipo de desarrollo (necesita scikit-image, scipy y opencv):
@@ -21,6 +21,7 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter1d, label
 from skimage.morphology import skeletonize
 
+ORIGEN = Path(__file__).resolve().parent / "muestras_originales"          # no se empaquetan en la app
 RAIZ = Path(__file__).resolve().parents[1] / "app/src/main/python/tipografias"
 K = 4          # ampliación previa al esqueleto
 PASO = 1.6     # separación de los puntos finales (px de la muestra original)
@@ -446,7 +447,7 @@ def vectorizar(m: np.ndarray, tipico: float, con_ojo: bool = False):
 
 
 def convertir(nombre: str):
-    base = RAIZ / nombre / "glyphs"
+    base = ORIGEN / nombre / "glyphs"
     idx = json.loads((base / "index.json").read_text(encoding="utf-8"))["glifos"]
     glifos, radios = {}, []
     por_signo = {}

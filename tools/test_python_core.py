@@ -8,6 +8,7 @@ No hay simulaciones del motor: cada prueba genera, edita, guarda y vuelve a abri
 """
 from __future__ import annotations
 
+import io
 import json
 import string
 import sys
@@ -446,6 +447,28 @@ def test_editor_guardar_y_reabrir_igual():
     A.editor_cerrar()
 
 
+def test_documento_sobrevive_a_su_tipografia():
+    """El trabajo lleva copia de su letra: se puede mover de carpeta y borrar el perfil original."""
+    import shutil
+    a = TMP / "autonomo"
+    shutil.copytree(S.molde(TMP / "original", S.Mano(9, ancho=1.2)), a / "tipografia")
+    r = json.loads(A.generar("texto", "Una tarea de ayer", conf(tipografia=propia(a / "tipografia")), str(a)))
+    s = json.loads(A.editor_abrir(r["escena"]))
+    antes = _pix([0, 0, s["ancho"], s["alto"]])
+    A.editor_cerrar()
+    b = TMP / "mudado"
+    shutil.move(str(a), str(b))
+    shutil.rmtree(TMP / "original")
+    s = json.loads(A.editor_abrir(str(b / "escena.npz")))
+    assert np.array_equal(antes, _pix([0, 0, s["ancho"], s["alto"]]))
+    d = json.loads(A.editor_insertar_en(0, 0, 4, "hermosa"))
+    assert d["estado"]["renglones"][0]["t"] == "Una tarea de ayer hermosa"
+    m = A._m()
+    assert not m.escritor().g.prestados and str(m.escritor().g.carpeta) == str(b / "tipografia")
+    A.editor_guardar()
+    A.editor_cerrar()
+
+
 def test_editor_calculo():
     r, s = _abrir(r"x = \frac{1}{2} + 3", "calculo", tipografia=IAN)
     p = s["renglones"][0]["p"]
@@ -596,6 +619,70 @@ def test_varias_paginas_y_vistas_previas():
     guias = json.loads(A.guias_json("molde"))
     assert all(ch in guias for ch in string.ascii_letters + string.digits)
     assert len(json.loads(A.guia_texto_json("cómo estás"))["trazos"]) >= 2
+
+
+def test_exponentes_aprendidos_a_la_medida_de_la_persona():
+    """Quien dibuja sus exponentes chicos y altos los obtiene chicos y altos; las funciones salen de un solo dibujo."""
+    def carpeta(nombre, alto, pie):
+        ruta = S.matematicas(TMP / nombre, S.Mano(5, 0.0, 1.0, 1.0, 0.01), signos=["lim", "subindice"])
+        modelo = [q / 0.6 for q in G.modelo("molde", "2")]
+        ts = [[round(float(v), 3) for x, y in q * alto * 0.6 for v in (x + 1, y - pie, -1, 0)] for q in modelo]
+        (ruta / "muestras/exponente.json").write_text(json.dumps({"clave": "exponente", "muestras": [{"id": str(i), "trazos": ts} for i in range(5)]}))
+        return ruta
+    medidas = {}
+    for nombre, alto, pie in (("exp_chico", 0.42, 1.1), ("exp_grande", 0.80, 0.5)):
+        c = {"tipografia": IAN, "fondo": "blanca", "semilla": 2, "mate": {"simbolos": str(carpeta(nombre, alto, pie))}}
+        esc, _ = M.generar(r"x^2 + \lim_{x \to 0} x_2", c)
+        q = _caja_ch(esc, "2")[0]
+        medidas[nombre] = (q[3] - q[1], esc.paginas[0].renglones[0].base - q[3])
+        assert any(x.ch == "lim" for x in esc.paginas[0].renglones[0].letras()), "la función no usó su dibujo"
+    assert medidas["exp_chico"][0] < 0.75 * medidas["exp_grande"][0], medidas
+    assert medidas["exp_chico"][1] > medidas["exp_grande"][1] + 8, medidas
+
+
+def test_editor_arrastre_y_descartar():
+    """Mientras se arrastra se ven la silueta y el hueco; descartar devuelve la hoja a como se abrió."""
+    r, s = _abrir(tipografia=JORGE)
+    todo = [0, 0, s["ancho"], s["alto"]]
+    antes = _pix(todo)
+    z = json.loads(A.editor_zona_json(0, "palabra", 0, 1, 0))["zona"]
+    hueco = np.frombuffer(A.editor_hueco(0, "palabra", 0, 1, 0), np.uint8).reshape(z[3] - z[1], z[2] - z[0], 4)[..., :3]
+    silueta = Image.open(io.BytesIO(A.editor_silueta(0, "palabra", 0, 1, 0)))
+    assert silueta.size == (z[2] - z[0], z[3] - z[1]) and silueta.mode == "RGBA"
+    con = antes[z[1]:z[3], z[0]:z[2]]
+    a = np.asarray(silueta)[..., 3] > 120
+    assert a.sum() > 200 and hueco[a].mean() > con[a].mean() + 30, "la palabra sigue en su lugar"
+    A.editor_mover(0, "palabra", 0, 1, 0, 60, 30)
+    g = json.loads(A.editor_guardar())
+    st = json.loads(A.editor_estado(0))
+    assert g["texto"] and st["deshacer"] and not st["cambios"], "guardar no debe borrar el historial"
+    A.editor_reemplazar(0, "palabra", 0, 0, 0, "Otra")
+    assert json.loads(A.editor_estado(0))["cambios"]
+    A.editor_descartar()
+    assert np.array_equal(antes, _pix(todo))
+    A.editor_cerrar()
+    A.editor_abrir(r["escena"])
+    assert np.array_equal(antes, _pix(todo)), "lo descartado siguió en el archivo"
+    A.editor_cerrar()
+
+
+def test_vistas_para_la_pantalla():
+    """Las imágenes que la app pinta en vivo: tira sobre papel, garabato de cada punta y muestra del estilo."""
+    b = Image.open(io.BytesIO(A.tira_escrita(json.dumps(JORGE), "Hola, qué tal", "grafito:2B", 640, 1)))
+    a = np.asarray(b)[..., 3]
+    filas = np.flatnonzero(a.max(axis=1) > 100)
+    assert b.size == (640, 84) and 50 < np.percentile(filas, 80) < 66, "la letra no se apoya en la raya"
+    tonos = {}
+    for k in list(I.GRAFITOS) + list(I.TINTAS):
+        ident = ("grafito:" if k in I.GRAFITOS else "tinta:") + k
+        q = np.asarray(Image.open(io.BytesIO(A.muestra_tinta(ident)))).astype(float)
+        m = q[..., 3] > 40
+        tonos[k] = q[m][:, :3].mean()
+        assert m.sum() > 1500, k
+    assert tonos["4B"] < tonos["2B"] < tonos["HB"], tonos
+    for modo, texto in (("texto", "Una línea"), ("calculo", r"x = \frac{1}{2}")):
+        v = Image.open(io.BytesIO(A.vista_estilo(modo, texto, json.dumps({"tipografia": IAN, "fondo": "cuadros", "semilla": 8}), 720, 300)))
+        assert v.size == (720, 300) and np.asarray(v.convert("L")).min() < 140
 
 
 def test_sin_internet():

@@ -1,0 +1,84 @@
+package com.typeflow.app.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+/**
+ * Iconos propios, todos con la misma línea: 24 x 24, trazo de 1.7 con puntas redondas, como hechos con
+ * el mismo lápiz. Los nombres dicen qué representan, no dónde se usan.
+ */
+internal object Iconos {
+    private const val GROSOR = 1.7f
+
+    private fun icono(nombre: String, vararg trazos: String, relleno: String? = null): ImageVector =
+        ImageVector.Builder(nombre, 24.dp, 24.dp, 24f, 24f).apply {
+            trazos.forEach {
+                addPath(
+                    pathData = addPathNodes(it), stroke = SolidColor(Color.Black), strokeLineWidth = GROSOR,
+                    strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round
+                )
+            }
+            relleno?.let { addPath(pathData = addPathNodes(it), fill = SolidColor(Color.Black)) }
+        }.build()
+
+    val Inicio by lazy { icono("inicio", "M4 11.2 L12 4.5 L20 11.2", "M6 9.8 V19.2 H18 V9.8", "M10 19 V14.2 H14 V19") }
+    val Texto by lazy { icono("texto", "M5 6 H19", "M5 10.5 H19", "M5 15 H15", "M5 19.5 H11") }
+    val Calculo by lazy { icono("calculo", "M3.5 13.2 L5.4 12.2 L8.4 19 L12.2 5 H20.5", "M13.6 11 L18.8 17.6", "M18.8 11 L13.6 17.6") }
+    val Nota by lazy { icono("nota", "M4 16.5 C6 9 8.6 8.6 8.8 12 C9 15.4 7.4 18.6 9.6 18.2 C12 17.8 12 11.6 14.4 11.4 C16.6 11.2 14.8 16.6 17 16.4 C18.4 16.2 19 15 20 13.6", "M4 5.5 H20") }
+    val Camara by lazy { icono("camara", "M4 8.2 H7.6 L9.2 5.8 H14.8 L16.4 8.2 H20 V18.6 H4 Z", "M12 10 A3.2 3.2 0 1 0 12 16.4 A3.2 3.2 0 1 0 12 10 Z") }
+    val Escaneo by lazy { icono("escaneo", "M4.5 8.5 V4.5 H8.5", "M15.5 4.5 H19.5 V8.5", "M19.5 15.5 V19.5 H15.5", "M8.5 19.5 H4.5 V15.5", "M8 10 H16", "M8 14 H13") }
+    val Tipografia by lazy { icono("tipografia", "M3.5 18.5 L8.4 6 L13.3 18.5", "M5.2 14.4 H11.6", "M20.3 11.4 V18.5", "M20.3 14.9 A2.9 3.4 0 1 1 20.3 14.8") }
+    val TipografiaNueva by lazy { icono("tipografia_nueva", "M3 18.5 L7.4 6.6 L11.8 18.5", "M4.6 14.6 H10.2", "M17.6 9 V17", "M13.6 13 H21.6") }
+    val Practicar by lazy { icono("practicar", "M4 20 H20", "M6.2 16.4 L7 13 L15.8 4.4 L18.8 7.4 L10 16 Z", "M13.8 6.4 L16.8 9.4") }
+    val PracticarMate by lazy { icono("practicar_mate", "M4 20 H20", "M4.6 8 H10.2", "M7.4 5.2 V10.8", "M4.6 15 H10.2", "M12.6 15.6 L13.2 12.8 L18.6 7.4 L20.8 9.6 L15.4 15 Z") }
+    val Fondo by lazy { icono("fondo", "M6 3.8 H18 V20.2 H6 Z", "M9 3.8 V20.2", "M11 8 H18", "M11 12 H18", "M11 16 H18") }
+    val Trabajos by lazy { icono("trabajos", "M8 7.2 H18.5 V20 H8 Z", "M5.5 16.8 V4 H15.5", "M11 11.4 H15.6", "M11 15 H15.6") }
+    val Ajustes by lazy { icono("ajustes", "M4 7.5 H12.6", "M17.4 7.5 H20", "M15 5.1 A2.4 2.4 0 1 0 15 9.9 A2.4 2.4 0 1 0 15 5.1 Z", "M4 16.5 H6.6", "M11.4 16.5 H20", "M9 14.1 A2.4 2.4 0 1 0 9 18.9 A2.4 2.4 0 1 0 9 14.1 Z") }
+    val Crear by lazy { icono("crear", "M12 5 V19", "M5 12 H19") }
+    val Atras by lazy { icono("atras", "M14.5 5.5 L8 12 L14.5 18.5") }
+    val Adelante by lazy { icono("adelante", "M9.5 5.5 L16 12 L9.5 18.5") }
+    val Abajo by lazy { icono("abajo", "M5.5 9.5 L12 16 L18.5 9.5") }
+    val Arriba by lazy { icono("arriba", "M5.5 14.5 L12 8 L18.5 14.5") }
+    val Cerrar by lazy { icono("cerrar", "M6.5 6.5 L17.5 17.5", "M17.5 6.5 L6.5 17.5") }
+    val Listo by lazy { icono("listo", "M5 12.6 L10 17.5 L19.5 7") }
+    val Mas by lazy { icono("mas", relleno = "M12 4.3 a1.5 1.5 0 1 0 0.01 0 Z M12 10.5 a1.5 1.5 0 1 0 0.01 0 Z M12 16.7 a1.5 1.5 0 1 0 0.01 0 Z") }
+    val Editar by lazy { icono("editar", "M5 19 L5.8 15.4 L16 5.2 L18.8 8 L8.6 18.2 Z", "M14 7.2 L16.8 10") }
+    val Renombrar by lazy { icono("renombrar", "M4 17.5 H20", "M8 13.6 L11.4 5.6 L14.8 13.6", "M9.2 11 H13.6") }
+    val Duplicar by lazy { icono("duplicar", "M9 9 H19 V19.5 H9 Z", "M15 6.2 V4.5 H5 V15 H6.4") }
+    val Eliminar by lazy { icono("eliminar", "M5 7.2 H19", "M9.4 7 V4.8 H14.6 V7", "M7 7.2 L7.8 19.5 H16.2 L17 7.2", "M10.4 10.6 V16", "M13.6 10.6 V16") }
+    val Compartir by lazy { icono("compartir", "M12 15 V4.4", "M8 8 L12 4.2 L16 8", "M6.4 11.4 H5 V19.8 H19 V11.4 H17.6") }
+    val Descargar by lazy { icono("descargar", "M12 4.5 V15", "M8 11.4 L12 15.4 L16 11.4", "M5 19.2 H19") }
+    val Copiar by lazy { icono("copiar", "M8.5 8 H18.5 V20 H8.5 Z", "M5.5 16 V4.5 H15") }
+    val Deshacer by lazy { icono("deshacer", "M8 5.5 L4.5 9 L8 12.5", "M4.8 9 H14 A4.8 4.8 0 0 1 14 18.6 H9") }
+    val Rehacer by lazy { icono("rehacer", "M16 5.5 L19.5 9 L16 12.5", "M19.2 9 H10 A4.8 4.8 0 0 0 10 18.6 H15") }
+    val Goma by lazy { icono("goma", "M8.6 19 L4.4 14.8 L13.8 5.4 L19.6 11.2 L11.8 19 Z", "M9.2 10 L15 15.8", "M8.6 19 H20") }
+    val Lapiz by lazy { icono("lapiz", "M4.6 19.4 L6 14.6 L16.4 4.2 L19.8 7.6 L9.4 18 Z", "M6 14.6 L9.4 18") }
+    val Gota by lazy { icono("gota", "M12 4 C15.4 8.2 17.6 11 17.6 14 A5.6 5.6 0 0 1 6.4 14 C6.4 11 8.6 8.2 12 4 Z") }
+    val Tamano by lazy { icono("tamano", "M4 18 L8 8 L12 18", "M5.5 14.6 H10.5", "M17.5 6 V18", "M15 8.6 L17.5 6 L20 8.6", "M15 15.4 L17.5 18 L20 15.4") }
+    val Margenes by lazy { icono("margenes", "M5 4 H19 V20 H5 Z", "M8.6 7.6 H15.4 V16.4 H8.6 Z") }
+    val Renglon by lazy { icono("renglon", "M3.5 8 H20.5 V16 H3.5 Z", "M6.5 12 H17.5") }
+    val Palabra by lazy { icono("palabra", "M3.5 12 H5", "M7.5 8 H16.5 V16 H7.5 Z", "M10 12 H14", "M19 12 H20.5") }
+    val Glifo by lazy { icono("glifo", "M7.5 5.5 H16.5 V18.5 H7.5 Z", "M10 15.4 L12 8.8 L14 15.4", "M10.7 13.2 H13.3") }
+    val Insertar by lazy { icono("insertar", "M4 6.5 H14", "M4 12 H10", "M4 17.5 H9", "M17 11.5 V20", "M12.8 15.8 H21.2") }
+    val Galeria by lazy { icono("galeria", "M4 5 H20 V19 H4 Z", "M4 15.6 L9 11 L13 14.8 L16 12.4 L20 15.8", "M15.4 7.8 A1.3 1.3 0 1 0 15.41 7.8 Z") }
+    val Recortar by lazy { icono("recortar", "M7 3.5 V17 H20.5", "M3.5 7 H17 V20.5") }
+    val Girar by lazy { icono("girar", "M18.6 9 A7.4 7.4 0 1 0 19.4 13.4", "M19 4.6 V9.2 H14.4") }
+    val Ver by lazy { icono("ver", "M3 12 C6 7.2 9 5.6 12 5.6 C15 5.6 18 7.2 21 12 C18 16.8 15 18.4 12 18.4 C9 18.4 6 16.8 3 12 Z", "M12 9.2 A2.8 2.8 0 1 0 12 14.8 A2.8 2.8 0 1 0 12 9.2 Z") }
+    val Aviso by lazy { icono("aviso", "M12 4.5 L20.5 19 H3.5 Z", "M12 10 V14", relleno = "M12 15.6 a0.95 0.95 0 1 0 0.01 0 Z") }
+    val Info by lazy { icono("info", "M12 4 A8 8 0 1 0 12 20 A8 8 0 1 0 12 4 Z", "M12 11 V16", relleno = "M12 7.2 a1 1 0 1 0 0.01 0 Z") }
+    val Buscar by lazy { icono("buscar", "M10.6 4.6 A6 6 0 1 0 10.6 16.6 A6 6 0 1 0 10.6 4.6 Z", "M15 15 L20 20") }
+    val Reiniciar by lazy { icono("reiniciar", "M5.4 9 A7.4 7.4 0 1 1 4.6 13.4", "M5 4.6 V9.2 H9.6") }
+    val Sol by lazy { icono("sol", "M12 8 A4 4 0 1 0 12 16 A4 4 0 1 0 12 8 Z", "M12 3 V4.8", "M12 19.2 V21", "M3 12 H4.8", "M19.2 12 H21", "M5.6 5.6 L6.9 6.9", "M17.1 17.1 L18.4 18.4", "M5.6 18.4 L6.9 17.1", "M17.1 6.9 L18.4 5.6") }
+    val Raiz by lazy { icono("raiz", "M3.5 13.6 L6 12.2 L9.4 19 L13 5 H20.5") }
+    val Recuadro by lazy { icono("recuadro", "M4 6.5 H20 V17.5 H4 Z", "M8 12 H16") }
+    val Subrayado by lazy { icono("subrayado", "M7 11 H17", "M4 17.5 H20") }
+    val Pagina by lazy { icono("pagina", "M6 4 H14.5 L18 7.5 V20 H6 Z", "M14.2 4.2 V7.8 H17.8") }
+    val PaginaNueva by lazy { icono("pagina_nueva", "M18 11 V7.5 L14.5 4 H6 V20 H11", "M17 14.4 V21", "M13.7 17.7 H20.3") }
+    val Mover by lazy { icono("mover", "M12 4 V20", "M4 12 H20", "M9.6 6.4 L12 4 L14.4 6.4", "M9.6 17.6 L12 20 L14.4 17.6", "M6.4 9.6 L4 12 L6.4 14.4", "M17.6 9.6 L20 12 L17.6 14.4") }
+    val Precision by lazy { icono("precision", "M12 3.5 V8", "M12 16 V20.5", "M3.5 12 H8", "M16 12 H20.5", "M12 10.4 A1.6 1.6 0 1 0 12 13.6 A1.6 1.6 0 1 0 12 10.4 Z") }
+}

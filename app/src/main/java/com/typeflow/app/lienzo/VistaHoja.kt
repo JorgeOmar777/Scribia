@@ -1,0 +1,126 @@
+package com.typeflow.app.lienzo
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
+import android.view.MotionEvent
+import android.view.View
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Una hoja que se puede recorrer: se acomoda al ancho, se acerca con dos dedos y se desplaza sin
+ * salirse. De aquí parten el lienzo de escritura y el editor. Las coordenadas que entregan son siempre
+ * píxeles de la hoja, sin importar cuánto se haya acercado.
+ */
+internal abstract class VistaHoja(context: Context) : View(context) {
+    protected var hoja: Bitmap? = null
+        private set
+    protected val aPantalla = Matrix()
+    protected val aHoja = Matrix()
+    protected var escala = 1f
+        private set
+    protected val densidad: Float = resources.displayMetrics.density
+
+    protected var pellizco = false
+    private var fx = 0f
+    private var fy = 0f
+    private var separacion = 1f
+    private val pinturaHoja = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+
+    /** Muestra otra hoja. El acercamiento se conserva si mide lo mismo que la anterior. */
+    fun ponerHoja(b: Bitmap?) {
+        if (b === hoja) return
+        val nueva = b != null && (hoja == null || hoja!!.width != b.width || hoja!!.height != b.height)
+        hoja = b
+        if (nueva) ajustar()
+        invalidate()
+    }
+
+    /** Cambia solo un pedazo de la hoja: lo que acaba de pintar el motor. */
+    fun parchar(b: Bitmap, x: Int, y: Int) {
+        val h = hoja ?: return
+        Canvas(h).drawBitmap(b, x.toFloat(), y.toFloat(), Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) })
+        invalidate()
+    }
+
+    /** Acomoda la hoja al ancho de la pantalla, empezando por arriba. */
+    fun ajustar() {
+        val h = hoja ?: return
+        if (width == 0 || height == 0) return
+        val completa = min(width.toFloat() / h.width, height.toFloat() / h.height)
+        val k = min(width.toFloat() / h.width, completa * 1.7f)
+        aPantalla.reset()
+        aPantalla.postScale(k, k)
+        aPantalla.postTranslate((width - h.width * k) / 2f, max(0f, (height - h.height * k) / 2f))
+        limitar()
+    }
+
+    /** Acerca la zona dada (en píxeles de la hoja) si quedó fuera de la vista. */
+    fun mostrar(x0: Float, y0: Float, x1: Float, y1: Float) {
+        val r = RectF(x0, y0, x1, y1)
+        aPantalla.mapRect(r)
+        val m = 24 * densidad
+        val dx = if (r.width() > width - 2 * m) 0f else if (r.left < m) m - r.left else if (r.right > width - m) width - m - r.right else 0f
+        val dy = if (r.top < m) m - r.top else if (r.bottom > height - m) height - m - r.bottom else 0f
+        if (dx != 0f || dy != 0f) desplazar(dx, dy)
+    }
+
+    protected fun desplazar(dx: Float, dy: Float) {
+        aPantalla.postTranslate(dx, dy)
+        limitar()
+    }
+
+    private fun limitar() {
+        val h = hoja ?: return
+        val r = RectF(0f, 0f, h.width.toFloat(), h.height.toFloat())
+        aPantalla.mapRect(r)
+        val dx = if (r.width() <= width) (width - r.width()) / 2f - r.left else if (r.left > 0) -r.left else if (r.right < width) width - r.right else 0f
+        val dy = if (r.height() <= height) (height - r.height()) / 2f - r.top else if (r.top > 0) -r.top else if (r.bottom < height) height - r.bottom else 0f
+        aPantalla.postTranslate(dx, dy)
+        escala = aPantalla.mapRadius(1f)
+        aPantalla.invert(aHoja)
+        invalidate()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        // al abrirse el teclado o un panel solo cambia el alto: la hoja no debe saltar
+        if (hoja != null) { if (w != ow || escala == 1f) ajustar() else limitar() }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        hoja?.let { canvas.drawBitmap(it, aPantalla, pinturaHoja) }
+    }
+
+    protected fun empezarPellizco(e: MotionEvent) {
+        pellizco = true
+        fx = (e.getX(0) + e.getX(1)) / 2
+        fy = (e.getY(0) + e.getY(1)) / 2
+        separacion = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)).coerceAtLeast(1f)
+        invalidate()
+    }
+
+    protected fun seguirPellizco(e: MotionEvent) {
+        val h = hoja ?: return
+        val x = (e.getX(0) + e.getX(1)) / 2
+        val y = (e.getY(0) + e.getY(1)) / 2
+        val s = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)).coerceAtLeast(1f)
+        val minima = min(width.toFloat() / h.width, height.toFloat() / h.height)
+        val k = (escala * s / separacion).coerceIn(minima, max(minima * 8, 4f)) / escala
+        aPantalla.postScale(k, k, x, y)
+        aPantalla.postTranslate(x - fx, y - fy)
+        fx = x
+        fy = y
+        separacion = s
+        limitar()
+    }
+
+    protected fun enHoja(x: Float, y: Float): FloatArray = floatArrayOf(x, y).also { aHoja.mapPoints(it) }
+}

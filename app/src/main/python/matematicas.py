@@ -296,6 +296,15 @@ class MathRenderer:
         m = self.simbolos.m[slug][self.simbolos.elegir(slug, self.rng)]
         return m.escalada(self.cap / (G.ASC * P.XH_REF))
 
+    def _colocacion(self, cual, minimo, maximo):
+        """Tamaño y altura del pie (en alturas de «a») con que la persona pone sus exponentes o subíndices."""
+        ms = self.simbolos.m.get(cual) if self.simbolos is not None else None
+        if not ms:
+            return None
+        m = ms[self.simbolos.elegir(cual, self.rng)]
+        return (float(np.clip((m.h - 2 * P.R_NOM) / (G.ASC * P.XH_REF), 0.32, 0.95)),
+                float(np.clip((m.base - m.h + P.R_NOM) / P.XH_REF, minimo, maximo)))
+
     def _modelo(self, ch):
         """Forma de respaldo de guias.py, con el pulso irregular de una mano."""
         ts = G.modelo("mate", ch)
@@ -372,6 +381,10 @@ class MathRenderer:
     # --- composición -----------------------------------------------------------------------------------
     def text_box(self, text, scale, matem=True) -> Box:
         es = self.escritor
+        propia = self._propio(text) if text in G.PALABRAS else None
+        if propia is not None:
+            q = propia.escalada(scale * (1 + self.rng.uniform(-0.03, 0.03)))
+            return self._caja(text, q.trazos, q.w, q.h, q.base)
         if es.cursiva is not None and len(text) > 1 and all(W._es_letra_cursiva(c) for c in text):
             pz = es.palabra(text)                      # una palabra dentro del cálculo sale enlazada
             k = self.k_texto * scale
@@ -545,8 +558,10 @@ class MathRenderer:
         base = (self._operador(nombre, scale) if op else None) or self.render_node(nb, scale, nivel + 1)
         pilar = nombre in CON_LIMITES or nombre in ("∑", "∏")
         ks = scale * (.60 if pilar else .66)
-        sup = self.render_node(nsup, ks, nivel + 1) if nsup else None
-        sub = self.render_node(nsub, ks, nivel + 1) if nsub else None
+        c_sup = self._colocacion("exponente", 0.0, 1.7) if nsup and not (pilar or op) else None
+        c_sub = self._colocacion("subindice", -1.5, 0.3) if nsub and not (pilar or op) else None
+        sup = self.render_node(nsup, scale * c_sup[0] if c_sup else ks, nivel + 1) if nsup else None
+        sub = self.render_node(nsub, scale * c_sub[0] if c_sub else ks, nivel + 1) if nsub else None
         if pilar:                                        # arriba y abajo
             gap = 0.16 * self.xh * scale
             w = max(b.w for b in (base, sup, sub) if b)
@@ -575,14 +590,15 @@ class MathRenderer:
                 w, h = max(w, x_sub + sub.w), max(h, y + sub.h)
             return Box(w, h, top + base.base, elems)
         alto_x = min(base.base, max(self.xh * scale, base.base * .78))
-        top = max(0.0, (sup.h + 0.42 * alto_x - base.base) if sup else 0.0)
+        pie = 0.42 * alto_x if c_sup is None else c_sup[1] * self.xh * scale + 0.6 * (alto_x - self.xh * scale)
+        top = max(0.0, (sup.h + pie - base.base) if sup else 0.0)
         elems, w, h = base.mover(0, top), base.w, top + base.h
         if sup:
-            y = top + base.base - 0.42 * alto_x - sup.h
+            y = top + base.base - pie - sup.h
             elems += sup.mover(base.w + 2, max(0.0, y))
             w = max(w, base.w + 2 + sup.w)
         if sub:
-            y = top + base.base - 0.30 * sub.h
+            y = top + base.base - (0.30 * sub.h if c_sub is None else c_sub[1] * self.xh * scale + sub.h)
             elems += sub.mover(base.w + 2, y)
             w, h = max(w, base.w + 2 + sub.w), max(h, y + sub.h)
         return Box(w + 3, h, top + base.base, elems)
@@ -868,7 +884,7 @@ class MathRenderer:
                 grupos.setdefault(e.grupo, []).append(E.Letra(e.ch, ts, self.rng.randrange(1, W.SEMILLA_MAX), clase=e.clase))
         for g in sorted(grupos):
             letras = grupos[g]
-            r.palabras.append(E.Palabra("".join(l.ch if len(l.ch) == 1 else "" for l in letras), letras))
+            r.palabras.append(E.Palabra("".join(l.ch if len(l.ch) == 1 or l.ch in G.PALABRAS else "" for l in letras), letras))
         return r
 
     def render_page(self, source) -> list:

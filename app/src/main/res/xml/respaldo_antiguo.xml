@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="file" path="typeflow/tipografias" />
+    <include domain="file" path="typeflow/simbolos" />
+    <include domain="file" path="typeflow/fondos" />
+    <include domain="sharedpref" path="typeflow.xml" />
+</full-backup-content>

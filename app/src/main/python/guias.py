@@ -258,6 +258,15 @@ MATE = {
     "Ω": ["0,.02 .42,.02! .1,.6 .14,1.4 .7,1.9 1.26,1.4 1.3,.6 .98,.02! 1.4,.02"],
 }
 
+# Lo que se escribe chico o en grupo. Se practica junto a una letra de referencia, para que el motor
+# aprenda también el tamaño y la altura a la que cada quien pone sus exponentes.
+#   clave: (referencia, [(signo de molde, escala, x, altura del pie sobre la línea base)])
+COLOCADOS = {
+    "exponente": ("x", [("2", 0.6, 0.95, 0.62)]),
+    "subindice": ("x", [("1", 0.6, 1.0, -0.70)]),
+}
+PALABRAS = ("lim", "sen", "cos", "tan", "log", "ln")
+
 _ARCO = re.compile(r"o\(([^)]*)\)(!?)")
 _CACHE: dict = {}
 
@@ -317,6 +326,16 @@ def modelo(estilo: str, signo: str, paso: float = 0.03) -> list:
         if espec is None and estilo == "mate":
             espec = MOLDE.get(signo)
         res = [_leer(e, paso) for e in espec] if espec else []
+        if estilo == "mate" and signo in COLOCADOS:
+            for ch, k, x, pie in COLOCADOS[signo][1]:
+                res += [q * k + [x, -pie] for q in modelo("molde", ch, paso)]
+        elif estilo == "mate" and signo in PALABRAS:
+            x = 0.0
+            for ch in signo:
+                ts = modelo("molde", ch, paso)
+                izq = min(float(q[:, 0].min()) for q in ts)
+                res += [q + [x - izq, 0] for q in ts]
+                x += max(float(q[:, 0].max()) for q in ts) - izq + 0.32
         if estilo == "cursiva":
             for q in res:
                 q[:, 0] -= INCLINACION * q[:, 1]

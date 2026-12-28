@@ -117,7 +117,7 @@ def palabra_escrita(texto, separacion=1.0):
 def matematicas(carpeta, mano: Mano, por_signo=5, signos=None):
     carpeta = Path(carpeta)
     _perfil(carpeta, "Símbolos", "mate")
-    for ch in signos or list(G.MATE):
-        clave = "rule" if ch == "raya" else L.slug("-" if ch == "−" else ch)
+    for ch in signos or list(G.MATE) + list(G.COLOCADOS) + list(G.PALABRAS):
+        clave = "rule" if ch == "raya" else ch if ch in G.COLOCADOS or ch in G.PALABRAS else L.slug("-" if ch == "−" else ch)
         _guardar(carpeta, clave, [mano.muestra(G.modelo("mate", ch), i) for i in range(por_signo)])
     return carpeta

@@ -34,7 +34,9 @@ class ModeloEdicion:
         self.escena = escena
         self.proy = F.proyeccion(escena.fondo)
         self.inicial = [p.copia() for p in escena.paginas]
+        self.hojas_al_abrir = len(self.inicial)
         self.tocadas: set = set()
+        self.guardada = False              # ya se escribió al menos una vez en esta sesión
         self._deshacer: list = []
         self._rehacer: list = []
         self._ultimo = None                # (acción, selección, tiempo)
@@ -138,7 +140,15 @@ class ModeloEdicion:
         return self._saltar(self._rehacer, self._deshacer)
 
     def hay_cambios(self):
-        return bool(self.tocadas) and bool(self._deshacer)
+        return bool(self.tocadas) and (bool(self._deshacer) or self.guardada)
+
+    def descartar(self):
+        """Deja la hoja como estaba al abrir el editor."""
+        del self.inicial[self.hojas_al_abrir:]
+        self.escena.paginas[:] = [p.copia() for p in self.inicial]
+        self._deshacer.clear()
+        self._rehacer.clear()
+        self.tocadas = set(range(self.n_paginas)) if self.guardada else set()
 
     # ------------------------------------------------------------------ mover
     def _delta(self, c, dx, dy):

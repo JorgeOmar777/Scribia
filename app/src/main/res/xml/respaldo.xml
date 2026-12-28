@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El respaldo de Android guarda lo que cuesta volver a hacer: letras, símbolos, hojas propias, historial y ajustes. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="typeflow/tipografias" />
+        <include domain="file" path="typeflow/simbolos" />
+        <include domain="file" path="typeflow/fondos" />
+        <include domain="sharedpref" path="typeflow.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="typeflow" />
+        <include domain="database" path="." />
+        <include domain="sharedpref" path="typeflow.xml" />
+    </device-transfer>
+</data-extraction-rules>

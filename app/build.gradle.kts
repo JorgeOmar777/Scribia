@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     // AGP 9 provides Kotlin support itself; do not apply org.jetbrains.kotlin.android.
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
     id("com.chaquo.python")
 }
 
@@ -14,6 +15,9 @@ val escapedWorkerUrl = typeflowWorkerUrl
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 
+// Los teléfonos usan arm64-v8a. El emulador de GitHub Actions necesita x86_64: -PtypeflowAbi=x86_64
+val typeflowAbi = providers.gradleProperty("typeflowAbi").getOrElse("arm64-v8a")
+
 android {
     namespace = "com.typeflow.app"
     compileSdk = 37
@@ -22,10 +26,11 @@ android {
         applicationId = "com.typeflow.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.3.0-test"
+        versionCode = 20
+        versionName = "1.0.0-prueba"
         buildConfigField("String", "TYPEFLOW_WORKER_URL", "\"$escapedWorkerUrl\"")
-        ndk { abiFilters += listOf("arm64-v8a") }
+        ndk { abiFilters += typeflowAbi.split(",").map { it.trim() } }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures {
@@ -37,11 +42,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
+
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 chaquopy {
     defaultConfig {
@@ -57,16 +66,31 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.camera:camera-camera2:1.7.0")
     implementation("androidx.camera:camera-lifecycle:1.7.0")
     implementation("androidx.camera:camera-view:1.7.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
+    // la clase real: en las pruebas locales la de Android solo trae métodos vacíos
+    testImplementation("org.json:json:20250517")
+
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test:rules:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

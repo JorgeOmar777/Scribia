@@ -28,3 +28,24 @@ jobs:
           python -m pip install -q numpy==1.26.2 Pillow==11.0.0
           python -m compileall -q app/src/main/python
           python tools/test_python_core.py
+
+  android:
+    name: Compilar Android y pruebas locales
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.5.0"
+          cache-read-only: false
+      - name: Compilar Kotlin
+        run: gradle --no-daemon -q :app:compileDebugKotlin
+      - name: Pruebas locales
+        run: gradle --no-daemon :app:testDebugUnitTest

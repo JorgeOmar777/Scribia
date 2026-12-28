@@ -64,8 +64,12 @@ def calentar() -> str:
 # ------------------------------------------------------------------ guías de práctica
 def guias_json(estilo: str) -> str:
     """Todos los modelos de un estilo: {"a": [[x, y, x, y, ...], ...]} en unidades de guía."""
-    tabla = {"molde": G.MOLDE, "cursiva": G.CURSIVA, "mate": G.MATE}[estilo]
-    return _js({ch: [[round(float(v), 3) for v in q.ravel()] for q in G.modelo(estilo, ch, 0.05)] for ch in tabla})
+    tabla = {"molde": G.MOLDE, "cursiva": G.CURSIVA, "mate": list(G.MATE) + list(G.COLOCADOS) + list(G.PALABRAS)}[estilo]
+    plano = lambda ts: [[round(float(v), 3) for v in q.ravel()] for q in ts]
+    d = {ch: plano(G.modelo(estilo, ch, 0.05)) for ch in tabla}
+    if estilo == "mate":                 # la letra junto a la que se escribe el exponente o el subíndice
+        d.update({"ref:" + k: plano(G.modelo("molde", v[0], 0.05)) for k, v in G.COLOCADOS.items()})
+    return _js(d)
 
 
 def claves_json() -> str:
@@ -88,6 +92,32 @@ def analizar_cursiva_json(ruta: str) -> str:
         d = dict(c.informe, inclinacion=round(c.inclinacion, 1), espacio=round(c.espacio / C.XH, 2) if c.espacio else None)
         d["pares"] = sorted({a + b for a, b in c.uniones})
         return _js(d)
+
+
+# ------------------------------------------------------------------ documentos que se pueden mover de lugar
+def _rutas(o, de: str, a: str):
+    """Copia de una configuración cambiando el comienzo de las rutas que apuntan dentro del documento."""
+    if isinstance(o, dict):
+        return {k: _rutas(v, de, a) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_rutas(v, de, a) for v in o]
+    return a + o[len(de):] if isinstance(o, str) and o.startswith(de) else o
+
+
+def _guardar_escena(esc, ruta: Path):
+    """Guarda la escena con sus rutas internas como «@/...»: la carpeta puede copiarse o cambiar de sitio."""
+    fondo, conf, aqui = esc.fondo, esc.config, str(ruta.parent) + "/"
+    esc.fondo, esc.config = _rutas(fondo, aqui, "@/"), _rutas(conf, aqui, "@/")
+    try:
+        E.guardar_escena(esc, ruta)
+    finally:
+        esc.fondo, esc.config = fondo, conf
+
+
+def _cargar_escena(ruta):
+    esc, aqui = E.cargar_escena(ruta), str(Path(ruta).parent) + "/"
+    esc.fondo, esc.config = _rutas(esc.fondo, "@/", aqui), _rutas(esc.config, "@/", aqui)
+    return esc
 
 
 # ------------------------------------------------------------------ generar documentos
@@ -127,7 +157,7 @@ def generar(modo: str, texto: str, config_json: str, carpeta: str, avance=None) 
         esc, avisos = (M.generar if modo == "calculo" else W.generar)(texto, conf)
         destino = Path(carpeta)
         _limpiar(destino)
-        E.guardar_escena(esc, destino / "escena.npz")
+        _guardar_escena(esc, destino / "escena.npz")
         rutas = []
         for i in range(len(esc.paginas)):
             rutas.append(_guardar_pagina(esc, i, destino))
@@ -139,7 +169,7 @@ def generar(modo: str, texto: str, config_json: str, carpeta: str, avance=None) 
 def exportar_png(escena: str, pagina: int, destino: str, escala: float = 1.0) -> str:
     """Pinta una página sin pérdida; escala 1.5 equivale a 300 puntos por pulgada."""
     with _CANDADO:
-        esc = E.cargar_escena(escena)
+        esc = _cargar_escena(escena)
         ppp = int(round(200 * float(escala)))
         pintor.imagen(esc, int(pagina), float(escala)).save(destino, "PNG", dpi=(ppp, ppp), compress_level=3)
         return destino
@@ -147,7 +177,7 @@ def exportar_png(escena: str, pagina: int, destino: str, escala: float = 1.0) ->
 
 def resumen_escena_json(escena: str) -> str:
     """Datos con los que se hizo un documento guardado."""
-    esc = E.cargar_escena(escena)
+    esc = _cargar_escena(escena)
     return _js({"modo": esc.modo, "tinta": esc.tinta, "fondo": esc.fondo, "config": esc.config, "paginas": len(esc.paginas),
                 "texto": "\n".join(r.texto for p in esc.paginas for r in p.renglones)})
 
@@ -195,6 +225,30 @@ def muestra_tipografia(tipografia_json: str, texto: str, tinta: str = "tinta:neg
         return _png_transparente(trs, sems, lados, conf["tinta"], (int(c[3]) - o[1] + 8, int(c[2]) - o[0] + 8), o)
 
 
+def tira_escrita(tipografia_json: str, texto: str, tinta: str, ancho: int, renglones: int = 1) -> bytes:
+    """PNG transparente para poner sobre papel rayado: cada renglón mide 62 px y la letra se apoya en la raya.
+
+    b"" si la tipografía todavía no tiene letras. Lo que no cabe en `renglones` no se dibuja.
+    """
+    with _CANDADO:
+        conf = W.preparar({"tipografia": json.loads(tipografia_json), "tinta": tinta, "fondo": "blanca", "semilla": 12})
+        conf["geometria"].update(izq=4, der=4, ancho=int(ancho), alto=4000, primera=58, interlineado=62)
+        e = W.escritor_de(conf)
+        if e.g.propia and not any(k.startswith(("lower_", "upper_")) for k in e.g.m):
+            return b""
+        r = e.renderizar(texto)[0][:int(renglones)]
+        return _png_transparente(*_trazos_de(r), conf["tinta"], (62 * int(renglones) + 22, int(ancho)))
+
+
+def vista_estilo(modo: str, texto: str, config_json: str, ancho: int = 900, alto: int = 420) -> bytes:
+    """JPEG de la parte de arriba de una hoja escrita con esa configuración: hoja, márgenes, letra y tinta reales."""
+    with _CANDADO:
+        esc, _ = (M.generar if modo == "calculo" else W.generar)(texto, json.loads(config_json or "{}"))
+        W0, H0 = F.proyeccion(esc.fondo).tamano
+        k = float(ancho) / W0
+        return _jpeg(Image.fromarray(pintor.pintar(esc, 0, k, (0, 0, int(ancho), int(min(alto, H0 * k))))), 90)
+
+
 def vista_calculo(texto: str, config_json: str) -> bytes:
     """PNG transparente del cálculo tal como se escribirá; se usa mientras la persona teclea."""
     if not (texto or "").strip():
@@ -214,8 +268,42 @@ def vista_calculo(texto: str, config_json: str) -> bytes:
         return _png_transparente(trs, sems, lados, c["tinta"], (int(q[3]) - o[1] + 12, int(q[2]) - o[0] + 12), o)
 
 
-def muestra_tinta(ident: str, texto: str = "Aa", tipografia: str = "Jorge") -> bytes:
-    return muestra_tipografia(_js({"tipo": "incluida", "nombre": tipografia}), texto, ident, 700)
+def _ejemplo(texto, config_json):
+    conf = json.loads(config_json or "{}")
+    conf["fondo"] = "blanca"
+    conf.setdefault("semilla", 5)
+    r = M.MathRenderer(W.preparar(conf))
+    return r, r.render_line(texto)
+
+
+def ejemplo_respuesta_json(texto: str, config_json: str) -> str:
+    """Medidas (px) del ejemplo alrededor del que se dibuja el subrayado o el recuadro."""
+    with _CANDADO:
+        r, c = _ejemplo(texto, config_json)
+        return _js({"ancho": round(c.w, 1), "alto": round(c.h, 1), "xh": round(r.xh, 2), "margen": 14})
+
+
+def ejemplo_respuesta(texto: str, config_json: str) -> bytes:
+    """PNG transparente del ejemplo con 14 px libres por lado: su caja coincide con la que usa el motor."""
+    with _CANDADO:
+        r, c = _ejemplo(texto, config_json)
+        return _png_transparente(*_trazos_de([r.a_renglon(c, 0, c.base)]), r.config["tinta"], (int(c.h) + 28, int(c.w) + 28), (-14, -14))
+
+
+def muestra_tinta(ident: str, ancho: int = 300, alto: int = 130) -> bytes:
+    """PNG transparente de un garabato que va de apoyar poco a apoyar mucho: así se distingue un lápiz de otro."""
+    ident = I.normalizar_id(ident)
+    w, h = int(ancho), int(alto)
+    n, vueltas = 520, 11
+    u = np.linspace(0, 1, n)
+    # zigzag inclinado, como cuando se prueba una punta en la orilla del cuaderno
+    fase = u * vueltas * 2
+    sierra = 2 * np.abs(fase % 2 - 1) - 1
+    x = w * (0.09 + 0.80 * u) - sierra * w * 0.045 + 1.6 * np.sin(u * 31)
+    y = h * (0.50 + 0.33 * sierra * (1 + 0.10 * np.sin(u * 23))) + 1.2 * np.sin(u * 17)
+    presion = np.clip(0.30 + 0.62 * u + 0.05 * np.sin(fase * np.pi), 0.1, 1.0)
+    t = np.column_stack([x, y, presion, np.full(n, 1.25)]).astype(np.float32)
+    return _png_transparente([T.suavizar(T.remuestrear(t, 2.0), 2.0)], [77], [0], ident, (h, w))
 
 
 # ------------------------------------------------------------------ fondos
@@ -249,9 +337,13 @@ def geometria_json(fondo_json: str) -> str:
 
 
 # ------------------------------------------------------------------ sesión de edición (documentos y notas)
+PENDIENTE = "pendiente"          # marca de que las imágenes de las páginas están atrasadas respecto a la escena
+
+
 class _Sesion:
     modelo: Ed.ModeloEdicion | None = None
     ruta: Path | None = None
+    numero = 0
 
 
 def _m() -> Ed.ModeloEdicion:
@@ -273,8 +365,13 @@ def editor_abrir(escena: str) -> str:
         ruta = Path(escena)
         if not ruta.is_file():
             raise FileNotFoundError("No se encontró el documento editable de esta hoja.")
-        _Sesion.modelo, _Sesion.ruta = Ed.ModeloEdicion(E.cargar_escena(ruta)), ruta
-        return _js(_m().estado(0))
+        _Sesion.modelo, _Sesion.ruta = Ed.ModeloEdicion(_cargar_escena(ruta)), ruta
+        _Sesion.numero += 1
+        # la última vez se guardó lo escrito, pero la app se cerró antes de volver a pintar las páginas
+        atrasada = (ruta.parent / PENDIENTE).exists()
+        if atrasada:
+            _m().tocadas, _m().guardada = set(range(_m().n_paginas)), True
+        return _js(dict(_m().estado(0), sesion=_Sesion.numero, atrasada=atrasada))
 
 
 def editor_estado(p: int) -> str:
@@ -313,6 +410,22 @@ def editor_silueta(p: int, nivel: str, r: int, w: int, l: int) -> bytes:
         b = io.BytesIO()
         Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)).save(b, "PNG", compress_level=1)
         return b.getvalue()
+
+
+def editor_zona_json(p: int, nivel: str, r: int, w: int, l: int) -> str:
+    """Rectángulo de la imagen que ocupa la selección: el mismo de editor_silueta y editor_hueco."""
+    with _CANDADO:
+        m = _m()
+        return _js({"zona": m.zona(m.caja(int(p), _sel(nivel, r, w, l)))})
+
+
+def editor_hueco(p: int, nivel: str, r: int, w: int, l: int) -> bytes:
+    """RGBA de esa zona sin lo seleccionado: la hoja que queda debajo mientras se arrastra."""
+    with _CANDADO:
+        m = _m()
+        sel = _sel(nivel, r, w, l)
+        fuera = {id(x) for _, x in m.letras_de(int(p), sel)}
+        return pintor.rgba(pintor.pintar(m.escena, int(p), 1.0, m.zona(m.caja(int(p), sel)), fuera))
 
 
 def editor_mover(p, nivel, r, w, l, dx, dy, siguientes=False, empujon=False) -> str:
@@ -390,7 +503,7 @@ def editor_guardar() -> str:
     """Guarda la escena y vuelve a pintar solo las páginas que cambiaron. La sesión sigue abierta."""
     with _CANDADO:
         m, ruta = _m(), _Sesion.ruta
-        E.guardar_escena(m.escena, ruta)
+        _guardar_escena(m.escena, ruta)
         carpeta = ruta.parent
         for q in sorted(m.tocadas):
             if q < len(m.escena.paginas):
@@ -400,16 +513,35 @@ def editor_guardar() -> str:
             r = carpeta / f"pagina_{i + 1}.jpg"
             rutas.append(str(r) if r.is_file() else _guardar_pagina(m.escena, i, carpeta))
         m.tocadas.clear()
-        m._deshacer.clear()
-        m._rehacer.clear()
+        m.guardada = True
+        (carpeta / PENDIENTE).unlink(missing_ok=True)
         texto = "\n".join(r.texto for q in m.escena.paginas for r in q.renglones)
         d = json.loads(_resultado(m.escena, carpeta, rutas))
         return _js(dict(d, texto=texto))
 
 
-def editor_cerrar() -> None:
+def editor_guardar_rapido() -> None:
+    """Guarda lo escrito sin volver a pintar las páginas: tarda milisegundos y puede hacerse a cada pausa."""
     with _CANDADO:
-        _Sesion.modelo = _Sesion.ruta = None
+        m, ruta = _m(), _Sesion.ruta
+        if m.tocadas:
+            (ruta.parent / PENDIENTE).touch()
+            _guardar_escena(m.escena, ruta)
+
+
+def editor_descartar() -> str:
+    """Regresa a como estaba al abrir. Si ya se había guardado algo, lo vuelve a escribir en el archivo."""
+    with _CANDADO:
+        m = _m()
+        m.descartar()
+        return editor_guardar() if m.guardada else _js({})
+
+
+def editor_cerrar(sesion: int = 0) -> None:
+    """Suelta la hoja abierta. Con número de sesión, no cierra una que se abrió después."""
+    with _CANDADO:
+        if not sesion or int(sesion) == _Sesion.numero:
+            _Sesion.modelo = _Sesion.ruta = None
 
 
 # ------------------------------------------------------------------ Free Notes
@@ -422,7 +554,7 @@ def nota_crear(carpeta: str, config_json: str) -> str:
                        [E.Pagina([], W.semilla_de_pagina(c["semilla"], 1))])
         destino = Path(carpeta)
         destino.mkdir(parents=True, exist_ok=True)
-        E.guardar_escena(esc, destino / "escena.npz")
+        _guardar_escena(esc, destino / "escena.npz")
         return _resultado(esc, destino, [_guardar_pagina(esc, 0, destino)])
 
 
@@ -434,6 +566,7 @@ def nota_pagina_nueva() -> str:
         m.escena.paginas.append(E.Pagina([], W.semilla_de_pagina(m.escena.semilla, n)))
         m.inicial.append(E.Pagina())
         m.tocadas.add(n - 1)
+        m.guardada = True                # una hoja nueva es un cambio aunque todavía esté vacía
         return _js(m.estado(n - 1))
 
 
