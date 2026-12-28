@@ -4,9 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - ".github/workflows/typeflow-bootstrap.yml"
+      - ".github/workflows/typeflow-android.yml"
       - "app/**"
-      - "backend/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"
@@ -54,15 +53,7 @@ jobs:
         run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: Build debug APK
-        env:
-          TYPEFLOW_OCR_ENDPOINT: ${{ vars.TYPEFLOW_OCR_ENDPOINT }}
-        run: |
-          if [[ -n "${TYPEFLOW_OCR_ENDPOINT:-}" ]]; then
-            gradle --no-daemon :app:assembleDebug "-PtypeflowOcrEndpoint=$TYPEFLOW_OCR_ENDPOINT"
-          else
-            echo "TYPEFLOW_OCR_ENDPOINT is not configured; the APK will ask for it when scanning."
-            gradle --no-daemon :app:assembleDebug
-          fi
+        run: gradle --no-daemon :app:assembleDebug
 
       - name: Publish or update the stable test APK
         env:

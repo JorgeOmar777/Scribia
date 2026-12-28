@@ -5,10 +5,10 @@ plugins {
     id("com.chaquo.python")
 }
 
-val configuredOcrEndpoint = providers.gradleProperty("typeflowOcrEndpoint")
-    .orElse(providers.environmentVariable("TYPEFLOW_OCR_ENDPOINT"))
-    .getOrElse("")
-val escapedOcrEndpoint = configuredOcrEndpoint.replace("\\", "\\\\").replace("\"", "\\\"")
+val firebaseConfigAvailable = file("google-services.json").isFile
+if (firebaseConfigAvailable) {
+    apply(plugin = "com.google.gms.google-services")
+}
 
 android {
     namespace = "com.typeflow.app"
@@ -18,9 +18,9 @@ android {
         applicationId = "com.typeflow.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.2.0-test"
-        buildConfigField("String", "TYPEFLOW_OCR_ENDPOINT", "\"$escapedOcrEndpoint\"")
+        versionCode = 12
+        versionName = "0.3.0-test"
+        buildConfigField("boolean", "TYPEFLOW_FIREBASE_CONFIGURED", firebaseConfigAvailable.toString())
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -51,6 +51,10 @@ chaquopy {
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-ai")
+    implementation("com.google.firebase:firebase-appcheck-debug")
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")

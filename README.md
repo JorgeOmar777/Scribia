@@ -1,150 +1,72 @@
 # Typeflow para Android
 
-Typeflow conserva su generador de escritura y cálculo. El escáner usa Gemini para interpretar fotografías y transcribir escritura a mano; el modelo no se incluye en el APK y la clave de Google permanece en el servidor.
+Typeflow es una aplicación Android para convertir texto y cálculos en escritura manuscrita y para transcribir hojas fotografiadas con Gemini.
 
-## Qué hace la aplicación
+## Escáner con Firebase AI Logic
 
-- Crear texto y cálculos con los motores Python originales.
-- Elegir Ian o Jorge, tipo de hoja, fondo y tinta.
-- Generar páginas, previsualizarlas y editarlas.
-- Exportar páginas como PNG, ZIP multipágina o PDF.
-- Tomar una foto, recortar el área que interesa y enviarla al backend de Typeflow.
-- Obtener una transcripción de texto o de expresiones matemáticas y revisarla antes de usarla.
+Typeflow utiliza **Firebase AI Logic + Gemini Developer API**. La cámara toma y recorta la fotografía; el SDK oficial de Firebase AI Logic envía la imagen directamente a Gemini mediante el proxy de Firebase. No mantenemos un servidor propio para el OCR y no hay una clave privada de Gemini dentro de la APK.
 
-## OCR con Gemini
+El modo Texto solicita una transcripción fiel, sin autocorrección. El modo Cálculo pide conservar signos, números, variables y estructura visible, sin resolver ni simplificar. La respuesta se muestra para que la persona la revise antes de usarla.
 
-El backend usa el modelo `gemini-3.5-flash-lite` de Gemini Developer API. La app envía la imagen recortada por HTTPS al servidor de Typeflow. El servidor llama a Gemini y devuelve únicamente el texto de la respuesta.
+## Costos para comenzar
 
-El modo Texto pide una transcripción fiel, con saltos de línea, acentos y puntuación, sin autocorrección ni resúmenes. El modo Cálculo pide conservar signos, números, variables y estructura visible, sin resolver ni simplificar expresiones. La salida debe revisarse: ningún OCR garantiza interpretar perfectamente la letra manuscrita o la notación matemática.
+- Usa el plan **Spark** de Firebase.
+- En AI Logic elige **Gemini Developer API**, no Agent Platform / Vertex AI.
+- El nivel gratuito de Gemini Developer API permite comenzar sin método de pago y ofrece cuotas limitadas para ciertos modelos.
+- No vincules una cuenta de Cloud Billing ni cambies a Blaze mientras quieras mantenerte en el nivel gratuito. Todo uso de Gemini Developer API después de habilitar el plan pagado se cobra según consumo.
+- Firebase AI Logic no tiene cargo por sí mismo; los costos del modelo dependen del proveedor y del nivel elegido.
 
-## Seguridad de la clave
+Consulta los términos y cuotas vigentes antes de distribuir Typeflow a más personas: https://firebase.google.com/docs/ai-logic/pricing
 
-**No pongas la clave de Gemini en Kotlin, Gradle, el manifiesto Android, archivos incluidos en la APK, GitHub ni variables públicas del workflow.** Todo lo que se empaqueta en una APK puede inspeccionarse.
+## Configurar el proyecto Firebase
 
-La clave se configura únicamente como secreto de entorno del servicio Cloud Run:
+1. Entra a https://console.firebase.google.com/ y crea un proyecto llamado **Typeflow**. Google Analytics es opcional; no hace falta activarlo para AI Logic.
+2. En el proyecto, abre **Servicios de IA → Lógica de IA (AI Logic)** y pulsa **Comenzar**.
+3. Selecciona **Gemini Developer API**.
+4. En el asistente registra una app Android con este identificador exacto: \`com.typeflow.app\`.
+5. Descarga el archivo \`google-services.json\` y colócalo en \`app/google-services.json\` dentro de este repositorio.
+6. Conserva el plan Spark. No crees una API key de Gemini manual ni la pegues en archivos de Typeflow.
 
-- Nombre de la variable: `GEMINI_API_KEY`.
-- Nombre recomendado del secreto en Secret Manager: `gemini-api-key`.
-- El servicio Node.js la lee desde `process.env.GEMINI_API_KEY`.
-- El APK solo conoce la URL HTTPS de Typeflow, que no es una credencial.
+El asistente de AI Logic configura los recursos necesarios y aplica App Check para proteger las llamadas al modelo. En desarrollo, Typeflow utiliza el proveedor Debug de App Check. Al abrir la app y ejecutar el primer escaneo, Firebase genera un token de depuración que debe registrarse en **Seguridad → App Check → Apps → Administrar tokens de depuración**. Mantén ese token privado: no lo subas a GitHub ni lo incluyas en una APK de producción.
 
-Si una clave se comparte, se publica o queda en el repositorio, revócala en Google AI Studio y crea otra. Nunca reutilices una clave expuesta.
+Antes de lanzar Typeflow en Google Play, configura el proveedor de producción **Play Integrity** para la app registrada, con la huella SHA-256 de la firma que usarás para publicar. Si también distribuirás la aplicación fuera de Google Play, revisa las opciones de App Check para ambos canales.
 
-## Preparar Google AI Studio
+## Compilar
 
-1. Abre [Google AI Studio](https://aistudio.google.com/app/apikey).
-2. Crea una clave en el proyecto que utilizarás con Gemini.
-3. No la pegues en el repositorio ni en el código Android.
-4. Guarda la clave en Google Cloud Secret Manager y enlázala al servicio Cloud Run como `GEMINI_API_KEY`.
+Requisitos: Android SDK con plataforma API 37, JDK 21, Python 3.12 y Gradle 9.5.0.
 
-## Desplegar el backend en Cloud Run
-
-Requisitos: proyecto de Google Cloud, Cloud Run, Cloud Build, Artifact Registry y Secret Manager habilitados. La API de Gemini Developer se administra desde Google AI Studio.
-
-Habilita los servicios necesarios:
-
-~~~bash
-gcloud config set project TU_PROJECT_ID
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
-~~~
-
-Crea una cuenta de servicio para el backend:
-
-~~~bash
-PROJECT_ID="TU_PROJECT_ID"
-SERVICE_ACCOUNT="typeflow-gemini"
-
-gcloud iam service-accounts create "$SERVICE_ACCOUNT" \
-  --display-name="Typeflow Gemini OCR"
-
-~~~
-
-En Google Cloud Console abre **Security → Secret Manager → Create Secret**. Crea un secreto llamado `gemini-api-key` y pega allí la clave nueva. No la guardes en GitHub.
-
-Concede acceso únicamente a ese secreto para la cuenta de servicio:
-
-~~~bash
-gcloud secrets add-iam-policy-binding gemini-api-key \
-  --member="serviceAccount:$SERVICE_ACCOUNT@$PROJECT_ID.iam.gserviceaccount.com" \
-  --role="roles/secretmanager.secretAccessor"
-~~~
-
-Despliega desde la raíz del repositorio:
-
-~~~bash
-gcloud run deploy typeflow-gemini \
-  --source backend \
-  --region us-central1 \
-  --service-account="typeflow-gemini@$PROJECT_ID.iam.gserviceaccount.com" \
-  --allow-unauthenticated \
-  --max-instances=2 \
-  --memory=512Mi \
-  --cpu=1 \
-  --concurrency=10 \
-  --set-secrets=GEMINI_API_KEY=gemini-api-key:latest \
-  --set-env-vars=GEMINI_MODEL=gemini-3.5-flash-lite,MAX_REQUESTS_PER_MINUTE=20
-~~~
-
-Cloud Run mostrará una URL parecida a `https://typeflow-gemini-XXXXXXXXXX-uc.a.run.app`. Comprueba `/health`; debe responder con `ok: true` y el proveedor Gemini.
-
-## Conectar la app Android
-
-En GitHub abre **Settings → Secrets and variables → Actions → Variables** y crea:
-
-~~~text
-TYPEFLOW_OCR_ENDPOINT
-~~~
-
-Como valor utiliza la URL base de Cloud Run, sin añadir `/ocr` ni `/health`. El workflow **Build Typeflow Android** inserta esa dirección en la APK. La URL no es una clave privada.
-
-Para compilar localmente:
+La compilación de GitHub Actions sigue funcionando aunque todavía no exista \`app/google-services.json\`, pero en ese caso el escáner mostrará que Firebase aún no está configurado. Cuando agregues el archivo, el workflow aplicará el plugin de Google Services y conectará la APK al proyecto Firebase.
 
 ~~~bash
 gradle --no-daemon :app:testDebugUnitTest
-gradle --no-daemon :app:assembleDebug -PtypeflowOcrEndpoint="https://TU_SERVICIO.run.app"
+gradle --no-daemon :app:assembleDebug
 ~~~
 
-## Protección antes de Google Play
-
-El backend actual tiene validación de tamaño, validación básica de formato, límite temporal por IP e intenta no registrar ni guardar imágenes o texto. Ese límite vive en memoria de cada instancia y **no es una protección suficiente para un lanzamiento público**.
-
-Antes de publicar en Google Play, Typeflow debe integrar Firebase App Check con Play Integrity y el backend debe verificar cada token recibido. También conviene establecer cuotas, alertas de facturación, límites de instancias y monitorización. App Check dificulta que programas ajenos imiten la app, pero no elimina por completo todo abuso.
-
-No se debe activar la distribución pública de este backend hasta terminar esa protección y probarla con el paquete firmado de producción. App Check requiere registrar la app Android en Firebase y asociar su huella SHA-256 de firma.
-
-## Privacidad
-
-- La imagen recortada sale del teléfono y se envía por HTTPS al backend y después a Gemini para generar la transcripción.
-- El backend no guarda fotografías ni transcripciones y no las incluye en los registros de aplicación.
-- La app presenta el texto generado para que la persona pueda revisarlo y corregirlo.
-- El escáner necesita conexión a internet.
-- La calidad depende de la letra, el enfoque, la iluminación, el encuadre y la notación de la imagen.
+La APK de prueba se genera en \`app/build/outputs/apk/debug/app-debug.apk\`. El workflow publica el artefacto \`typeflow-debug-apk\` y actualiza el release de prueba \`typeflow-latest\`.
 
 ## Arquitectura
 
 - Kotlin + Jetpack Compose: interfaz Android.
-- CameraX: captura y recorte.
-- `GeminiOcr.kt`: prepara la imagen JPEG y envía la solicitud al backend.
-- `backend/index.js`: valida la solicitud y llama a Gemini Developer API.
-- Secret Manager: almacena la clave privada del servidor.
+- CameraX: captura, orientación EXIF y recorte de fotografía.
+- \`GeminiOcr.kt\`: envía el mapa de bits a Firebase AI Logic con instrucciones específicas para texto o cálculo.
+- Firebase AI Logic: proxy hacia Gemini Developer API.
+- Firebase App Check: proveedor Debug en desarrollo; Play Integrity al preparar la versión de Google Play.
 - Chaquopy 17.2, Python 3.12, NumPy y Pillow: motor original de generación de escritura.
-- `app/src/main/python/`: módulos Python de generación.
-- `backup/Escritor_a_Mano_Windows_Calculo_v19.zip`: copia de seguridad del proyecto original de Windows.
+- \`app/src/main/python/typeflow_api.py\`: motor Python de Typeflow.
 
-Se retiraron del OCR local los modelos ONNX, OpenCV, el reconocimiento de cálculo local, los diccionarios y el autocorrector contextual. La cámara limpia la caché de modelos locales de versiones anteriores.
+## Privacidad y seguridad
 
-## Compilar y descargar
+- No se empaqueta una clave privada de Gemini en la APK ni se guarda en el repositorio.
+- Firebase AI Logic usa su proxy para proteger la clave del proveedor. App Check verifica las solicitudes de la app.
+- La fotografía recortada se transmite a Google para procesar la transcripción; no se envía a un servidor propio de Typeflow.
+- El texto resultante se devuelve a la app para que la persona pueda revisarlo.
+- El escáner necesita conexión a internet.
+- Las transcripciones de escritura a mano y matemáticas pueden contener errores; revisa siempre el resultado.
 
-Requisitos: Android SDK con plataforma API 37, JDK 21, Python 3.12 y Gradle 9.5.0.
-
-La APK de prueba se genera en `app/build/outputs/apk/debug/app-debug.apk`. El workflow de GitHub Actions ejecuta pruebas y compila una APK de desarrollo al cambiar la app o el backend. Esta APK no es una versión lista para publicar en Google Play.
-
-## Identidad de aplicación
+## Identidad de la aplicación
 
 - Nombre: Typeflow
-- `applicationId`: `com.typeflow.app`
-- Versión de prueba: `0.2.0-test`
-- `minSdk`: 29
-- ABI: `arm64-v8a`
-
-Mantén el mismo `applicationId` para conservar la identidad de instalación de Typeflow.
+- \`applicationId\`: \`com.typeflow.app\`
+- Versión de prueba: \`0.3.0-test\`
+- \`minSdk\`: 29
+- ABI: \`arm64-v8a\`

@@ -1,6 +1,8 @@
 package com.typeflow.app
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.util.Log
 import android.util.Size
 import android.view.ViewGroup
@@ -33,6 +35,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -397,6 +400,65 @@ internal fun TypeflowScanDialog(
                 }
             }
         }
+    }
+}
+
+
+/**
+ * Decodifica una foto de cámara a un tamaño manejable y aplica la orientación EXIF.
+ * Esto evita cargar en memoria fotos de 50–200 MP a su resolución original.
+ */
+private fun decodeUprightBitmap(photoFile: File): Bitmap {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(photoFile.absolutePath, bounds)
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+        "La fotografía no contiene una imagen válida."
+    }
+
+    val sampled = BitmapFactory.decodeFile(
+        photoFile.absolutePath,
+        BitmapFactory.Options().apply {
+            inSampleSize = photoSampleSize(bounds.outWidth, bounds.outHeight)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+    ) ?: throw IllegalArgumentException("No se pudo decodificar la fotografía.")
+
+    val orientation = runCatching {
+        ExifInterface(photoFile.absolutePath).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL
+        )
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+            matrix.setRotate(90f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+            matrix.setRotate(-90f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
+    }
+
+    val upright = if (matrix.isIdentity) {
+        sampled
+    } else {
+        Bitmap.createBitmap(sampled, 0, 0, sampled.width, sampled.height, matrix, true)
+            .also { if (it !== sampled) sampled.recycle() }
+    }
+
+    val (targetWidth, targetHeight) = photoTargetSize(upright.width, upright.height)
+    if (targetWidth == upright.width && targetHeight == upright.height) return upright
+
+    return Bitmap.createScaledBitmap(upright, targetWidth, targetHeight, true).also {
+        if (it !== upright) upright.recycle()
     }
 }
 
