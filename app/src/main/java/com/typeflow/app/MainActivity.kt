@@ -93,6 +93,10 @@ import kotlinx.coroutines.launch
 internal val LocalNucleo = staticCompositionLocalOf<Nucleo> { error("Sin núcleo") }
 
 class MainActivity : ComponentActivity() {
+    /** Navegación de esta ventana. También la usan las pruebas para recorrer las pantallas. */
+    internal lateinit var navegador: Navegador
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -100,15 +104,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val tema by nucleo.ajustes.tema.collectAsState()
             TemaTypeflow(tema) {
-                CompositionLocalProvider(LocalNucleo provides nucleo) { Aplicacion() }
+                CompositionLocalProvider(LocalNucleo provides nucleo) { Aplicacion(recordarNavegador().also { navegador = it }) }
             }
         }
     }
 }
 
 @Composable
-private fun Aplicacion() {
-    val nav = recordarNavegador()
+private fun Aplicacion(nav: Navegador) {
     val avisos = remember { SnackbarHostState() }
     val alcance = rememberCoroutineScope()
     val avisar: (String) -> Unit = remember {

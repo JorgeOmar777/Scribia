@@ -1,0 +1,64 @@
+package com.typeflow.app
+
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.typeflow.app.datos.Tipo
+import com.typeflow.app.ui.Pantalla
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Abre las pantallas principales y las fotografía. Se corre varias veces: en oscuro, en chico y en grande. */
+@RunWith(AndroidJUnit4::class)
+class PantallasTest {
+    @get:Rule
+    val regla = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun listo() = esperarMotor()
+
+    private fun ver(nombre: String, p: Pantalla, dato: String = "", extra: String = "", espera: Long = 1200) {
+        regla.runOnUiThread { regla.activity.navegador.ir(p, dato, extra) }
+        regla.waitForIdle()
+        Thread.sleep(espera)
+        captura(nombre)
+    }
+
+    @Test
+    fun todasLasPantallas() {
+        val trabajos = runBlocking { nucleo.trabajos.todos.first() }
+        val texto = trabajos.first { it.tipo == Tipo.TEXTO }
+        val molde = nucleo.tipografias.todas.value.first { it.nombre == "Mi molde" }
+        Thread.sleep(1500)
+        captura("01_inicio")
+        ver("02_trabajos", Pantalla.Trabajos)
+        ver("03_crear", Pantalla.Crear)
+        ver("04_mi_letra", Pantalla.MiLetra)
+        ver("05_ajustes", Pantalla.Ajustes)
+        ver("06_texto", Pantalla.CrearTexto)
+        ver("07_calculo", Pantalla.CrearCalculo)
+        regla.onNodeWithTag("campo").performTextInput("x = \\frac{1}{2} + \\sqrt{5}")
+        Thread.sleep(2000)
+        captura("08_calculo_con_vista")
+        ver("09_escritura", Pantalla.Escritura, "texto", espera = 2500)
+        ver("10_documento", Pantalla.Documento, texto.id.toString())
+        ver("11_editor", Pantalla.Editor, texto.id.toString(), "0", 2500)
+        ver("12_tipografias", Pantalla.Tipografias, espera = 2500)
+        ver("13_perfil", Pantalla.Perfil, molde.id, espera = 2500)
+        ver("14_captura", Pantalla.Captura, molde.id, "upper_R")
+        ver("15_mate", Pantalla.PracticarMate, espera = 2000)
+        ver("16_formato", Pantalla.FormatoRespuesta, espera = 3000)
+        ver("17_fondos", Pantalla.Fondos, espera = 3500)
+        ver("18_fondo_digital", Pantalla.FondoDigital, "copia:rayas", espera = 2500)
+        ver("19_escaneos", Pantalla.Escaneos)
+        ver("20_nueva_tipografia", Pantalla.NuevaTipografia)
+        trabajos.firstOrNull { it.tipo == Tipo.NOTA }?.let { ver("21_nota", Pantalla.Nota, it.id.toString(), espera = 2500) }
+        check(regla.onAllNodesWithText("No se pudo abrir").fetchSemanticsNodes().isEmpty())
+    }
+}
