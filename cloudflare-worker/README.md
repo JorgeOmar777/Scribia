@@ -5,7 +5,7 @@ Este Worker protege la clave de Gemini y recibe fotografías desde la aplicació
 ## Qué hace
 
 - Acepta `POST /v1/transcribe` con `imageBase64`, `mimeType` y `math`.
-- Envía la imagen a Gemini Developer API usando `gemini-3.5-flash-lite`.
+- Envía la imagen a Gemini Developer API usando `gemini-3.1-flash-lite`.
 - Devuelve la transcripción en `{ "text": "..." }`.
 - Aplica un límite aproximado de 30 solicitudes por minuto y por IP, por ubicación de Cloudflare.
 - Rechaza imágenes demasiado grandes.
