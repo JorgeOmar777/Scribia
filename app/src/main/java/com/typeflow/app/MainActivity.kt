@@ -41,10 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.Firebase
-import com.google.firebase.appcheck.appCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
-import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import kotlinx.coroutines.Dispatchers
@@ -68,27 +64,6 @@ private val MainText = Color(0xFFEEF1FF)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Firebase AI Logic keeps the Gemini Developer API key behind Firebase's proxy.
-        // The Firebase config is added after the project is created in the Firebase console.
-        if (BuildConfig.TYPEFLOW_FIREBASE_CONFIGURED) {
-            try {
-                Firebase.initialize(context = this)
-                Firebase.appCheck.installAppCheckProviderFactory(
-                    if (BuildConfig.DEBUG) {
-                        DebugAppCheckProviderFactory.getInstance()
-                    } else {
-                        PlayIntegrityAppCheckProviderFactory.getInstance()
-                    }
-                )
-            } catch (e: Exception) {
-                Toast.makeText(
-                    this,
-                    "No se pudo iniciar la conexión segura con Firebase: ${e.localizedMessage}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
 
         try {
             if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
