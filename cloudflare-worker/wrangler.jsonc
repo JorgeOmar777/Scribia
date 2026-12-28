@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "typeflow-gemini-ocr",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-27",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "ratelimits": [
+    {
+      "name": "OCR_RATE_LIMIT",
+      "namespace_id": "2026122701",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    }
+  ]
+}
