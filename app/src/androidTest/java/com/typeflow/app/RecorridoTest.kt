@@ -122,7 +122,6 @@ class RecorridoTest {
         assertFalse("lo ya generado no se ofrece como borrador", hay("Recuperar"))
         // lo que se queda a medias se ofrece, pero no se escribe solo
         regla.onNodeWithTag("campo").performTextInput("Idea a medias")
-        regla.pausa(900)
         ir(Pantalla.Inicio)
         ir(Pantalla.CrearTexto)
         assertEquals("", regla.onNodeWithTag("campo").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
@@ -141,7 +140,7 @@ class RecorridoTest {
         centro(palabra("célula")).let { (x, y) -> toque(x, y) }
         regla.esperar("selección") { hay("«célula»") }
         pulsar("Color")
-        pulsarIcono("Tinta rojo")
+        pulsarIcono("Tinta roja")
         regla.esperar("roja") { palabra("célula").getJSONArray("l").getJSONObject(0).getString("t") == "tinta:rojo" }
         captura("11_editor_palabra_roja", 500)
         pulsar("Cambiar")

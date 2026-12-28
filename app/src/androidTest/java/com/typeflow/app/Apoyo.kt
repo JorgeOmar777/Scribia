@@ -48,10 +48,10 @@ internal fun tomarCaptura(nombre: String) {
     f.outputStream().use { b.copy(Bitmap.Config.ARGB_8888, false).compress(Bitmap.CompressFormat.JPEG, 90, it) }
 }
 
-/** Deja pasar tiempo real con la interfaz al día: en las pruebas, el reloj de Compose solo avanza al sincronizar. */
+/** Deja pasar tiempo de verdad para los dos relojes: el del teléfono y el de Compose, que en las pruebas va aparte. */
 internal fun Regla.pausa(ms: Long) {
     val fin = SystemClock.uptimeMillis() + ms
-    do { waitForIdle(); Thread.sleep(30) } while (SystemClock.uptimeMillis() < fin)
+    do { waitForIdle(); mainClock.advanceTimeBy(48); Thread.sleep(30) } while (SystemClock.uptimeMillis() < fin)
     waitForIdle()
 }
 

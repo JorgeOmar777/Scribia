@@ -203,10 +203,10 @@ internal fun Desplazable(modifier: Modifier = Modifier, abajo: Dp = 24.dp, espac
     }
 }
 
-/** Márgenes de una cuadrícula. En tabletas queda centrada y aun así se desplaza tocando las orillas. */
+/** Márgenes de una cuadrícula. Con un [ancho] límite, en tabletas queda centrada y aun así se desplaza tocando las orillas. */
 @Composable
-internal fun ConMargenes(modifier: Modifier = Modifier, arriba: Dp = 8.dp, abajo: Dp = margenInferior(28.dp), content: @Composable (PaddingValues) -> Unit) = BoxWithConstraints(modifier) {
-    val lado = maxOf(20.dp, (maxWidth - 920.dp) / 2)
+internal fun ConMargenes(modifier: Modifier = Modifier, arriba: Dp = 8.dp, abajo: Dp = margenInferior(28.dp), ancho: Dp = Dp.Infinity, content: @Composable (PaddingValues) -> Unit) = BoxWithConstraints(modifier) {
+    val lado = maxOf(20.dp, (maxWidth - ancho) / 2)
     content(PaddingValues(start = lado, end = lado, top = arriba, bottom = abajo))
 }
 

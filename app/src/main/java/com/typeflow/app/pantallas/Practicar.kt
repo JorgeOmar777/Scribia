@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -64,8 +65,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.typeflow.app.LocalNucleo
 import com.typeflow.app.Nucleo
@@ -186,7 +192,7 @@ internal fun RejillaPractica(p: Perfil, modifier: Modifier = Modifier, encabezad
     val portadas by produceState(emptyMap<String, Muestra>(), p.id, p.modificado) { value = n.tipografias.portadas(p.id) }
     val molde by produceState(emptyMap<String, List<Trazo>>()) { value = runCatching { n.guias(Perfil.MOLDE) }.getOrDefault(emptyMap()) }
     val propio by produceState(emptyMap<String, List<Trazo>>(), p.estilo) { value = if (p.estilo == Perfil.MOLDE) emptyMap() else runCatching { n.guias(p.estilo) }.getOrDefault(emptyMap()) }
-    ConMargenes(modifier.fillMaxWidth()) { margenes -> LazyVerticalGrid(
+    ConMargenes(modifier.fillMaxWidth(), ancho = 920.dp) { margenes -> LazyVerticalGrid(
         GridCells.Adaptive(64.dp), Modifier.fillMaxSize(), contentPadding = margenes,
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -399,7 +405,8 @@ internal fun PantallaCaptura(id: String, claveInicial: String) {
                 Column(Modifier.width(330.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center, content = controles)
             } else Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp)) {
                 hoja(Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp))
-                controles()
+                // en una tableta las flechas y el OK quedan juntos, no en orillas opuestas
+                Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).fillMaxWidth(), content = controles)
             }
         }
     }
@@ -440,6 +447,25 @@ private fun Casilleros(e: Ejercicio, lista: List<Muestra>, indice: Int, onElegir
     }
 }
 
+/** Por dónde se empieza cada trazo y, cuando hay varios, en qué orden. */
+private fun DrawScope.marcarInicios(ts: List<Trazo>, medidor: TextMeasurer, cifra: TextStyle, visible: Float, punto: (Trazo, Int) -> Offset) {
+    val azul = Color(0xFF2F63AE)
+    if (ts.size < 2) {
+        ts.forEach { t -> if (t.n > 2) drawCircle(azul.copy(alpha = 0.6f * visible), 6.dp.toPx(), punto(t, 0)) }
+        return
+    }
+    val puestos = mutableListOf<Offset>()
+    ts.forEachIndexed { k, t ->
+        if (t.n == 0) return@forEachIndexed
+        // si dos trazos salen del mismo lugar, el segundo número se corre sobre su propio trazo
+        val c = (0 until t.n).map { punto(t, it) }.firstOrNull { p -> puestos.all { (it - p).getDistance() > 17.dp.toPx() } } ?: punto(t, 0)
+        puestos += c
+        drawCircle(azul.copy(alpha = 0.8f * visible), 8.dp.toPx(), c)
+        val m = medidor.measure("${k + 1}", cifra)
+        drawText(m, topLeft = c - Offset(m.size.width / 2f, m.size.height / 2f), alpha = visible)
+    }
+}
+
 /** La hoja: pauta de cuatro líneas, el modelo tenue detrás y, encima, el lienzo donde se dibuja. */
 @Composable
 private fun HojaDeCaptura(e: Ejercicio, guia: Guia?, conGuia: Boolean, trazos: List<Trazo>, modifier: Modifier, onLapiz: () -> Unit, onTrazo: (Trazo) -> Unit) {
@@ -455,6 +481,8 @@ private fun HojaDeCaptura(e: Ejercicio, guia: Guia?, conGuia: Boolean, trazos: L
             guia?.let { g -> if (e.esTexto) HojaPractica.paraTexto(g.partes.map { it.second }, w, h, tope) else HojaPractica.paraSigno(g.partes[0].second, w, h, tope) }
         }
         val aparece by animateFloatAsState(if (hoja != null && conGuia) 1f else 0f, tween(220), label = "guía")
+        val medidor = rememberTextMeasurer()
+        val cifra = Tf.t.pie.copy(color = Color.White, fontSize = 11.sp, lineHeight = 13.sp)
         Canvas(Modifier.fillMaxSize()) {
             val hp = hoja ?: return@Canvas
             for (f in hp.filas) {
@@ -478,8 +506,7 @@ private fun HojaDeCaptura(e: Ejercicio, guia: Guia?, conGuia: Boolean, trazos: L
                 for ((ts, ancho) in g.partes) {
                     val q = hp.filas.first { x >= it.desde - 0.01f && x <= it.hasta + 0.01f }.pauta
                     pintarTrazos(ts, q.x0 + x * hp.xh, q.base, hp.xh, Color(0xFF2F63AE).copy(alpha = 0.20f * aparece), 0.15f * hp.xh)
-                    // el punto marca por dónde se empieza cada trazo
-                    if (!e.esTexto || g.partes.size == 1) ts.forEach { t -> if (t.n > 2) drawCircle(Color(0xFF2F63AE).copy(alpha = 0.55f * aparece), 0.055f * hp.xh, Offset(q.x0 + (x + t.x(0)) * hp.xh, q.base + t.y(0) * hp.xh)) }
+                    if (!e.esTexto) marcarInicios(ts, medidor, cifra, aparece) { t, i -> Offset(q.x0 + (x + t.x(i)) * hp.xh, q.base + t.y(i) * hp.xh) }
                     x += ancho + HojaPractica.ENTRE_PALABRAS
                 }
             }

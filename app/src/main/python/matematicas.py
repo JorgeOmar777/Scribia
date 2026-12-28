@@ -410,7 +410,8 @@ class MathRenderer:
     def join(self, boxes, scale) -> Box:
         if not boxes:
             return self.blank(2, self.xh * scale, self.xh * scale * .75)
-        gap = max(2.0, self.xh * scale * .12)
+        # la punta no se achica con la letra: en los índices hace falta separar un poco más para que no se junten
+        gap = max(2.0, self.xh * scale * .12) + 6.0 * max(0.0, 1.0 - scale)
         base = max(b.base for b in boxes)
         bottom = max(b.h - b.base for b in boxes)
         x, elems = 0.0, []
@@ -563,7 +564,7 @@ class MathRenderer:
         sup = self.render_node(nsup, scale * c_sup[0] if c_sup else ks, nivel + 1) if nsup else None
         sub = self.render_node(nsub, scale * c_sub[0] if c_sub else ks, nivel + 1) if nsub else None
         if pilar:                                        # arriba y abajo
-            gap = 0.16 * self.xh * scale
+            gap = 0.27 * self.xh * scale
             w = max(b.w for b in (base, sup, sub) if b)
             y, elems = 0.0, []
             if sup:
@@ -911,7 +912,7 @@ class MathRenderer:
         impresa = f.get("tipo") == "foto" or F._tiene_lineas(f)
         y0 = float(geo["primera"])
         techo, piso = max(30.0, y0 - 1.5 * self.cap), geo["alto"] - geo["inf"] * 0.75
-        gap_min = max(6.0, self.xh * .30)
+        gap_min = max(8.0, self.xh * .50)          # dos recuadros seguidos no deben parecer uno solo
         paginas, renglones, fondo_ant, y_ant = [], [], None, None
 
         def ajustar(y):

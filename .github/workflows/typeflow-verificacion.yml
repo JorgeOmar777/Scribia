@@ -85,7 +85,8 @@ jobs:
       - name: Recorrer la app en Android 14
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          GEMINI: ${{ inputs.gemini || 'no' }}
+          # una lectura real solo cuando se pide: a mano, o con [gemini] en el mensaje del commit
+          GEMINI: ${{ (inputs.gemini == 'si' || contains(github.event.head_commit.message, '[gemini]')) && 'si' || 'no' }}
         with:
           api-level: 34
           target: default

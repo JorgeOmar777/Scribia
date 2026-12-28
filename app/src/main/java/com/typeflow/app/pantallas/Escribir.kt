@@ -46,12 +46,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -131,6 +133,8 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String) {
     var ofrecer by rememberSaveable { mutableStateOf(pendiente.isNotBlank()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var pedido by rememberSaveable { mutableStateOf(false) }
+    var generado by remember { mutableStateOf(false) }
+    var traido by rememberSaveable { mutableStateOf("") }
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
     val foco = remember { FocusRequester() }
     val conTeclado = WindowInsets.isImeVisible
@@ -143,19 +147,20 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String) {
             origen.startsWith("escaneo:") -> n.escaneos.uno(id)?.texto
             else -> n.trabajos.uno(id)?.texto
         }
-        if (t != null) valor = TextFieldValue(t, TextRange(t.length))
+        if (t != null) { valor = TextFieldValue(t, TextRange(t.length)); traido = t }
         cargado = true
     }
-    LaunchedEffect(valor.text) {
-        if (valor.text.isEmpty()) return@LaunchedEffect
-        delay(500)
-        n.ajustes.guardarBorrador(tipo, valor.text)
-    }
+    // lo que se teclea queda guardado con cada pausa y al salir; lo que vino de otro lugar y no se tocó, no hace falta
+    val texto by rememberUpdatedState(valor.text)
+    fun guardarBorrador() { if (!generado && texto.isNotEmpty() && texto != traido) n.ajustes.guardarBorrador(tipo, texto) }
+    LaunchedEffect(valor.text) { delay(500); guardarBorrador() }
+    DisposableEffect(Unit) { onDispose { guardarBorrador() } }
     LaunchedEffect(estado) {
         if (!pedido) return@LaunchedEffect
         when (val e = estado) {
             is Generador.Estado.Listo -> {
                 pedido = false
+                generado = true
                 n.ajustes.guardarBorrador(tipo, "")
                 n.generador.atendido()
                 nav.reemplazar(Pantalla.Documento, e.id.toString())
@@ -357,13 +362,13 @@ private val PALETAS = listOf(
 private fun Paleta(insertar: (String, String) -> Unit, onSiguiente: () -> Unit) {
     var grupo by rememberSaveable { mutableIntStateOf(0) }
     val c = Tf.c
-    Column(Modifier.fillMaxWidth().background(c.hundido)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().background(c.hundido), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             PALETAS.forEachIndexed { i, (nombre, _) ->
                 Text(nombre, style = Tf.t.etiqueta, color = if (i == grupo) c.texto else c.suave, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { grupo = i }.padding(horizontal = 10.dp, vertical = 11.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = 12.dp, end = 8.dp)) {
                 items(PALETAS[grupo].second, key = { it.rotulo }) { s ->
                     Box(

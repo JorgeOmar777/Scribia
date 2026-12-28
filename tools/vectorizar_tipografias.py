@@ -18,6 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
+from scipy.interpolate import CubicSpline
 from scipy.ndimage import distance_transform_edt, gaussian_filter1d, label
 from skimage.morphology import skeletonize
 
@@ -446,6 +447,101 @@ def vectorizar(m: np.ndarray, tipico: float, con_ojo: bool = False):
     return res
 
 
+# ------------------------------------------------------------------ retoques
+# Muestras donde el plumón grueso tapó el ojo o un rasgo entero, y la línea central sola ya no se lee.
+# Se vuelven a trazar sobre el original (px de la muestra): (signo, número) -> recorridos.
+RETOQUES = {
+    "Ian": {
+        ("lower_r", 4): [[(7.9, 17.1), (7.4, 34.5), (7.4, 51.2), (8.8, 60.7)], [(8.4, 36.5), (12.0, 26.8), (16.2, 18.2), (22.0, 10.6)]],
+        ("lower_e", 3): [[(20.5, 18.2), (31.5, 17.6), (40.0, 12.6), (40.4, 6.6), (34.5, 3.4), (25.4, 4.8), (16.1, 11.4), (9.5, 20.4), (8.9, 28.8),
+                          (13.2, 35.2), (22.7, 37.3), (32.2, 35.2), (39.8, 29.9), (46.0, 26.5)]],
+        ("lower_e", 4): [[(24.0, 19.6), (36.2, 18.8), (44.6, 13.4), (44.9, 7.2), (38.1, 3.8), (27.9, 6.6), (16.7, 15.8), (8.9, 26.9), (8.5, 36.2),
+                          (16.7, 41.4), (31.6, 41.6), (39.9, 38.1), (44.0, 31.0)]],
+        ("lower_g", 2): [[(40.0, 8.0), (28.0, 5.6), (16.4, 9.8), (10.2, 17.2), (15.6, 22.4), (26.6, 20.6), (35.4, 15.4), (40.4, 8.6), (45.4, 15.6),
+                          (48.6, 30.0), (45.0, 43.0), (32.0, 48.2), (18.0, 45.4), (8.0, 38.6)]],
+        ("lower_g", 3): [[(37.6, 7.2), (23.4, 8.8), (12.8, 14.6), (11.2, 21.0), (19.0, 23.4), (30.4, 19.4), (38.4, 9.6), (45.2, 20.8), (47.0, 33.1),
+                          (42.4, 45.5), (31.0, 51.8), (18.6, 48.7), (10.4, 41.4), (6.2, 33.1)]],
+        ("lower_g", 5): [[(36.8, 6.4), (25.2, 4.6), (14.4, 7.4), (12.2, 14.8), (18.8, 19.4), (30.0, 16.8), (37.2, 8.6), (43.0, 21.6), (43.6, 34.2),
+                          (38.0, 43.6), (26.6, 46.9), (14.2, 42.7), (7.2, 35.5)]],
+        ("digit_3", 3): [[(11.4, 10.0), (26.2, 8.6), (39.5, 6.2), (33.0, 14.6), (21.0, 21.6), (35.0, 22.4), (44.0, 30.9), (47.1, 44.0), (42.8, 55.9),
+                          (28.6, 61.9), (13.1, 58.3), (8.8, 51.2), (10.2, 44.7)]],
+        ("lower_s", 2): [[(29.4, 8.4), (21.0, 9.6), (12.4, 13.6), (11.8, 17.6), (17.9, 19.2), (24.4, 25.0), (27.1, 35.1), (24.8, 47.3), (16.8, 53.0), (9.7, 49.6), (8.2, 41.4)]],
+        ("lower_s", 3): [[(34.6, 7.1), (25.3, 7.4), (16.0, 8.8), (15.4, 13.2), (23.6, 14.4), (30.1, 20.0), (33.1, 29.1), (29.6, 37.2), (19.9, 40.9), (11.8, 38.0), (7.3, 29.4)]],
+        ("lower_s", 4): [[(38.8, 6.6), (25.9, 8.4), (14.8, 11.0), (14.4, 15.4), (23.3, 16.4), (29.7, 22.0), (31.7, 29.3), (28.4, 37.6), (19.3, 41.6), (12.1, 38.8), (7.8, 33.4)]],
+        ("gt", 5): [[(14.7, 10.2), (20.1, 7.6), (39.8, 6.6), (42.6, 8.2), (40.4, 11.4), (28.0, 25.9), (17.8, 34.4)]],
+    },
+    "Jorge": {
+        ("comma", 3): [[(24.0, 9.4), (16.0, 14.0), (8.0, 11.4), (9.0, 5.6), (17.0, 4.4), (24.6, 8.4), (22.0, 17.0), (15.0, 27.0), (4.6, 38.8)]],
+        ("comma", 5): [[(25.0, 10.8), (16.0, 15.0), (7.6, 12.2), (9.0, 6.2), (18.0, 5.0), (25.8, 9.6), (22.0, 19.0), (14.5, 29.0), (4.6, 39.2)]],
+    },
+}
+# Esta «a» salió tan aplastada que parece una virgulilla: se le devuelve la altura de las otras cuatro.
+ESTIRAR = {"Ian": {("lower_a", 4): 1.55}}
+# El punto de esta «i» quedó tan tenue que no llegó al esqueleto.
+PUNTOS = {"Jorge": {("lower_i", 5): (8.2, 1.6)}}
+# Jorge cierra el 6 con un rizo tan chico que, al tamaño de una tarea, el número parece una C: se abre
+# hasta esta parte de su altura sin cambiar el resto del trazo.
+LAZO_DEL_SEIS = {"Jorge": (0.33, 0.35, 0.36, 0.39, 0.37)}
+
+
+def _curva(puntos, radio):
+    p = np.array(puntos, float)
+    s = np.concatenate([[0], np.cumsum(np.sqrt(np.hypot(*np.diff(p, axis=0).T)))])       # centrípeta: sin rizos en los giros
+    c = CubicSpline(s, p, bc_type="natural")(np.linspace(0, s[-1], 240))
+    q, _ = _remuestrear(c, np.zeros(len(c)), PASO, False)
+    return np.column_stack([q, np.full(len(q), radio)])
+
+
+def _abrir_lazo(t, parte, alto):
+    """Agranda el rizo final alrededor del punto donde toca al trazo, hasta que mida `parte` de la altura."""
+    t = [q for q in t if len(q) > 3]
+    if len(t) > 1:                    # el rizo salió como un anillo aparte: se sigue de corrido
+        cuerpo, anillo = t[0], t[1][:-1]
+        i = int(np.argmin(np.hypot(*(anillo[:, :2] - cuerpo[-1, :2]).T)))
+        anillo = np.vstack([anillo[i:], anillo[:i + 1]])
+        if anillo[len(anillo) // 4, 1] < anillo[-len(anillo) // 4, 1]:      # por abajo primero, como lo escribe
+            anillo = anillo[::-1]
+        a, desde = np.vstack([cuerpo, anillo]), len(cuerpo)
+    else:
+        a = t[0]
+        desde = int(np.argmin(np.hypot(*(a[:-25, :2] - a[-1, :2]).T)))
+    centro, lazo = a[desde, :2].copy(), a[desde:, :2]
+    k = parte * alto / float(np.ptp(lazo[:, 1]))
+    if k > 1:
+        a[desde:, :2] = centro + (lazo - centro) * k
+        suave = np.stack([gaussian_filter1d(a[:, j], 1.6, mode="nearest") for j in (0, 1)], 1)
+        suave[0], suave[-1] = a[0, :2], a[-1, :2]
+        q, r = _remuestrear(suave, np.minimum(a[:, 2], np.median(a[:, 2]) * 1.1), PASO, False)
+        a = np.column_stack([q, r])
+    return [a]
+
+
+def _encajar(t, w, h):
+    """Vuelve a poner el origen en la esquina y mide la caja, por si el retoque la hizo crecer."""
+    x0 = min(0.0, min(float((q[:, 0] - q[:, 2]).min()) for q in t))
+    y0 = min(0.0, min(float((q[:, 1] - q[:, 2]).min()) for q in t))
+    x1 = max(float(w), max(float((q[:, 0] + q[:, 2]).max()) for q in t))
+    y1 = max(float(h), max(float((q[:, 1] + q[:, 2]).max()) for q in t))
+    return [q - [x0, y0, 0] for q in t], int(round(x1 - x0)), int(round(y1 - y0))
+
+
+def retocar(nombre, slug, i, t, w, h):
+    recorridos = RETOQUES.get(nombre, {}).get((slug, i))
+    if recorridos:
+        radio = float(np.median([np.median(q[:, 2]) for q in t]))
+        return _encajar([_curva(r, radio) for r in recorridos], w, h)
+    if (slug, i) in ESTIRAR.get(nombre, {}):
+        k = ESTIRAR[nombre][(slug, i)]
+        return _encajar([q * [1, k, 1] for q in t], w, h * k)
+    if (slug, i) in PUNTOS.get(nombre, {}):
+        x, y = PUNTOS[nombre][(slug, i)]
+        radio = float(np.median(t[0][:, 2])) * 1.2
+        return _encajar(t + [np.array([[x - 0.5, y - 0.4, radio], [x, y, radio], [x + 0.5, y + 0.4, radio]])], w, h)
+    if slug == "digit_6" and nombre in LAZO_DEL_SEIS:
+        return _encajar(_abrir_lazo(t, LAZO_DEL_SEIS[nombre][i - 1], h), w, h)
+    return t, w, h
+
+
 def convertir(nombre: str):
     base = ORIGEN / nombre / "glyphs"
     idx = json.loads((base / "index.json").read_text(encoding="utf-8"))["glifos"]
@@ -464,22 +560,24 @@ def convertir(nombre: str):
         muestras = []
         # Jorge usó dos plumas distintas: cada signo se mide contra su propio grosor
         tipico = min(por_signo[slug], 1.15 * general) if slug.startswith(("lower_", "upper_", "digit_")) else por_signo[slug]
-        for f in archivos:
+        for i, f in enumerate(archivos, 1):
             m = np.array(Image.open(base / f).convert("L"))
             t = vectorizar(m, tipico, slug in CON_OJO)
             if not t:
                 print("  sin trazos:", nombre, f)
                 continue
+            t, w, h = retocar(nombre, slug, i, t, m.shape[1], m.shape[0])
             if slug.startswith(("lower_", "upper_", "digit_")):
                 radios += [float(np.median(q[:, 2])) for q in t if len(q) > 3]
-            muestras.append({"w": m.shape[1], "h": m.shape[0],
+            muestras.append({"w": w, "h": h,
                              "t": [np.round(q * 10).astype(int).ravel().tolist() for q in t]})
         glifos[slug] = muestras
     datos = {"version": 1, "unidad": 0.1, "radio": round(float(np.median(radios)), 2), "glifos": glifos}
-    (base / "trazos.json").write_text(json.dumps(datos, separators=(",", ":")), encoding="utf-8")
+    salida = RAIZ / nombre / "glyphs" / "trazos.json"
+    salida.write_text(json.dumps(datos, separators=(",", ":")), encoding="utf-8")
     total = sum(len(v) for v in glifos.values())
     print(f"{nombre}: {len(glifos)} signos, {total} muestras, radio típico {datos['radio']} px, "
-          f"{(base / 'trazos.json').stat().st_size / 1024:.0f} KB")
+          f"{salida.stat().st_size / 1024:.0f} KB")
 
 
 if __name__ == "__main__":

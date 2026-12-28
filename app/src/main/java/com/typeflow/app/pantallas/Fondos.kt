@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -129,7 +130,7 @@ internal fun PantallaFondos() {
                 Column {
                     Seccion("Creados por ti")
                     if (propios.isEmpty()) Text("Fotografía una hoja de tu libreta o diseña una a tu gusto.", style = Tf.t.cuerpo, color = Tf.c.suave, modifier = Modifier.padding(bottom = 10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.widthIn(max = 560.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         BotonLinea("Desde una foto", { nav.ir(Pantalla.FondoFoto) }, Modifier.weight(1f), Iconos.Camara)
                         BotonLinea("Hoja digital", { nav.ir(Pantalla.FondoDigital) }, Modifier.weight(1f), Iconos.Crear)
                     }
@@ -244,7 +245,7 @@ internal fun PantallaFondoDigital(dato: String) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 todos.filter { !it.propio }.forEach { b ->
                     val aqui = b.datos.optString("diseno") == d.optString("diseno")
-                    Column(Modifier.width(70.dp).clickable { texto = b.datos.toString() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.width(78.dp).clickable { texto = b.datos.toString() }, horizontalAlignment = Alignment.CenterHorizontally) {
                         MarcoHoja(Modifier.size(width = 70.dp, height = 91.dp), aqui) { MiniaturaFondo(b, Modifier.fillMaxSize()) }
                         Text(b.nombre, style = Tf.t.pie, color = if (aqui) Tf.c.azul else Tf.c.suave, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
                     }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -148,6 +149,8 @@ internal fun PantallaInicio() {
             else Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { miLetra(Modifier); guardado(Modifier) }
             Spacer(Modifier.height(28.dp))
         }
+        // al desplazarse, la hora y la batería no deben quedar encima de la escritura
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Tf.c.fondo.copy(alpha = 0.95f)))
     }
 }
 
