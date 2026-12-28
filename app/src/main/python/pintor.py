@@ -14,6 +14,7 @@ import fondos as F
 import tinta as I
 
 MARGEN = 30        # px alrededor de una zona: hasta ahí llega el polvo de grafito
+FRANJA = 460       # px de alto de cada pasada al pintar una hoja completa
 
 
 def grupos(pagina: E.Pagina, tinta_hoja: str, proy: F.Proyeccion, zona=None, ocultas=None):
@@ -53,21 +54,44 @@ def pintar(escena: E.Escena, p: int, escala: float = 1.0, zona=None, ocultas=Non
     proy = F.proyeccion(escena.fondo, escala)
     fondo, luz = F.imagen_base(escena.fondo, pag.semilla, escala)
     H, W = fondo.shape[:2]
+    m = int(MARGEN * max(1.0, escala))
     if zona is None:
-        x0, y0, x1, y1 = 0, 0, W, H
-    else:
-        x0, y0 = max(0, int(zona[0])), max(0, int(zona[1]))
-        x1, y1 = min(W, int(np.ceil(zona[2]))), min(H, int(np.ceil(zona[3])))
-        if x1 <= x0 or y1 <= y0:
-            return np.zeros((0, 0, 3), np.uint8)
-    m = 0 if zona is None else int(MARGEN * max(1.0, escala))
+        return _por_franjas(fondo, luz, *grupos(pag, escena.tinta, proy, None, ocultas), pag.semilla, m)
+    x0, y0 = max(0, int(zona[0])), max(0, int(zona[1]))
+    x1, y1 = min(W, int(np.ceil(zona[2]))), min(H, int(np.ceil(zona[3])))
+    if x1 <= x0 or y1 <= y0:
+        return np.zeros((0, 0, 3), np.uint8)
     a0, b0, a1, b1 = max(0, x0 - m), max(0, y0 - m), min(W, x1 + m), min(H, y1 + m)
-    lista, base = grupos(pag, escena.tinta, proy, None if zona is None else (a0, b0, a1, b1), ocultas)
+    lista, base = grupos(pag, escena.tinta, proy, (a0, b0, a1, b1), ocultas)
+    return _trozo(fondo, luz, lista, base, pag.semilla, (a0, b0, a1, b1))[y0 - b0:y1 - b0, x0 - a0:x1 - a0]
+
+
+def _trozo(fondo, luz, lista, base, semilla, caja) -> np.ndarray:
+    a0, b0, a1, b1 = caja
+    if not lista:
+        return fondo[b0:b1, a0:a1].copy()
     trozo = fondo[b0:b1, a0:a1].astype(np.float32)
-    if lista:
-        I.aplicar(trozo, lista, (a0, b0), pag.semilla, base, None if luz is None else luz[b0:b1, a0:a1])
-    out = np.clip(trozo + 0.5, 0, 255).astype(np.uint8)
-    return out[y0 - b0:y1 - b0, x0 - a0:x1 - a0]
+    I.aplicar(trozo, lista, (a0, b0), semilla, base, None if luz is None else luz[b0:b1, a0:a1])
+    return np.clip(trozo + 0.5, 0, 255).astype(np.uint8)
+
+
+def _por_franjas(fondo, luz, lista, base, semilla, m) -> np.ndarray:
+    """La hoja completa en pasadas horizontales: sale idéntica y ocupa la quinta parte de la memoria."""
+    H, W = fondo.shape[:2]
+    out = np.empty((H, W, 3), np.uint8)
+    # hasta dónde llega cada trazo hacia arriba y hacia abajo, contando su grosor
+    altos = [np.array([(t[:, 1].min() - r, t[:, 1].max() + r) for t in g[1] for r in (t[:, 3].max() * I.radio_px(g[0], base) + 2,)],
+                      np.float32).reshape(-1, 2) for g in lista]
+    for y0 in range(0, H, FRANJA):
+        y1 = min(H, y0 + FRANJA)
+        b0, b1 = max(0, y0 - m), min(H, y1 + m)
+        parte = []
+        for (ident, *cols), a in zip(lista, altos):
+            k = np.flatnonzero((a[:, 1] > b0) & (a[:, 0] < b1))
+            if len(k):
+                parte.append((ident, *([c[i] for i in k] for c in cols)))
+        out[y0:y1] = _trozo(fondo, luz, parte, base, semilla, (0, b0, W, b1))[y0 - b0:y1 - b0]
+    return out
 
 
 def imagen(escena: E.Escena, p: int, escala: float = 1.0) -> Image.Image:

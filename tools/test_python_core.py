@@ -603,6 +603,17 @@ def test_exportar_png_y_alta_definicion():
     assert np.corrcoef(chica.ravel()[::7], np.asarray(a.convert("L"), np.float32).ravel()[::7])[0, 1] > 0.8
 
 
+def test_pintar_por_partes_no_se_nota():
+    """La hoja se pinta en pasadas para caber en teléfonos con poca memoria: no debe verse ni una costura."""
+    foto = TMP / "partes.jpg"
+    area, _ = foto_sintetica.fabricar(foto)
+    for fondo, tinta, k in (("cuadros", "grafito:4B", 1.0), ("amarillo", "tinta:rojo", 1.5), ({"tipo": "foto", "imagen": str(foto), "area": area}, "grafito:2B", 1.0)):
+        esc, _ = W.generar("Renglón con áéí, gjpqy y 0123.\n" * 40, {"tipografia": JORGE, "fondo": fondo, "tinta": tinta, "semilla": 4})
+        por_partes = pintor.pintar(esc, 0, k)
+        H_, W_ = por_partes.shape[:2]
+        assert H_ > pintor.FRANJA * 2 and np.array_equal(por_partes, pintor.pintar(esc, 0, k, (0, 0, W_, H_))), (fondo, tinta, k)
+
+
 def test_varias_paginas_y_vistas_previas():
     avances = []
     class Av:

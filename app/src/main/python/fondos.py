@@ -153,17 +153,28 @@ class _Hoja:
     def __init__(self, W, H, papel, semilla, textura, escala):
         self.W, self.H, self.e = W, H, escala
         self.rng = np.random.default_rng([int(semilla), 77])
-        r = self.rng
+        nube = self.rng.normal(size=(H // 260 + 3, W // 260 + 3)).astype(np.float32)
+        self.nube = np.asarray(Image.fromarray(nube).resize((W, H), Image.Resampling.BICUBIC))
         self.img = np.empty((H, W, 3), np.float32)
-        self.img[:] = np.asarray(papel, np.float32)
-        nube = r.normal(size=(H // 260 + 3, W // 260 + 3)).astype(np.float32)
-        nube = np.asarray(Image.fromarray(nube).resize((W, H), Image.Resampling.BICUBIC))
-        self.nube = nube
-        diente = I.zona_papel("diente", (H, W), (0, 0), semilla)
-        medio = I.zona_papel("medio", (H, W), (0, 0), semilla + 2)
-        self.trama = 1.0 + 0.42 * (diente - 0.5)          # la tinta impresa tampoco cubre parejo
-        luz = 1.0 + 0.0065 * nube + textura * (0.018 * (diente - 0.5) + 0.0035 * medio)
-        self.img *= luz[..., None]
+        self.trama = np.empty((H, W), np.float32)         # la tinta impresa tampoco cubre parejo
+        papel = np.asarray(papel, np.float32)
+        for z in self.franjas():
+            forma = (z.stop - z.start, W)
+            diente = I.zona_papel("diente", forma, (0, z.start), semilla)
+            medio = I.zona_papel("medio", forma, (0, z.start), semilla + 2)
+            self.trama[z] = 1.0 + 0.42 * (diente - 0.5)
+            luz = 1.0 + 0.0065 * self.nube[z] + textura * (0.018 * (diente - 0.5) + 0.0035 * medio)
+            self.img[z] = papel * luz[..., None]
+
+    def franjas(self):
+        """La hoja se trabaja por partes para no ocupar de golpe la memoria del teléfono."""
+        return [slice(y, min(self.H, y + 512)) for y in range(0, self.H, 512)]
+
+    def terminada(self) -> np.ndarray:
+        out = np.empty((self.H, self.W, 3), np.uint8)
+        for z in self.franjas():
+            out[z] = np.clip(self.img[z] + 0.5, 0, 255).astype(np.uint8)
+        return out
 
     def _mezcla(self, zona, color, alfa):
         zona += (np.asarray(color, np.float32) - zona) * alfa
@@ -221,7 +232,8 @@ def _envejecer(hoja, edad, semilla):
     mancha = r.normal(size=(9, 7)).astype(np.float32)
     mancha = np.asarray(Image.fromarray(mancha).resize((W, H), Image.Resampling.BICUBIC))
     calor = np.clip(0.55 * borde + 0.13 * np.clip(mancha, 0, 2.2), 0, 0.9) * edad
-    hoja.img += (np.array([196, 156, 98], np.float32) - hoja.img) * calor[..., None] * 0.62
+    for z in hoja.franjas():
+        hoja.img[z] += (np.array([196, 156, 98], np.float32) - hoja.img[z]) * calor[z][..., None] * 0.62
     for _ in range(int(46 * edad)):
         hoja.disco(r.uniform(0, W), r.uniform(0, H), r.uniform(0.8, 3.4) * hoja.e, [168, 124, 76], r.uniform(0.10, 0.34), 2.5)
     for _ in range(int(3 * edad) + 1):
@@ -339,8 +351,7 @@ def hoja_digital(fondo, semilla: int = 1, escala: float = 1.0) -> np.ndarray:
     if f["orificios"]:
         _orificios(hoja, f["orificios"])
 
-    out = np.clip(hoja.img + 0.5, 0, 255).astype(np.uint8)
-    _CACHE[clave] = out
+    _CACHE[clave] = out = hoja.terminada()
     while len(_CACHE) > 3:
         _CACHE.popitem(last=False)
     return out

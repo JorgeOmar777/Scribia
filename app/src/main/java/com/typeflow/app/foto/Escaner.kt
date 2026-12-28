@@ -7,6 +7,7 @@ import com.typeflow.app.datos.Escaneos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,18 +52,29 @@ internal class Escaner(private val alcance: CoroutineScope, private val escaneos
         }
     }
 
-    /** Gemini a ratos rechaza por saturación y suele pasar en segundos: se insiste dos veces antes de rendirse. */
+    /** Gemini a ratos rechaza por saturación o no contesta, y suele pasar en segundos: se insiste dos veces antes de rendirse. */
     private suspend fun transcribirConPaciencia(foto: Bitmap, calculo: Boolean): String {
         for (espera in longArrayOf(3_000, 9_000)) {
             try {
-                return transcribir(foto, calculo) { m -> _estado.value = Estado.Leyendo(m) }
-            } catch (e: IllegalStateException) {
-                if (e is CancellationException || !estaSaturado(e)) throw e
+                return unaLectura(foto, calculo)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!convieneInsistir(e)) throw e
             }
             _estado.value = Estado.Leyendo("Gemini está saturado. Reintentando…")
             delay(espera)
         }
-        return transcribir(foto, calculo) { m -> _estado.value = Estado.Leyendo(m) }
+        return unaLectura(foto, calculo)
+    }
+
+    private suspend fun unaLectura(foto: Bitmap, calculo: Boolean): String = coroutineScope {
+        val aviso = launch { delay(20_000); _estado.value = Estado.Leyendo("Gemini está tardando más de lo normal…") }
+        try {
+            transcribir(foto, calculo) { m -> _estado.value = Estado.Leyendo(m) }
+        } finally {
+            aviso.cancel()
+        }
     }
 
     fun cancelar() { tarea?.cancel(); _estado.value = Estado.Libre }

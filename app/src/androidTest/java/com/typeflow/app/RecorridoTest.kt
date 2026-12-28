@@ -459,12 +459,18 @@ class RecorridoTest {
         assumeTrue(BuildConfig.TYPEFLOW_WORKER_URL.startsWith("https://"))
         val (t, _) = generar(Tipo.TEXTO, "Hola, esta es una prueba de lectura", Estilo(tipografia = RefTipografia(false, "Jorge"), tinta = "tinta:negro", tamano = 1.3f))
         val hoja = BitmapFactory.decodeFile(nucleo.trabajos.paginas(t)[0].path)
-        // por el mismo camino que la pantalla: foto, Worker, Gemini e historial
-        regla.runOnUiThread { nucleo.escaner.leer(Bitmap.createBitmap(hoja, 0, 120, hoja.width, 420), false) }
-        val fin = System.currentTimeMillis() + 150_000
-        while (nucleo.escaner.estado.value is Escaner.Estado.Leyendo && System.currentTimeMillis() < fin) Thread.sleep(200)
-        val r = nucleo.escaner.estado.value
-        android.util.Log.i("TypeflowGemini", "Respuesta real: $r")
+        val recorte = Bitmap.createBitmap(hoja, 0, 120, hoja.width, 420)
+        // por el mismo camino que la pantalla: foto, Worker, Gemini e historial. Si Gemini está saturado se vuelve a pedir más tarde
+        var r: Escaner.Estado = Escaner.Estado.Libre
+        for (ronda in 1..4) {
+            regla.runOnUiThread { nucleo.escaner.leer(recorte, false) }
+            val fin = System.currentTimeMillis() + 260_000
+            while (nucleo.escaner.estado.value is Escaner.Estado.Leyendo && System.currentTimeMillis() < fin) Thread.sleep(200)
+            r = nucleo.escaner.estado.value
+            android.util.Log.i("TypeflowGemini", "Ronda $ronda, respuesta real: $r")
+            if (r is Escaner.Estado.Listo) break
+            nucleo.escaner.atendido(); Thread.sleep(40_000)
+        }
         assertTrue("respondió: $r", r is Escaner.Estado.Listo)
         val e = runBlocking { nucleo.escaneos.uno((r as Escaner.Estado.Listo).id) }!!
         android.util.Log.i("TypeflowGemini", "Leyó: ${e.original}")

@@ -17,7 +17,7 @@ internal object GeminiOcr {
     private const val MAX_IMAGE_SIDE = 2000
     private const val MAX_IMAGE_BYTES = 1_500_000
     private const val CONNECT_TIMEOUT_MS = 20_000
-    private const val READ_TIMEOUT_MS = 120_000
+    private const val READ_TIMEOUT_MS = 75_000
 
     suspend fun recognize(
         bitmap: Bitmap,

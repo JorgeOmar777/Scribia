@@ -13,6 +13,7 @@ import com.typeflow.app.datos.nombreArchivo
 import com.typeflow.app.datos.tituloDe
 import com.typeflow.app.foto.Cuadro
 import com.typeflow.app.foto.Marco
+import com.typeflow.app.foto.convieneInsistir
 import com.typeflow.app.foto.describirFalla
 import com.typeflow.app.foto.estaSaturado
 import com.typeflow.app.lienzo.Trazo
@@ -73,7 +74,9 @@ class DatosTest {
         val lleno = IllegalStateException("This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.")
         assertTrue(estaSaturado(lleno) && describirFalla(lleno, "x").startsWith("Gemini está saturado"))
         val cuota = IllegalStateException("Gemini alcanzó su cuota gratuita o su límite temporal. Inténtalo más tarde.")
-        assertFalse("sin cuota no sirve insistir", estaSaturado(cuota))
+        assertFalse("sin cuota no sirve insistir", convieneInsistir(cuota))
+        assertTrue(convieneInsistir(lleno) && convieneInsistir(java.net.SocketTimeoutException("timeout")))
+        assertFalse("sin señal tampoco", convieneInsistir(java.net.SocketTimeoutException("failed to connect to /1.2.3.4 (port 443) after 20000ms")))
         assertEquals(cuota.message, describirFalla(cuota, "x"))
         assertTrue(describirFalla(java.net.UnknownHostException(), "x").startsWith("No hay conexión"))
     }
