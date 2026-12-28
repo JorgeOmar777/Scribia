@@ -1,4 +1,4 @@
-const MODEL_NAME = "gemini-3.5-flash-lite";
+const MODEL_NAME = "gemini-3.1-flash-lite";
 const MAX_IMAGE_BASE64_LENGTH = 2_000_000;
 const MAX_REQUEST_BYTES = 2_100_000;
 
