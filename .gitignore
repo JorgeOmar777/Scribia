@@ -12,3 +12,7 @@ tools/glyphnet/out/
 !.env.example
 *service-account*.json
 *-credentials*.json
+
+# Local Cloudflare Worker credentials and generated state
+cloudflare-worker/.dev.vars
+cloudflare-worker/.wrangler/
