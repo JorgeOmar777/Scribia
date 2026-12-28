@@ -234,6 +234,11 @@ internal fun Seccion(titulo: String, modifier: Modifier = Modifier, accion: Stri
     }
 }
 
+/** Nombre de un grupo dentro de una sección. */
+@Composable
+internal fun Subtitulo(titulo: String, modifier: Modifier = Modifier) =
+    Text(titulo, style = Tf.t.nota, color = Tf.c.suave, modifier = modifier.semantics { heading() })
+
 @Composable
 internal fun Raya(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(Tf.c.linea))
 

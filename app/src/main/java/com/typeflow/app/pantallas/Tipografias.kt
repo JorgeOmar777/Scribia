@@ -70,6 +70,7 @@ import com.typeflow.app.ui.Progreso
 import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Seccion
 import com.typeflow.app.ui.Segmentos
+import com.typeflow.app.ui.Subtitulo
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
 import com.typeflow.app.ui.margenInferior
@@ -118,9 +119,12 @@ internal fun PantallaTipografias() {
     }
 }
 
-/** Tipografías para elegir y administrar. Es la misma lista en «Mis tipografías» y en «Ajustes de escritura». */
+/**
+ * Tipografías para elegir y administrar. Es la misma lista en «Mis tipografías» y en «Ajustes de escritura»;
+ * ahí va [dentro] de la sección Tipografía, con sus títulos un escalón más abajo.
+ */
 @Composable
-internal fun ListaTipografias(onElegida: () -> Unit = {}) {
+internal fun ListaTipografias(dentro: Boolean = false, onElegida: () -> Unit = {}) {
     val n = LocalNucleo.current
     val nav = LocalNavegador.current
     val avisar = LocalAvisar.current
@@ -134,7 +138,7 @@ internal fun ListaTipografias(onElegida: () -> Unit = {}) {
     fun elegir(r: RefTipografia) { n.ajustes.cambiarEstilo { it.copy(tipografia = r) }; onElegida() }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Seccion("Creadas por ti")
+        if (dentro) Subtitulo("Creadas por ti") else Seccion("Creadas por ti")
         if (propias.isEmpty()) {
             Column(Modifier.fillMaxWidth().clip(Pieza).background(Tf.c.hundido).padding(16.dp)) {
                 Text("Todavía no hay ninguna. Dibuja tus letras y la app escribirá con ellas.", style = Tf.t.cuerpo, color = Tf.c.suave)
@@ -162,7 +166,7 @@ internal fun ListaTipografias(onElegida: () -> Unit = {}) {
             )
         }
         if (propias.isNotEmpty()) BotonLinea("Crear tipografía", { nav.ir(Pantalla.NuevaTipografia) }, Modifier.fillMaxWidth(), Iconos.TipografiaNueva)
-        Seccion("Incluidas", Modifier.padding(top = 8.dp))
+        if (dentro) Subtitulo("Incluidas", Modifier.padding(top = 8.dp)) else Seccion("Incluidas", Modifier.padding(top = 8.dp))
         incluidas.forEach { nombre ->
             val ref = RefTipografia(false, nombre)
             TarjetaTipografia(ref, nombre, "Molde, escritura real de $nombre", estilo.tipografia == ref, estilo.tinta, null, vacia = false, onElegir = { elegir(ref) })

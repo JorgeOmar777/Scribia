@@ -257,7 +257,7 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String) {
         (estado as? Generador.Estado.Escribiendo)?.let { Escribiendo(it) }
     }
     when (panel) {
-        "tipografia" -> Panel("Tipografía", { panel = null }) { ListaTipografias { panel = null } }
+        "tipografia" -> Panel("Tipografía", { panel = null }) { ListaTipografias(dentro = true) { panel = null } }
         "tinta" -> Panel("Lápiz y tinta", { panel = null }) { SelectorTinta(estilo.tinta, { t -> n.ajustes.cambiarEstilo { it.copy(tinta = t) }; panel = null }, borde = 0) }
         "hoja" -> Panel("Hoja", { panel = null }) { SelectorHoja(estilo.fondo, { f -> n.ajustes.cambiarEstilo { it.copy(fondo = f) }; panel = null }, borde = 0) }
     }

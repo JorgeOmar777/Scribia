@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.rules.ActivityScenarioRule
@@ -32,6 +33,7 @@ import com.typeflow.app.pantallas.Practica
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -80,6 +82,22 @@ internal fun <T : View> Regla.vista(clase: Class<T>): T {
     fun buscar(v: View): View? = if (clase.isInstance(v)) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { buscar(g.getChildAt(it)) } }
     val v = runOnIdle { buscar(activity.window.decorView) } ?: throw AssertionError("No está ${clase.simpleName}")
     return clase.cast(v)!!
+}
+
+/** El trozo de pantalla donde está un texto, tal como lo ve la persona: si algo lo tapa, se nota. */
+internal fun Regla.comoSeVe(texto: String): Bitmap {
+    waitForIdle()
+    val r = onNodeWithText(texto).fetchSemanticsNode().boundsInWindow
+    val b = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()!!.copy(Bitmap.Config.ARGB_8888, false)
+    return Bitmap.createBitmap(b, r.left.toInt(), r.top.toInt(), r.width.toInt(), r.height.toInt())
+}
+
+/** Diferencia media de luz entre dos imágenes del mismo tamaño, de 0 a 255. */
+internal fun diferenciaMedia(a: Bitmap, b: Bitmap): Float {
+    check(a.width == b.width && a.height == b.height) { "Cambió de tamaño" }
+    var d = 0L
+    for (y in 0 until a.height) for (x in 0 until a.width) d += abs(Color.green(a.getPixel(x, y)) - Color.green(b.getPixel(x, y)))
+    return d.toFloat() / (a.width * a.height)
 }
 
 internal fun esperarMotor(segundos: Int = 90) {

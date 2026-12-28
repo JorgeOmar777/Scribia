@@ -1,11 +1,16 @@
 package com.typeflow.app
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.typeflow.app.datos.Tipo
+import com.typeflow.app.lienzo.LienzoEditor
 import com.typeflow.app.ui.Pantalla
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -45,6 +50,18 @@ class PantallasTest {
         ver("09_escritura", Pantalla.Escritura, "texto", espera = 2500)
         ver("10_documento", Pantalla.Documento, texto.id.toString())
         ver("11_editor", Pantalla.Editor, texto.id.toString(), "0", 2500)
+        // con una palabra elegida, en los dos modos: la hoja debe seguir a la vista aunque la pantalla sea chica
+        val q = estadoDelMotor().getJSONArray("renglones").getJSONObject(0).getJSONArray("p").getJSONObject(1).getJSONArray("q")
+        val p = regla.vista(LienzoEditor::class.java).enPantalla(((q.getDouble(0) + q.getDouble(2)) / 2).toFloat(), ((q.getDouble(1) + q.getDouble(5)) / 2).toFloat())
+        regla.onNodeWithTag("hoja").performTouchInput { down(Offset(p[0], p[1])); up() }
+        regla.pulsar(hasText("Color"))
+        regla.captura("11b_editor_palabra", 900)
+        regla.pulsar(hasContentDescription("Más opciones"))
+        regla.pulsar(hasText("Editor avanzado"))
+        regla.pulsar(hasContentDescription("Lista de renglones"))
+        regla.captura("11c_editor_avanzado", 900)
+        val alto = regla.onNodeWithTag("hoja").fetchSemanticsNode().size.height / contexto.resources.displayMetrics.density
+        check(alto >= 150f) { "A la hoja solo le quedan $alto dp" }
         ver("12_tipografias", Pantalla.Tipografias, espera = 2500)
         ver("13_perfil", Pantalla.Perfil, molde.id, espera = 2500)
         ver("14_captura", Pantalla.Captura, molde.id, "upper_R")

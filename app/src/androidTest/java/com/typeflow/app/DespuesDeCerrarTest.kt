@@ -76,7 +76,6 @@ class DespuesDeCerrarTest {
         assertTrue("lo ya escrito no cambia", diferencia(antes, despues, 0, 1300) < 0.6)
         assertTrue("lo nuevo sí aparece", diferencia(antes, despues, 1400, 1620) > 0.5)
         Motor.usar { it.callAttr("editor_cerrar") }
-        tomarCaptura("99_trabajo_editado_despues")
         Unit
     }
 

@@ -137,6 +137,7 @@ class RecorridoTest {
         regla.esperar("editor") { hay("Agregar texto") && estadoDelMotor().getInt("ancho") == 1700 }
         captura("10_editor", 600)
         val antes = File(nucleo.trabajos.carpeta(t), "pagina_1.jpg").readBytes()
+        val barra = regla.comoSeVe("Editar")
         // palabra: elegir, pintar de rojo, cambiar
         centro(palabra("célula")).let { (x, y) -> toque(x, y) }
         regla.esperar("selección") { hay("«célula»") }
@@ -165,6 +166,8 @@ class RecorridoTest {
         val vista = regla.vista(LienzoEditor::class.java)
         val cerca = l.getJSONArray("q").let { q -> vista.enPantalla(0f, q.getDouble(5).toFloat())[1] - vista.enPantalla(0f, q.getDouble(1).toFloat())[1] } / contexto.resources.displayMetrics.density
         assertTrue("la letra mide $cerca dp", cerca > 14f)
+        val tapada = diferenciaMedia(barra, regla.comoSeVe("Editar"))
+        assertTrue("la hoja ampliada tapa la barra de arriba ($tapada)", tapada < 4f)
         // renglón: arrastrarlo
         pulsar("Renglón")
         regla.pausa(400)

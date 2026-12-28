@@ -72,6 +72,7 @@ import com.typeflow.app.ui.Pieza
 import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Seccion
 import com.typeflow.app.ui.Segmentos
+import com.typeflow.app.ui.Subtitulo
 import com.typeflow.app.ui.Tf
 import kotlinx.coroutines.delay
 import java.io.File
@@ -91,7 +92,7 @@ internal fun PantallaEscritura(calculo: Boolean) {
         VistaDelEstilo(estilo, calculo, Modifier.fillMaxWidth().height(176.dp))
         Raya()
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Bloque("Tipografía") { ListaTipografias() }
+            Bloque("Tipografía") { ListaTipografias(dentro = true) }
             Bloque("Lápiz y tinta", lleno = true) { SelectorTinta(estilo.tinta, { t -> n.ajustes.cambiarEstilo { it.copy(tinta = t) } }) }
             Bloque("Hoja", lleno = true, accion = "Mis fondos", onAccion = { nav.ir(Pantalla.Fondos) }) { SelectorHoja(estilo.fondo, { f -> n.ajustes.cambiarEstilo { it.copy(fondo = f) } }) }
             Bloque("Tamaño y espacio") { AjustesTamano(estilo) { n.ajustes.elegirEstilo(it) } }
@@ -154,7 +155,7 @@ internal fun SelectorTinta(elegida: String, onElegir: (String) -> Unit, borde: I
     val (grafitos, liquidas) = tintas.partition { it.esGrafito }
     Column {
         listOf("Lápiz de grafito" to grafitos, "Tinta" to liquidas).forEachIndexed { i, (nombre, lista) ->
-            Text(nombre, style = Tf.t.nota, color = Tf.c.suave, modifier = Modifier.padding(start = borde.dp, top = if (i > 0) 14.dp else 0.dp, bottom = 7.dp))
+            Subtitulo(nombre, Modifier.padding(start = borde.dp, top = if (i > 0) 14.dp else 0.dp, bottom = 7.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = borde.dp)) {
                 items(lista, key = { it.id }) { t -> MuestraTinta(t, t.id == elegida) { onElegir(t.id) } }
             }

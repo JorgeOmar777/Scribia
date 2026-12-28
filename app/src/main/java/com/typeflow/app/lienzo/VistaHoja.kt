@@ -141,6 +141,8 @@ internal abstract class VistaHoja(context: Context) : View(context) {
     override fun onDetachedFromWindow() { detener(); super.onDetachedFromWindow() }
 
     override fun onDraw(canvas: Canvas) {
+        // dentro de Compose una vista no se recorta sola: ampliada, la hoja taparía la barra de arriba
+        canvas.clipRect(0, 0, width, height)
         hoja?.let { canvas.drawBitmap(it, aPantalla, pinturaHoja) }
     }
 

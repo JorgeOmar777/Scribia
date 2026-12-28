@@ -158,6 +158,8 @@ private fun Editor(s: SesionEditor) {
         if (s.falla != null) { Vacio("No se pudo abrir", s.falla.orEmpty(), icono = Iconos.Aviso, accion = "Volver", onAccion = { nav.atras() }); return@Column }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val alLado = maxWidth > maxHeight && maxWidth >= 640.dp
+            // los controles nunca le quitan toda la pantalla a la hoja: si no caben, se deslizan
+            val tope = maxOf(maxHeight - 200.dp, maxHeight * 0.5f)
             val hoja: @Composable (Modifier) -> Unit = { m ->
                 HojaEditable(s, insertando, m, onTocarVacio = { x, y ->
                     insertando = false
@@ -176,7 +178,10 @@ private fun Editor(s: SesionEditor) {
             } else Column(Modifier.fillMaxSize()) {
                 hoja(Modifier.weight(1f).fillMaxWidth())
                 Raya()
-                Column(Modifier.fillMaxWidth().background(Tf.c.superficie).animateContentSize().navigationBarsPadding().padding(top = 10.dp, bottom = 8.dp), content = panel)
+                Column(
+                    Modifier.fillMaxWidth().background(Tf.c.superficie).heightIn(max = tope).animateContentSize().verticalScroll(rememberScrollState())
+                        .navigationBarsPadding().padding(top = 10.dp, bottom = 8.dp), content = panel
+                )
             }
         }
     }
@@ -425,7 +430,7 @@ private fun ColumnScope.PanelPreciso(s: SesionEditor, onCambiar: () -> Unit) {
         }
     }
     if (s.nivel == Nivel.RENGLON) Interruptor("Mover también los de abajo", siguientes, { siguientes = it }, detalle = "El elegido y todos los que le siguen")
-    if (sel != null) {
+    if (sel != null && !lista) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
             Herramienta(Iconos.Editar, "Cambiar", onClick = onCambiar)
             Herramienta(Iconos.Eliminar, "Borrar", peligro = true) { s.eliminar() }
