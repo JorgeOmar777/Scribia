@@ -11,7 +11,7 @@ TypeFlow utiliza **Gemini Developer API + Cloudflare Workers**:
 3. Cloudflare añade la API Key de Gemini desde un secreto privado y llama a Gemini Developer API.
 4. El Worker devuelve únicamente la transcripción a TypeFlow.
 
-Modelo configurado: **`gemini-3.5-flash-lite`**, un modelo multimodal de bajo costo que admite imágenes y devuelve texto. Se utiliza el nivel de pensamiento `MINIMAL` y un máximo de 8,192 tokens de salida para una tarea de transcripción.
+Modelo configurado: **`gemini-3.1-flash-lite`**, un modelo multimodal de bajo costo que admite imágenes y devuelve texto. Se utiliza el nivel de pensamiento `MINIMAL` y un máximo de 8,192 tokens de salida para una tarea de transcripción.
 
 El modo Texto transcribe sin autocorrección. El modo Cálculo conserva signos, números, variables y estructura visible, sin resolver ni simplificar. La persona puede revisar y editar el resultado antes de usarlo.
 
@@ -19,7 +19,7 @@ El modo Texto transcribe sin autocorrección. El modo Cálculo conserva signos, 
 
 - **Android:** Kotlin, Jetpack Compose, CameraX y Chaquopy.
 - **Proxy:** Cloudflare Workers, sin base de datos ni almacenamiento de fotografías.
-- **Modelo:** Gemini Developer API `gemini-3.5-flash-lite`.
+- **Modelo:** Gemini Developer API `gemini-3.1-flash-lite`.
 - **Clave:** se guarda como secreto `GEMINI_API_KEY` en Cloudflare. Nunca se guarda en Android ni en GitHub.
 - **Plan de Cloudflare:** el Worker está configurado para el nivel gratuito. Workers Free incluye 100,000 solicitudes al día y 10 ms de CPU por invocación. Consulta los límites actuales antes de distribuir la app: https://developers.cloudflare.com/workers/platform/limits/
 - **Gemini:** el modelo dispone de nivel gratuito con límites de uso. La cuota exacta del proyecto se consulta en Google AI Studio. Si el proyecto no tiene acceso gratuito o agota su cuota, la API devolverá un error; no actives facturación si no deseas cargos.
@@ -34,7 +34,7 @@ El código del Worker está en `cloudflare-worker/`.
 3. Crea el Worker usando la rama `main` y configura **Root directory** como `cloudflare-worker`. El nombre del Worker debe ser exactamente `typeflow-gemini-ocr`, igual que en `wrangler.jsonc`.
 4. Deja el comando de despliegue como `npx wrangler deploy` y termina con **Save and Deploy**.
 5. Ya creado el Worker, abre **Settings → Variables and Secrets** y agrega un secreto de tipo **Secret** llamado `GEMINI_API_KEY`. Pega ahí la clave creada en Google AI Studio. No la escribas en el repositorio ni en una variable pública.
-6. Abre la URL `workers.dev` del Worker seguida de `/health`. Debe responder con `ok: true` y el modelo `gemini-3.5-flash-lite`.
+6. Abre la URL `workers.dev` del Worker seguida de `/health`. Debe responder con `ok: true` y el modelo `gemini-3.1-flash-lite`.
 
 La configuración de Wrangler define un límite aproximado de **30 solicitudes por minuto por IP y por ubicación de Cloudflare**. Cloudflare advierte que este límite es local a cada ubicación y eventual; no constituye una cuota global estricta. La ruta del Worker es pública, por lo que este límite reduce abuso casual, pero no reemplaza un sistema de autenticación de usuarios.
 
