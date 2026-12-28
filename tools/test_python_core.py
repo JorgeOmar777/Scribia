@@ -77,7 +77,7 @@ def test_incluidas_escriben_texto_y_calculo():
 
 def test_incluidas_conservan_las_cinco_muestras():
     for nombre in ("Ian", "Jorge"):
-        original = json.loads((P.RAIZ / nombre / "glyphs" / "index.json").read_text())["glifos"]
+        original = json.loads((ROOT / "tools/muestras_originales" / nombre / "glyphs/index.json").read_text())["glifos"]
         g = P.Glifos.incluida(nombre)
         for s, archivos in original.items():
             assert len(g.m[s]) == len(archivos), (nombre, s, len(g.m[s]))

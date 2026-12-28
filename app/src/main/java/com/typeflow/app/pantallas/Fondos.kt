@@ -295,11 +295,12 @@ internal fun PantallaFondoDigital(dato: String) {
 @Composable
 private fun VistaYControles(vista: @Composable (Modifier) -> Unit, controles: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val alto = maxHeight * 0.42f
         if (maxWidth > maxHeight && maxWidth >= 600.dp) Row(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxHeight().background(Tf.c.hundido).padding(16.dp), contentAlignment = Alignment.Center) { vista(Modifier.fillMaxSize()) }
             Box(Modifier.width(380.dp).fillMaxHeight().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(20.dp)) { controles() }
         } else Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().height(maxHeight * 0.42f).background(Tf.c.hundido).padding(12.dp), contentAlignment = Alignment.Center) { vista(Modifier.fillMaxSize()) }
+            Box(Modifier.fillMaxWidth().height(alto).background(Tf.c.hundido).padding(12.dp), contentAlignment = Alignment.Center) { vista(Modifier.fillMaxSize()) }
             Raya()
             Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(20.dp)) { controles() }
         }
