@@ -143,7 +143,7 @@ private fun Editor(s: SesionEditor) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (s.estado?.cambios == true) n.alcance.launch { runCatching { s.guardar() } } }
 
     Column(Modifier.fillMaxSize()) {
-        Barra(if (preciso) "Editor avanzado" else "Editar", ::atras, e?.let { if (it.paginas > 1) "Página ${it.pagina + 1} de ${it.paginas}" else null }) {
+        Barra("Editar", ::atras, if (preciso) "Avanzado" else e?.let { if (it.paginas > 1) "Página ${it.pagina + 1} de ${it.paginas}" else null }) {
             BotonIcono(Iconos.Deshacer, "Deshacer", { s.deshacer() }, habilitado = e?.deshacer == true)
             BotonIcono(Iconos.Rehacer, "Rehacer", { s.rehacer() }, habilitado = e?.rehacer == true)
             Menu(
