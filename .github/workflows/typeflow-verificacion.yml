@@ -58,8 +58,6 @@ jobs:
     name: Pruebas en Android (emulador)
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    permissions:
-      contents: write        # las capturas se dejan en la rama capturas-prueba para revisarlas a ojo
     env:
       TYPEFLOW_WORKER_URL: ${{ vars.TYPEFLOW_WORKER_URL }}
     steps:
@@ -99,7 +97,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene
           disable-animations: true
           script: bash tools/pruebas_emulador.sh
-      - name: Dejar las capturas en su rama
+      - name: Achicar las capturas
         if: always()
         run: |
           [ -d capturas ] || exit 0
@@ -107,15 +105,18 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           from PIL import Image
-          Path("chicas").mkdir(exist_ok=True)
+          Path("revision").mkdir(exist_ok=True)
           for f in sorted(Path("capturas").glob("*.jpg")):
               im = Image.open(f).convert("RGB")
               im.thumbnail((1280, 1280))
-              im.save(Path("chicas") / f.name, "JPEG", quality=85)
+              im.save(Path("revision") / f.name, "JPEG", quality=85)
           PY
-          cp salida.txt registro.txt chicas/ 2>/dev/null || true
-          cd chicas
-          git init -q -b capturas-prueba
-          git config user.name "TypeFlow CI"; git config user.email "ci@users.noreply.github.com"
-          git add -A; git commit -qm "Capturas de ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" capturas-prueba
+          cp salida.txt registro.txt revision/ 2>/dev/null || true
+      - name: Guardar capturas y resultados para revisarlos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-de-prueba
+          path: revision
+          if-no-files-found: ignore
+          retention-days: 14
