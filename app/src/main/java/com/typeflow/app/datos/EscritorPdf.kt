@@ -1,6 +1,5 @@
 package com.typeflow.app.datos
 
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
 import java.util.Locale
@@ -50,17 +49,9 @@ internal object EscritorPdf {
         salida.flush()
     }
 
-    /** Texto PDF en UTF-16, para que los acentos del título se lean bien. */
-    private fun cadena(s: String): ByteArray {
-        val o = ByteArrayOutputStream()
-        o.write('('.code)
-        for (b in byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + s.toByteArray(Charsets.UTF_16BE)) {
-            if (b.toInt() == '('.code || b.toInt() == ')'.code || b.toInt() == '\\'.code) o.write('\\'.code)
-            o.write(b.toInt())
-        }
-        o.write(')'.code)
-        return o.toByteArray()
-    }
+    /** Texto PDF en UTF-16 y hexadecimal: los acentos del título se leen bien y ningún byte se confunde con un salto. */
+    private fun cadena(s: String): String =
+        "<FEFF" + s.toByteArray(Charsets.UTF_16BE).joinToString("") { String.format(Locale.US, "%02X", it.toInt() and 0xFF) } + ">"
 
     /** Ancho y alto leídos del encabezado del JPEG. */
     fun tamanoJpeg(b: ByteArray): Pair<Int, Int> {
