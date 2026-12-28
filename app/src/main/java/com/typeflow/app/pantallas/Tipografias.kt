@@ -364,7 +364,7 @@ private fun Prueba(p: Perfil, ref: RefTipografia, tinta: String) {
     var texto by rememberSaveable { mutableStateOf(FRASE) }
     LaunchedEffect(valor.text) { delay(350); texto = valor.text.trim().ifEmpty { FRASE } }
     Column(Modifier.fillMaxWidth().clip(Pieza).background(Tf.c.superficie).border(1.dp, Tf.c.linea, Pieza)) {
-        TiraEscrita(n, ref, texto, tinta, renglones = 2, firma = p.modificado)
+        TiraEscrita(n, ref, texto, tinta, renglones = 2, firma = p.modificado, guardar = false)
         Raya()
         Campo(valor, { valor = it }, "Escribe algo para probarla", Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp), unaLinea = true)
     }

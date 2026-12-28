@@ -7,6 +7,7 @@ import com.typeflow.app.datos.Escaneos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -36,7 +37,7 @@ internal class Escaner(private val alcance: CoroutineScope, private val escaneos
         _estado.value = Estado.Leyendo("Preparando la fotografía…")
         tarea = alcance.launch {
             _estado.value = try {
-                val texto = transcribir(foto, calculo) { m -> _estado.value = Estado.Leyendo(m) }
+                val texto = transcribirConPaciencia(foto, calculo)
                 if (texto.isBlank()) Estado.Error(
                     if (calculo) "No encontré símbolos claros en esa zona. Amplía el recuadro para incluir todo el cálculo o vuelve a tomar la foto con más luz."
                     else "No encontré texto claro en esa zona. Amplía el recuadro para incluir los renglones completos o vuelve a tomar la foto."
@@ -48,6 +49,20 @@ internal class Escaner(private val alcance: CoroutineScope, private val escaneos
                 Estado.Error(describirFalla(e, "No se pudo leer la foto. Inténtalo otra vez."))
             }
         }
+    }
+
+    /** Gemini a ratos rechaza por saturación y suele pasar en segundos: se insiste dos veces antes de rendirse. */
+    private suspend fun transcribirConPaciencia(foto: Bitmap, calculo: Boolean): String {
+        for (espera in longArrayOf(3_000, 9_000)) {
+            try {
+                return transcribir(foto, calculo) { m -> _estado.value = Estado.Leyendo(m) }
+            } catch (e: IllegalStateException) {
+                if (e is CancellationException || !estaSaturado(e)) throw e
+            }
+            _estado.value = Estado.Leyendo("Gemini está saturado. Reintentando…")
+            delay(espera)
+        }
+        return transcribir(foto, calculo) { m -> _estado.value = Estado.Leyendo(m) }
     }
 
     fun cancelar() { tarea?.cancel(); _estado.value = Estado.Libre }

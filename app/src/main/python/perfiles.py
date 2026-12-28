@@ -15,6 +15,7 @@ presión = -1 cuando la pantalla no la mide (dedo). `pos` es aislada, inicial, m
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import string
@@ -378,11 +379,14 @@ class Glifos:
 
 
 def firma(carpeta) -> str:
-    """Cambia cuando cambia cualquier muestra del perfil: permite reutilizar lo ya preparado."""
+    """Huella de lo que hay en el perfil. La copia que lleva un trabajo tiene la misma que el original, así
+    que lo aprendido de una tipografía sirve para todos sus documentos."""
     c = Path(carpeta)
-    v = [(c / "perfil.json").stat().st_mtime_ns]
-    v += [(f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in sorted((c / "muestras").glob("*.json"))]
-    return f"{c}|{hash(tuple(v))}"
+    p = json.loads((c / "perfil.json").read_text(encoding="utf-8"))
+    h = hashlib.blake2b(json.dumps([p.get("estilo"), p.get("config")], sort_keys=True).encode(), digest_size=16)
+    for f in sorted((c / "muestras").glob("*.json")):
+        h.update(f.name.encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()
 
 
 def abrir(tipografia) -> Glifos:

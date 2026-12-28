@@ -76,6 +76,7 @@ import com.typeflow.app.ui.Pie
 import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
+import com.typeflow.app.ui.alcanceDePantalla
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -303,10 +304,10 @@ internal fun PantallaNota(id: Long) {
         Column(Modifier.fillMaxSize()) { Barra("Nota", { nav.atras() }); if (buscado) Vacio("Esta nota ya no existe", "Puede que la hayas eliminado.", icono = Iconos.Nota) }
         return
     }
-    val alcance = rememberCoroutineScope()
+    val alcance = alcanceDePantalla(id)
     val avisar = LocalAvisar.current
     val s = remember(id) { SesionNota(n, t, alcance, avisar) }
-    LaunchedEffect(s) { s.abrir() }
+    LaunchedEffect(s) { alcance.launch { s.abrir() } }
     DisposableEffect(s) { onDispose { s.salir() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { n.alcance.launch { runCatching { s.guardar() } } }
     Cuaderno(s)

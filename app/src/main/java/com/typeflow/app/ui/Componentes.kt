@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +95,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlin.math.sin
 
 internal val Hoja = RoundedCornerShape(5.dp)
@@ -434,6 +439,14 @@ internal fun Menu(opciones: List<OpcionMenu>, modifier: Modifier = Modifier, des
             }
         }
     }
+}
+
+/** Para trabajo que toca vistas de Android: corre siempre en el hilo principal y termina al cerrar la pantalla. */
+@Composable
+internal fun alcanceDePantalla(clave: Any?): CoroutineScope {
+    val a = remember(clave) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    DisposableEffect(a) { onDispose { a.cancel() } }
+    return a
 }
 
 // ---------------------------------------------------------------- estados

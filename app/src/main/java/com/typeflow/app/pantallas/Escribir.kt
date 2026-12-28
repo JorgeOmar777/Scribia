@@ -231,8 +231,8 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String) {
                         }
                     }
                     if (calculo) {
-                        // el campo siempre conserva unas cuatro líneas; la vista previa se conforma con lo que sobra
-                        VistaCalculo(valor.text, estilo, minOf(maxOf(118.dp, hay * 0.2f), hay - 210.dp))
+                        // el campo siempre conserva dos o tres líneas; la vista previa se conforma con lo que sobra
+                        VistaCalculo(valor.text, estilo, minOf(maxOf(118.dp, hay * 0.2f), hay - 176.dp))
                         Raya()
                         Paleta(::insertar) {
                             // salta al siguiente hueco {} o, si ya no hay, detrás de la llave en la que se está
@@ -316,10 +316,10 @@ private fun VistaCalculo(texto: String, estilo: Estilo, alto: Dp) {
             Motor.imagen("vista_calculo", tramo, conf.toString())
         }.getOrNull()?.let { vista = it }
     }
-    AnimatedVisibility(vista != null && alto >= 60.dp) {
+    AnimatedVisibility(vista != null && alto >= 54.dp) {
         Column {
             Raya()
-            Box(Modifier.fillMaxWidth().height(alto.coerceAtLeast(60.dp)).background(Tf.c.papel).padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(alto.coerceAtLeast(54.dp)).background(Tf.c.papel).padding(horizontal = 14.dp, vertical = if (alto < 90.dp) 5.dp else 8.dp), contentAlignment = Alignment.Center) {
                 vista?.let { Dibujo(it, "Así se verá el cálculo", Modifier.fillMaxSize()) { it } }
             }
         }

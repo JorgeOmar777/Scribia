@@ -333,24 +333,20 @@ class Cursiva:
     # --- aprendizaje de palabras ------------------------------------------------------------------
     def _aprender(self, compuestas):
         nuevas = {}
-        for m in compuestas:
-            texto = m.get("texto") or ""
-            if not texto.strip():
-                continue
-            try:
-                r = alinear(self, leer_trazos_propios(m), texto)
-            except (ValueError, IndexError, np.linalg.LinAlgError):
-                r = None
-            if r is None:
-                self.informe["descartadas"].append(texto)
-                continue
-            self.informe["palabras"] += 1
-            for ch, f in r["formas"]:
-                nuevas.setdefault(ch, []).append(f)
-            for par, rec in r["uniones"]:
-                self.uniones.setdefault(par, []).append(rec)
-            if r["espacios"]:
-                self.espacio = (self.espacio or []) + r["espacios"]
+        compuestas = [m for m in compuestas if (m.get("texto") or "").strip()]
+        # primero las frases: las uniones que enseñan ayudan a reconocer después las palabras sueltas
+        for tanda in ([m for m in compuestas if " " in m["texto"].strip()], [m for m in compuestas if " " not in m["texto"].strip()]):
+            for m, r in zip(tanda, _resolver([_alinear(self, leer_trazos_propios(m), m["texto"]) for m in tanda])):
+                if r is None:
+                    self.informe["descartadas"].append(m["texto"])
+                    continue
+                self.informe["palabras"] += 1
+                for ch, f in r["formas"]:
+                    nuevas.setdefault(ch, []).append(f)
+                for par, rec in r["uniones"]:
+                    self.uniones.setdefault(par, []).append(rec)
+                if r["espacios"]:
+                    self.espacio = (self.espacio or []) + r["espacios"]
         for ch, fs in nuevas.items():
             self.formas.setdefault(ch, [])
             self.formas[ch] += fs
@@ -585,38 +581,81 @@ def _rasgos(rec, ancho):
     return np.column_stack([rec[:, 0] / ancho, rec[:, 1] / XH, d])
 
 
-def _dtw(A, B, banda=0.22):
-    """Camino de menor costo entre dos recorridos. Devuelve, para cada punto de A, su índice en B, y el
-    costo medio. Se calcula por antidiagonales con numpy."""
-    n, m = len(A), len(B)
-    dif = A[:, None, :] - B[None, :, :]
-    C = 26.0 * dif[..., 0] ** 2 + 1.5 * dif[..., 1] ** 2 + 0.55 * (dif[..., 2] ** 2 + dif[..., 3] ** 2)
-    ii, jj = np.meshgrid(np.arange(n) / n, np.arange(m) / m, indexing="ij")
-    C = np.where(np.abs(ii - jj) <= banda, C, 1e3)
-    D = np.full((n + 1, m + 1), np.inf)
-    D[0, 0] = 0
-    paso = np.zeros((n + 1, m + 1), np.int8)
-    for s in range(2, n + m + 1):
-        i = np.arange(max(1, s - m), min(n, s - 1) + 1)
-        j = s - i
-        op = np.stack([D[i - 1, j - 1], D[i - 1, j] + 0.02, D[i, j - 1] + 0.02])
-        k = op.argmin(axis=0)
-        D[i, j] = C[i - 1, j - 1] + op[k, np.arange(len(i))]
-        paso[i, j] = k
-    i, j = n, m
-    mapa = np.zeros(n, int)
-    pasos = 0
-    while i > 0 and j > 0:
-        mapa[i - 1] = j - 1
-        pasos += 1
-        k = paso[i, j]
-        if k == 0:
-            i, j = i - 1, j - 1
-        elif k == 1:
-            i -= 1
-        else:
-            j -= 1
-    return mapa, float(D[n, m]) / max(pasos, 1)
+def _comparar(pares, banda=0.22):
+    """Camino de menor costo entre cada pareja de recorridos (A, B). Devuelve, para cada pareja, el índice en B
+    de cada punto de A y el costo medio.
+
+    Avanza por antidiagonales y resuelve varias parejas a la vez: aprender ochenta palabras tarda así menos
+    que comparar diez por separado, y se nota al abrir una tipografía en el teléfono."""
+    orden = sorted(range(len(pares)), key=lambda k: len(pares[k][0]) + len(pares[k][1]))
+    res = [None] * len(pares)
+    for g in range(0, len(orden), 8):
+        grupo = orden[g:g + 8]
+        N, M = max(len(pares[k][0]) for k in grupo), max(len(pares[k][1]) for k in grupo)
+        K, F = len(grupo), M + 1
+        C = np.full((K, N + 1, F), np.inf)
+        ini, fin = np.full(N + M + 1, N), np.zeros(N + M + 1, int)
+        s = np.arange(N + M + 1)
+        for q, k in enumerate(grupo):
+            A, B = pares[k]
+            n, m = len(A), len(B)
+            x, y, u, v = ((A[:, None, eje] - B[None, :, eje]) ** 2 for eje in range(4))
+            c = 26.0 * x + 1.5 * y + 0.55 * (u + v)
+            # las dos escrituras avanzan más o menos a la par: lejos de la diagonal no hay nada que buscar
+            c[np.abs(np.arange(n)[:, None] / n - np.arange(m)[None, :] / m) > banda] = np.inf
+            C[q, 1:n + 1, 1:m + 1] = c
+            medio, ancho = ((s - 2) / m) / (1 / n + 1 / m) + 1, banda / (1 / n + 1 / m) + 1.5
+            np.minimum(ini, np.maximum(1, np.floor(medio - ancho)).astype(int), out=ini)
+            np.maximum(fin, np.minimum(n, np.ceil(medio + ancho)).astype(int), out=fin)
+        D = np.full((K, (N + 1) * F), np.inf)
+        D[:, 0] = 0
+        C = C.reshape(K, -1)
+        paso = np.zeros((K, (N + 1) * F), np.int8)
+        for t in range(2, N + M + 1):
+            i0, i1 = max(int(ini[t]), t - M), min(int(fin[t]), t - 1)
+            if i1 < i0:
+                continue
+            u, v = t + i0 * M, t + i1 * M + 1          # celdas (i, t - i): en la tabla plana van de M en M
+            recto = D[:, u - M - 2:v - M - 2:M]
+            baja, corre = D[:, u - M - 1:v - M - 1:M] + 0.02, D[:, u - 1:v - 1:M] + 0.02
+            otro = np.minimum(baja, corre)
+            sigue = recto <= otro
+            D[:, u:v:M] = C[:, u:v:M] + np.where(sigue, recto, otro)
+            paso[:, u:v:M] = np.where(sigue, 0, np.where(baja <= corre, 1, 2))
+        for q, k in enumerate(grupo):
+            n, m = len(pares[k][0]), len(pares[k][1])
+            camino, mapa, pasos = paso[q].tobytes(), np.zeros(n, int), 0
+            i, j = n, m
+            while i > 0 and j > 0:
+                mapa[i - 1] = j - 1
+                pasos += 1
+                c = camino[i * F + j]
+                if c != 2:
+                    i -= 1
+                if c != 1:
+                    j -= 1
+            res[k] = (mapa, float(D[q, n * F + m]) / max(pasos, 1))
+    return res
+
+
+def _resolver(tareas):
+    """Lleva varias alineaciones a la vez: cada una pide comparar dos recorridos y las respuestas salen juntas."""
+    res, piden = [None] * len(tareas), []
+
+    def avanzar(k, respuesta):
+        try:
+            piden.append((k, tareas[k].send(respuesta)))
+        except StopIteration as fin:
+            res[k] = fin.value
+        except (ValueError, IndexError, np.linalg.LinAlgError):
+            pass                             # lo escrito no se deja repartir: esa muestra no se usa
+    for k in range(len(tareas)):
+        avanzar(k, None)
+    while piden:
+        turno, piden[:] = list(piden), []
+        for (k, _), r in zip(turno, _comparar([par for _, par in turno])):
+            avanzar(k, r)
+    return res
 
 
 def separar_palabras(trazos, n):
@@ -644,6 +683,10 @@ def separar_palabras(trazos, n):
 
 def alinear(cur: "Cursiva", trazos, texto):
     """Reparte lo escrito entre sus letras, palabra por palabra. Ver _alinear_palabra."""
+    return _resolver([_alinear(cur, trazos, texto)])[0]
+
+
+def _alinear(cur: "Cursiva", trazos, texto):
     palabras = [p for p in texto.split(" ") if p]
     grupos = separar_palabras(trazos, len(palabras)) if palabras else None
     if not grupos:
@@ -651,7 +694,7 @@ def alinear(cur: "Cursiva", trazos, texto):
     total = {"formas": [], "uniones": [], "espacios": [], "costo": 0.0}
     buenas = 0
     for p, g in zip(palabras, grupos):
-        r = _alinear_palabra(cur, g, p)
+        r = yield from _alinear_palabra(cur, g, p)
         if r is None:
             continue
         buenas += 1
@@ -667,7 +710,8 @@ def _alinear_palabra(cur: "Cursiva", trazos, texto):
     """Reparte los trazos de una palabra entre sus letras.
 
     Devuelve {"formas": [(letra, Forma)], "uniones": [((a, b), recorrido)], "espacios": [px]} o None si lo
-    escrito no se parece al texto (entonces la muestra no se usa y la app lo avisa).
+    escrito no se parece al texto (entonces la muestra no se usa y la app lo avisa). La comparación la pide
+    con `yield`, para que _resolver junte las de todas las palabras.
     """
     palabras = [p for p in texto.split(" ") if p]
     letras = [ACENTOS[c][0] if c in ACENTOS else c for c in "".join(palabras)]
@@ -722,7 +766,7 @@ def _alinear_palabra(cur: "Cursiva", trazos, texto):
     Rn[:, 0] -= Rn[:, 0].min()
     Un[:, 0] -= Un[:, 0].min()
     n_eq = max(1.0, len(letras) * 1.0)
-    mapa, costo = _dtw(_rasgos(Rn, max(Rn[:, 0].max(), 1) / n_eq * 2.2), _rasgos(Un, max(Un[:, 0].max(), 1) / n_eq * 2.2))
+    mapa, costo = yield (_rasgos(Rn, max(Rn[:, 0].max(), 1) / n_eq * 2.2), _rasgos(Un, max(Un[:, 0].max(), 1) / n_eq * 2.2))
     if costo > 1.05:
         return None
     def a_usuario(i_ref):

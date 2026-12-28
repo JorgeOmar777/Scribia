@@ -299,10 +299,10 @@ _CURSIVAS: dict = {}
 def _cursiva_de(g: P.Glifos) -> C.Cursiva:
     """El aprendizaje de palabras tarda un momento: se reutiliza mientras las muestras no cambien."""
     clave = getattr(g, "firma", None) or id(g)
-    if clave not in _CURSIVAS:
-        _CURSIVAS.clear()
-        _CURSIVAS[clave] = C.Cursiva(g)
-    c = _CURSIVAS[clave]
+    c = _CURSIVAS.pop(clave, None) or C.Cursiva(g)
+    while len(_CURSIVAS) > 2:                      # bastan las tres últimas
+        _CURSIVAS.pop(next(iter(_CURSIVAS)))
+    _CURSIVAS[clave] = c
     c.g = g
     return c
 

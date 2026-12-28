@@ -13,6 +13,8 @@ import com.typeflow.app.datos.nombreArchivo
 import com.typeflow.app.datos.tituloDe
 import com.typeflow.app.foto.Cuadro
 import com.typeflow.app.foto.Marco
+import com.typeflow.app.foto.describirFalla
+import com.typeflow.app.foto.estaSaturado
 import com.typeflow.app.lienzo.Trazo
 import com.typeflow.app.pantallas.EstadoHoja
 import com.typeflow.app.pantallas.Nivel
@@ -64,6 +66,16 @@ class DatosTest {
         assertEquals("lím(x → 0) sen(x)/x = 1", legible("\\lim_{x \\to 0} \\frac{sen(x)}{x} = 1"))
         assertEquals("A · B = { 1, 2 }", legible("A \\cdot B = \\left\\{ 1, 2 \\right\\}"))
         assertEquals("lo que no es código queda igual", "Total: 25 + 3 = 28", legible("Total: 25 + 3 = 28"))
+    }
+
+    @Test
+    fun laSaturacionDeGeminiSeExplicaEnEspanol() {
+        val lleno = IllegalStateException("This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.")
+        assertTrue(estaSaturado(lleno) && describirFalla(lleno, "x").startsWith("Gemini está saturado"))
+        val cuota = IllegalStateException("Gemini alcanzó su cuota gratuita o su límite temporal. Inténtalo más tarde.")
+        assertFalse("sin cuota no sirve insistir", estaSaturado(cuota))
+        assertEquals(cuota.message, describirFalla(cuota, "x"))
+        assertTrue(describirFalla(java.net.UnknownHostException(), "x").startsWith("No hay conexión"))
     }
 
     @Test

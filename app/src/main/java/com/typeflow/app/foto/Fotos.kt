@@ -68,10 +68,14 @@ internal object Fotos {
 }
 
 /** Mensaje en español para la persona; el detalle técnico completo queda en Logcat. */
-internal fun describirFalla(e: Throwable, siNoHay: String): String = when (e) {
+internal fun describirFalla(e: Throwable, siNoHay: String): String = if (estaSaturado(e)) "Gemini está saturado en este momento. La foto sigue aquí: espera un minuto y vuelve a pulsar Leer." else when (e) {
     is OutOfMemoryError -> "Se acabó la memoria del teléfono al leer la foto. Cierra otras apps, elige un área más pequeña e inténtalo otra vez."
     is java.net.UnknownHostException, is java.net.ConnectException -> "No hay conexión a internet. Leer la foto es lo único que la necesita; inténtalo cuando tengas señal."
     is java.net.SocketTimeoutException -> "La lectura tardó demasiado. Revisa tu conexión e inténtalo otra vez."
     is IllegalArgumentException, is IllegalStateException -> e.message?.takeIf { it.isNotBlank() } ?: siNoHay
     else -> siNoHay
 }
+
+/** El servicio contesta así, en inglés, cuando tiene demasiadas peticiones. No es un problema de la foto. */
+internal fun estaSaturado(e: Throwable): Boolean =
+    e is IllegalStateException && Regex("high demand|overloaded|try again later|unavailable", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())

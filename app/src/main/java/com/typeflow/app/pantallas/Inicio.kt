@@ -185,7 +185,7 @@ private var yaSaludo = false
 @Composable
 internal fun TiraEscrita(
     n: Nucleo, tipografia: RefTipografia, texto: String, tinta: String, modifier: Modifier = Modifier, renglones: Int = 1,
-    renglon: Dp = 30.dp, margen: Dp = 0.dp, animada: Boolean = false, firma: Any? = null, vacio: String? = null
+    renglon: Dp = 30.dp, margen: Dp = 0.dp, animada: Boolean = false, firma: Any? = null, vacio: String? = null, guardar: Boolean = true
 ) {
     val quieto = LocalSinAnimacion.current
     Papel(modifier.fillMaxWidth().height(renglon * renglones + 14.dp).semantics { contentDescription = texto }, renglon, margen) {
@@ -193,7 +193,8 @@ internal fun TiraEscrita(
             val px = (maxWidth.value * 62f / renglon.value).toInt().coerceAtLeast(120)
             val estado by produceState<Pair<Boolean, android.graphics.Bitmap?>>(false to null, tipografia, tinta, px, firma, texto) {
                 val clave = "tira|${tipografia.aTexto()}|$tinta|$px|$firma|$texto|$renglones"
-                value = true to n.imagen(clave) { Motor.imagen("tira_escrita", refAJson(n, tipografia), texto, tinta, px, renglones) }
+                val pintar = suspend { Motor.imagen("tira_escrita", refAJson(n, tipografia), texto, tinta, px, renglones) }
+                value = true to if (guardar) n.imagenGuardada(clave, pintar) else n.imagen(clave, pintar)
             }
             val b = estado.second
             if (b != null) {

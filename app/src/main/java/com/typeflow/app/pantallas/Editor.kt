@@ -41,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,6 +84,7 @@ import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Segmentos
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
+import com.typeflow.app.ui.alcanceDePantalla
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -101,10 +101,10 @@ internal fun PantallaEditor(id: Long, pagina: Int) {
         Column(Modifier.fillMaxSize()) { Barra("Editar", { nav.atras() }); if (buscado) Vacio("Este trabajo ya no existe", "Puede que lo hayas eliminado.") }
         return
     }
-    val alcance = rememberCoroutineScope()
+    val alcance = alcanceDePantalla(id)
     val avisar = LocalAvisar.current
     val s = remember(id) { SesionEditor(n, t, alcance, avisar) }
-    LaunchedEffect(s) { s.abrir(pagina) }
+    LaunchedEffect(s) { alcance.launch { s.abrir(pagina) } }
     DisposableEffect(s) { onDispose { s.cerrar() } }
     Editor(s)
 }

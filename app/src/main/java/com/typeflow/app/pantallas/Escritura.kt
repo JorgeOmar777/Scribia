@@ -58,6 +58,7 @@ import com.typeflow.app.ui.ANCHO_LECTURA
 import com.typeflow.app.ui.Barra
 import com.typeflow.app.ui.BotonLinea
 import com.typeflow.app.ui.BotonTexto
+import com.typeflow.app.ui.Cargando
 import com.typeflow.app.ui.Deslizador
 import com.typeflow.app.ui.Dibujo
 import com.typeflow.app.ui.Grupo
@@ -134,7 +135,13 @@ internal fun VistaDelEstilo(estilo: Estilo, calculo: Boolean, modifier: Modifier
                 Motor.imagen("vista_estilo", if (calculo) Tipo.CALCULO else Tipo.TEXTO, texto ?: if (calculo) MUESTRA_CALCULO else MUESTRA_TEXTO, conf.toString(), w, h)
             }.getOrNull()?.let { vista = it }
         }
-        vista?.let { Image(it.asImageBitmap(), "Muestra de cómo se verá", Modifier.fillMaxSize(), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter) }
+        val im = vista
+        if (im != null) Image(im.asImageBitmap(), "Muestra de cómo se verá", Modifier.fillMaxSize(), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+        else {
+            // la primera vez el motor tiene que abrir la tipografía: si se nota la espera, se dice
+            val tarda by produceState(false) { delay(400); value = true }
+            if (tarda) Cargando(Modifier.align(Alignment.Center))
+        }
     }
 }
 
@@ -163,7 +170,7 @@ private fun MuestraTinta(t: Tinta, elegida: Boolean, onClick: () -> Unit) {
         Modifier.width(112.dp).clip(Pieza).background(c.superficie).border(if (elegida) 2.dp else 1.dp, if (elegida) c.azul else c.linea, Pieza)
             .selectable(selected = elegida, role = Role.RadioButton, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Dibujo(t.id, null, Modifier.fillMaxWidth().height(56.dp).background(c.papel).padding(vertical = 4.dp)) { n.imagen("tinta|${t.id}") { Motor.imagen("muestra_tinta", t.id, 300, 130) } }
+        Dibujo(t.id, null, Modifier.fillMaxWidth().height(56.dp).background(c.papel).padding(vertical = 4.dp)) { n.imagenGuardada("tinta|${t.id}") { Motor.imagen("muestra_tinta", t.id, 300, 130) } }
         Text(t.nombre, style = Tf.t.etiqueta, color = c.texto, maxLines = 1, modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp))
     }
 }
@@ -191,7 +198,7 @@ internal fun MiniaturaFondo(f: Fondo, modifier: Modifier = Modifier, ancho: Int 
     Dibujo(f.firma to f.creado, f.nombre, modifier, ContentScale.Crop, Alignment.TopCenter) { n.miniaturaFondo(f, ancho) }
 }
 
-internal suspend fun Nucleo.miniaturaFondo(f: Fondo, ancho: Int) = imagen("fondo|${f.firma}|$ancho|${if (f.esFoto) File(f.datos.optString("imagen")).lastModified() else 0}") { Motor.imagen("miniatura_fondo", f.firma, ancho) }
+internal suspend fun Nucleo.miniaturaFondo(f: Fondo, ancho: Int) = imagenGuardada("fondo|${f.firma}|$ancho|${if (f.esFoto) File(f.datos.optString("imagen")).lastModified() else 0}") { Motor.imagen("miniatura_fondo", f.firma, ancho) }
 
 // ---------------------------------------------------------------- medidas
 @Composable

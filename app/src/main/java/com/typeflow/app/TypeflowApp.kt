@@ -2,6 +2,7 @@ package com.typeflow.app
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.LruCache
 import com.typeflow.app.datos.Ajustes
 import com.typeflow.app.datos.Base
@@ -22,8 +23,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 
 class TypeflowApp : Application() {
     internal lateinit var nucleo: Nucleo
@@ -45,6 +48,8 @@ internal class Nucleo(app: Application) {
     val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val raiz = File(app.filesDir, "typeflow")
     private val base = Base.abrir(app)
+    /** Muestras ya pintadas. La carpeta lleva la fecha de instalación: con otra versión del motor se pintan de nuevo. */
+    private val vistas = File(app.cacheDir, "vistas/" + app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime)
 
     val ajustes = Ajustes(app)
     val tipografias = Tipografias(raiz)
@@ -74,6 +79,7 @@ internal class Nucleo(app: Application) {
         File(app.filesDir, "typeflow/output").deleteRecursively()
         File(app.filesDir, "typeflow/htr").deleteRecursively()
         Motor.iniciar(app)
+        alcance.launch(Dispatchers.IO) { ordenarVistas() }
         alcance.launch { tipografias.cargar() }
         alcance.launch { fondos.cargar() }
         alcance.launch {
@@ -103,6 +109,27 @@ internal class Nucleo(app: Application) {
     /** Imagen guardada en memoria, o pintada por el motor la primera vez. */
     suspend fun imagen(clave: String, pintar: suspend () -> Bitmap?): Bitmap? =
         imagenes.get(clave) ?: runCatching { pintar() }.getOrNull()?.also { imagenes.put(clave, it) }
+
+    /** Como [imagen], pero queda también en el teléfono: la próxima vez que se abra la app sale sin esperar al motor. */
+    suspend fun imagenGuardada(clave: String, pintar: suspend () -> Bitmap?): Bitmap? = imagen(clave) {
+        val f = File(vistas, MessageDigest.getInstance("SHA-1").digest(clave.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")
+        withContext(Dispatchers.IO) { if (f.isFile) BitmapFactory.decodeFile(f.path) else null } ?: pintar()?.also { b ->
+            alcance.launch(Dispatchers.IO) {
+                runCatching {
+                    vistas.mkdirs()
+                    val t = File(f.path + ".tmp")
+                    t.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    t.renameTo(f)
+                }
+            }
+        }
+    }
+
+    private fun ordenarVistas() {
+        vistas.parentFile?.listFiles { f -> f != vistas }?.forEach { it.deleteRecursively() }
+        val l = vistas.listFiles().orEmpty()
+        if (l.size > 260) l.sortedBy { it.lastModified() }.take(l.size - 180).forEach { it.delete() }
+    }
 
     // ------------------------------------------------------------ modelos de letra para practicar
     private val guias = HashMap<String, Map<String, List<Trazo>>>()

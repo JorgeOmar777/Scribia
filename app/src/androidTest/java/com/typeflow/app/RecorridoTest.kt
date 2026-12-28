@@ -33,6 +33,7 @@ import com.typeflow.app.datos.Perfil
 import com.typeflow.app.datos.RefTipografia
 import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Tipografias
+import com.typeflow.app.foto.Escaner
 import com.typeflow.app.lienzo.LienzoEditor
 import com.typeflow.app.motor.Motor
 import com.typeflow.app.pantallas.Practica
@@ -412,7 +413,13 @@ class RecorridoTest {
     // ------------------------------------------------------------ escáner e historial
     @Test
     fun e1_laTranscripcionSeGuardaSola() {
-        nucleo.escaner.transcribir = { _, _, avisa -> avisa("Enviando la fotografía a Gemini…"); kotlinx.coroutines.delay(600); "Resumen de química\nEl agua hierve a 100 grados al nivel del mar." }
+        var intentos = 0
+        nucleo.escaner.transcribir = { _, _, avisa ->
+            avisa("Enviando la fotografía a Gemini…"); kotlinx.coroutines.delay(600)
+            // la primera vez contesta como cuando está saturado: la app insiste sola
+            if (intentos++ == 0) throw IllegalStateException("This model is currently experiencing high demand. Please try again later.")
+            "Resumen de química\nEl agua hierve a 100 grados al nivel del mar."
+        }
         try {
             ir(Pantalla.Escanear, "texto")
             regla.pausa(3500)
@@ -420,7 +427,9 @@ class RecorridoTest {
             regla.esperar("foto", 40) { hay("Marcar qué leer") }
             captura("60_marcar_que_leer")
             pulsarBoton("leer")
+            regla.esperar("reintento") { hay("Gemini está saturado. Reintentando…") }
             regla.esperar("transcripción", 40) { hay("Escribir este texto a mano") }
+            assertEquals(2, intentos)
             // ya está en la base antes de tocar nada
             val e = runBlocking { nucleo.escaneos.todos.first() }.first()
             assertEquals("Resumen de química", e.titulo); assertEquals(null, e.corregido); assertEquals(Tipo.TEXTO, e.tipo)
@@ -448,11 +457,20 @@ class RecorridoTest {
     fun e2_geminiLeeDeVerdad() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("gemini") == "si")
         assumeTrue(BuildConfig.TYPEFLOW_WORKER_URL.startsWith("https://"))
-        val (t, _) = generar(Tipo.TEXTO, "Hola, esta es una prueba de lectura", Estilo(tipografia = RefTipografia(false, "Ian"), tinta = "tinta:negro", tamano = 1.3f))
+        val (t, _) = generar(Tipo.TEXTO, "Hola, esta es una prueba de lectura", Estilo(tipografia = RefTipografia(false, "Jorge"), tinta = "tinta:negro", tamano = 1.3f))
         val hoja = BitmapFactory.decodeFile(nucleo.trabajos.paginas(t)[0].path)
-        val leido = runBlocking { GeminiOcr.recognize(Bitmap.createBitmap(hoja, 0, 120, hoja.width, 420), false) {} }
-        assertTrue("Gemini leyó: $leido", leido.lowercase().contains("prueba") && leido.lowercase().contains("hola"))
-        runBlocking { nucleo.trabajos.eliminar(t.id) }
+        // por el mismo camino que la pantalla: foto, Worker, Gemini e historial
+        regla.runOnUiThread { nucleo.escaner.leer(Bitmap.createBitmap(hoja, 0, 120, hoja.width, 420), false) }
+        val fin = System.currentTimeMillis() + 150_000
+        while (nucleo.escaner.estado.value is Escaner.Estado.Leyendo && System.currentTimeMillis() < fin) Thread.sleep(200)
+        val r = nucleo.escaner.estado.value
+        android.util.Log.i("TypeflowGemini", "Respuesta real: $r")
+        assertTrue("respondió: $r", r is Escaner.Estado.Listo)
+        val e = runBlocking { nucleo.escaneos.uno((r as Escaner.Estado.Listo).id) }!!
+        android.util.Log.i("TypeflowGemini", "Leyó: ${e.original}")
+        assertTrue("Gemini leyó: ${e.original}", e.original.lowercase().contains("prueba") && e.original.lowercase().contains("hola"))
+        nucleo.escaner.atendido()
+        runBlocking { nucleo.escaneos.eliminar(e.id); nucleo.trabajos.eliminar(t.id) }
     }
 
     // ------------------------------------------------------------ notas
