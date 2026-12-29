@@ -113,6 +113,7 @@ internal fun DibujoCarpeta(color: Color, modifier: Modifier = Modifier, hojas: I
 internal fun DibujoLibreta(color: Color, titulo: String, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier) {
         val chica = maxWidth < 80.dp
+        val alto = maxHeight
         val forma = RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = if (chica) 5.dp else 10.dp, bottomEnd = if (chica) 5.dp else 10.dp)
         // el canto de las hojas, que asoma a la derecha
         Box(Modifier.fillMaxSize().padding(start = 6.dp, top = 3.dp, bottom = 1.dp).clip(forma).background(Color(0xFFE9EAE6)))
@@ -125,7 +126,7 @@ internal fun DibujoLibreta(color: Color, titulo: String, modifier: Modifier = Mo
                     while (y < size.height - paso * 0.6f) { drawLine(Color.White.copy(alpha = 0.55f), Offset(size.width * 0.5f, y), Offset(size.width * 0.5f, y + paso * 0.5f), 1.3.dp.toPx()); y += paso }
                 }
                 Box(
-                    Modifier.align(Alignment.TopCenter).offset(x = 7.dp, y = maxHeight * 0.17f).fillMaxWidth(0.68f).clip(RoundedCornerShape(3.dp)).background(Color(0xFFFDFDFB)).padding(horizontal = 8.dp, vertical = 9.dp),
+                    Modifier.align(Alignment.TopCenter).offset(x = 7.dp, y = alto * 0.17f).fillMaxWidth(0.68f).clip(RoundedCornerShape(3.dp)).background(Color(0xFFFDFDFB)).padding(horizontal = 8.dp, vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) { Text(titulo, style = Tf.t.etiqueta.copy(fontSize = 12.5.sp, lineHeight = 15.sp), color = Color(0xFF24272D), textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis) }
                 Box(Modifier.align(Alignment.CenterEnd).offset(x = (-13).dp).fillMaxHeight().width(3.dp).background(lerp(color, Color.Black, 0.34f)))

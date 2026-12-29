@@ -102,6 +102,9 @@ import com.typeflow.app.ui.BotonLapiz
 import com.typeflow.app.ui.Campo
 import com.typeflow.app.ui.DialogoConfirmar
 import com.typeflow.app.ui.DialogoTexto
+import com.typeflow.app.ui.DibujoCarpeta
+import com.typeflow.app.ui.DibujoLibreta
+import com.typeflow.app.ui.ElegirTinte
 import com.typeflow.app.ui.Etiqueta
 import com.typeflow.app.ui.Ficha
 import com.typeflow.app.ui.Fila
@@ -120,6 +123,7 @@ import com.typeflow.app.ui.Pieza
 import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Subtitulo
 import com.typeflow.app.ui.Tf
+import com.typeflow.app.ui.Tintes
 import com.typeflow.app.ui.Vacio
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
