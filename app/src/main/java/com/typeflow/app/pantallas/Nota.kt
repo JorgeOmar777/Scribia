@@ -357,7 +357,7 @@ private fun Cuaderno(s: SesionNota) {
                         }
                     )
                     DisposableEffect(s) { onDispose { lienzo = null } }
-                    texto?.let { l -> lienzo?.let { v -> EdicionDeTexto(v, vista, l, s.pintor.altoDeRenglon(l), valor, { valor = it }, ::cerrarTexto) } }
+                    texto?.let { l -> lienzo?.let { v -> EdicionDeTexto(v, vista, l, s.pintor.altoDeRenglon(l), valor, { valor = it }, { cerrarTexto() }) } }
                     Propuesta(s)
                     Paginador(s, Modifier.align(Alignment.BottomEnd).padding(10.dp)) { panel = "hojas" }
                     Zoom(lienzo, vista, Modifier.align(Alignment.TopEnd).padding(10.dp))
@@ -366,20 +366,20 @@ private fun Cuaderno(s: SesionNota) {
                 if (ancha) AnimatedVisibility(panel != null, enter = slideInHorizontally(tween(210)) { it } + fadeIn(), exit = slideOutHorizontally(tween(170)) { it } + fadeOut()) {
                     Row(Modifier.width(348.dp).fillMaxHeight()) {
                         Box(Modifier.width(1.dp).fillMaxHeight().background(Tf.c.linea))
-                        Column(Modifier.fillMaxSize().background(Tf.c.fondo)) { ContenidoDelPanel(panel, s, u, ayudas, ::ayudar, lienzo, { panel = it }, elegirFoto = { elegirFotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onCamara = { camara = true }) }
+                        Column(Modifier.fillMaxSize().background(Tf.c.fondo)) { ContenidoDelPanel(panel, s, u, ayudas, { ayudar(it) }, lienzo, { panel = it }, elegirFoto = { elegirFotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onCamara = { camara = true }) }
                     }
                 }
             }
             // ---------------------------------------------------- abajo
             if (!ancha) AnimatedVisibility(panel != null, enter = slideInVertically(tween(210)) { it } + fadeIn(tween(120)), exit = slideOutVertically(tween(170)) { it } + fadeOut()) {
-                Column(Modifier.fillMaxWidth().heightIn(max = altoPanel).background(Tf.c.fondo)) { Raya(); ContenidoDelPanel(panel, s, u, ayudas, ::ayudar, lienzo, { panel = it }, elegirFoto = { elegirFotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onCamara = { camara = true }) }
+                Column(Modifier.fillMaxWidth().heightIn(max = altoPanel).background(Tf.c.fondo)) { Raya(); ContenidoDelPanel(panel, s, u, ayudas, { ayudar(it) }, lienzo, { panel = it }, elegirFoto = { elegirFotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onCamara = { camara = true }) }
             }
             Column(Modifier.fillMaxWidth().background(Tf.c.superficie)) {
                 Raya()
                 val fila = when { texto != null -> "texto"; s.seleccion.isNotEmpty() -> "eleccion"; else -> u.util.name }
                 AnimatedContent(fila, label = "fila", transitionSpec = { (fadeIn(tween(150)) + slideInVertically(tween(170)) { it / 4 }) togetherWith fadeOut(tween(80)) }) { f ->
                     when (f) {
-                        "texto" -> texto?.let { l -> FilaDeTexto(l, { texto = if (it.renglon > 0) s.apoyado(it, mover = false) else it }, ::cerrarTexto) } ?: Spacer(Modifier.height(52.dp))
+                        "texto" -> texto?.let { l -> FilaDeTexto(l, { texto = if (it.renglon > 0) s.apoyado(it, mover = false) else it }, { cerrarTexto() }) } ?: Spacer(Modifier.height(52.dp))
                         "eleccion" -> FilaDeEleccion(s, u, onTexto = { abrirTexto(it) }, onConvertir = { convertir = true })
                         else -> FilaDeUtil(u, s)
                     }

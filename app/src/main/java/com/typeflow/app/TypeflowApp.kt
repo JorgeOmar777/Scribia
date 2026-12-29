@@ -76,9 +76,9 @@ internal class Nucleo(private val app: Application) {
     val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val raiz = File(app.filesDir, "typeflow")
     private val base = Base.abrir(app)
-    /** Muestras ya pintadas. La carpeta lleva la fecha de instalación: con otra versión del motor se pintan de nuevo. */
     /** Para lo que solo hace falta un momento. Android puede vaciarla cuando quiera. */
     val temporal = File(app.cacheDir, "temporal").apply { mkdirs() }
+    /** Muestras ya pintadas. La carpeta lleva la fecha de instalación: con otra versión del motor se pintan de nuevo. */
     private val vistas = File(app.cacheDir, "vistas/" + app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime)
 
     val ajustes = Ajustes(app)
@@ -148,11 +148,25 @@ internal class Nucleo(private val app: Application) {
             }.onFailure { _error.value = "No arrancó el motor de escritura. Cierra la app y vuelve a abrirla; si sigue igual, reinstálala." }
             runCatching { biblioteca.caducar() }
             trabajos.limpiar()
+            runCatching { portadasAlDia() }
         }
         alcance.launch {
             // lo que se estaba grabando o transcribiendo si la app se cerró de golpe
             runCatching { grabadora.recuperar() }.getOrNull()?.let { if (it.isNotEmpty()) _recuperadas.value = it.size }
             runCatching { audios.ordenar(); audios.limpiar() }
+        }
+    }
+
+    /** Si la app se cerró de golpe, lo escrito en una nota está a salvo pero su dibujo en la biblioteca se quedó atrás. */
+    private suspend fun portadasAlDia() = withContext(Dispatchers.Default) {
+        for (t in trabajos.notasCerradas()) runCatching {
+            val c = com.typeflow.app.nota.CarpetaNota(trabajos.carpeta(t))
+            c.portadaAtrasada()?.let { h ->
+                tintaLista()
+                c.ponerMiniatura(h.id, pintor(c.imagenes).miniatura(h, 420))
+                c.miniatura(h.id).copyTo(c.portada, overwrite = true)
+                trabajos.redibujado(t.id)
+            }
         }
     }
 

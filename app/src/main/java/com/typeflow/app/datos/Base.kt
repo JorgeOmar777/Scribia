@@ -190,6 +190,10 @@ internal interface TrabajosDao {
     @Query("UPDATE trabajos SET paginas = :hojas, texto = :texto, modificado = :cuando WHERE id = :id")
     suspend fun anotar(id: Long, hojas: Int, texto: String, cuando: Long)
 
+    /** Cambió su dibujo, no lo que dice: la biblioteca lo vuelve a leer y el orden de los recientes sigue igual. */
+    @Query("UPDATE trabajos SET modificado = modificado + 1 WHERE id = :id")
+    suspend fun redibujado(id: Long)
+
     /** Un documento toma el lugar de otro y el de antes queda aparte, todo o nada. */
     @Transaction
     suspend fun cambiar(nuevo: Trabajo, anterior: Trabajo) { agregar(anterior); actualizar(nuevo) }

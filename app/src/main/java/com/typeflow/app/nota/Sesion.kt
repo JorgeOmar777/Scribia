@@ -70,6 +70,8 @@ internal class SesionNota(private val n: Nucleo, val id: Long, private val avisa
     private var cerrada = false
 
     // ------------------------------------------------------------ abrir
+    init { n.trabajos.alAbrir(id) }
+
     suspend fun abrir() {
         try {
             val t = checkNotNull(n.trabajos.uno(id)) { "Esta nota ya no existe." }
@@ -187,22 +189,22 @@ internal class SesionNota(private val n: Nucleo, val id: Long, private val avisa
         for ((i, h) in x.hojas.withIndex()) {
             val f = carpeta.miniatura(h.id)
             if (conMiniatura[h.id] === h || (h.id !in conMiniatura && f.isFile && f.lastModified() > File(carpeta.raiz, CarpetaNota.INDICE).lastModified())) { conMiniatura[h.id] = h; continue }
-            withContext(Dispatchers.Default) { escribirJpg(miniatura(h, 420), f) }
+            withContext(Dispatchers.Default) { carpeta.ponerMiniatura(h.id, miniatura(h, 420)) }
             conMiniatura[h.id] = h
             if (i == 0) portada = true
         }
-        if (portada || !File(carpeta.raiz, "miniatura.jpg").isFile) {
-            withContext(Dispatchers.IO) { carpeta.miniatura(x.hojas[0].id).takeIf { it.isFile }?.copyTo(File(carpeta.raiz, "miniatura.jpg"), overwrite = true) }
+        if (portada || !carpeta.portada.isFile) {
+            withContext(Dispatchers.IO) { carpeta.miniatura(x.hojas[0].id).takeIf { it.isFile }?.copyTo(carpeta.portada, overwrite = true) }
             n.trabajos.anotar(id, x.hojas.size, x.texto)
         }
     }
-    fun miniatura(h: Hoja, ancho: Int): Bitmap { val k = ancho / h.papel.ancho; return Bitmap.createBitmap(ancho, (h.papel.alto * k).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { pintor.pintar(it, h, k) } }
-    private fun escribirJpg(b: Bitmap, f: File) { val t = File(f.path + ".tmp"); t.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }; t.renameTo(f) }
+    fun miniatura(h: Hoja, ancho: Int): Bitmap = pintor.miniatura(h, ancho)
 
     /** Al salir: guarda y pone al día las miniaturas. Una nota en la que no quedó nada no se queda en la biblioteca. */
     fun salir(sigueAbierta: Boolean) {
         tarea?.cancel()
         cerrada = true
+        n.trabajos.alCerrar(id)
         n.alcance.launch {
             if (nota == null) return@launch
             val x = nota!!

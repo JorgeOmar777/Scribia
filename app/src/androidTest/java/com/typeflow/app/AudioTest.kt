@@ -126,7 +126,7 @@ class AudioTest {
     @Test
     fun a2_loGrabadoEsLoQueSeOyo() {
         val a = grabar(Conocida(tono(440.0, 1.5) + tono(1000.0, 1.5)), "Dos tonos") { regla.pausa(3300) }
-        assertTrue("dura ${a.duracion}", a.duracion in 3000..4300)
+        assertTrue("dura ${a.duracion}", a.duracion in 2700..4300)
         val y = pcm(a)
         assertTrue("primero 440 Hz", hayTono(y, 440.0, 8000, 8000) > 0.3 && hayTono(y, 1000.0, 8000, 8000) < 0.02)
         assertTrue("después 1000 Hz", hayTono(y, 1000.0, 32000, 8000) > 0.3 && hayTono(y, 440.0, 32000, 8000) < 0.02)

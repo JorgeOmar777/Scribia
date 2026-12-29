@@ -81,7 +81,7 @@ private fun ApartadoNotas(modifier: Modifier) {
         }
         Pie {
             BotonLinea("Libreta", { dialogo.nuevaLibretaEn = 0L }, Modifier.weight(0.8f), Iconos.Libreta)
-            BotonLapiz("Nueva nota", ::nueva, Modifier.weight(1.4f).testTag("nueva"), Iconos.PaginaNueva, ocupado = creando)
+            BotonLapiz("Nueva nota", { nueva() }, Modifier.weight(1.4f).testTag("nueva"), Iconos.PaginaNueva, ocupado = creando)
         }
     }
     Dialogos(dialogo, carpetas)

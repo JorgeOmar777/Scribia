@@ -219,6 +219,23 @@ internal class CarpetaNota(val raiz: File) {
     }
 
     fun miniatura(id: String) = File(raiz, "mini_$id.jpg")
+    /** Lo que se ve en la biblioteca: el dibujo de la primera hoja. */
+    val portada = File(raiz, "miniatura.jpg")
+
+    /** La primera hoja, si su dibujo es más viejo que lo escrito. Pasa cuando la app se cerró de golpe después de guardar. */
+    fun portadaAtrasada(): Hoja? {
+        if (!existe) return null
+        val p = JSONObject(indice.readText()).getJSONArray("hojas").optJSONObject(0) ?: return null
+        val f = File(hojas, "${p.getString("id")}-${p.getInt("v")}.tfh")
+        return if (portada.isFile && miniatura(p.getString("id")).lastModified() >= f.lastModified()) null else leerHoja(f)
+    }
+
+    /** Guarda el dibujo de una hoja, completo o nada. */
+    fun ponerMiniatura(id: String, b: android.graphics.Bitmap) {
+        val f = miniatura(id); val t = File(f.path + ".tmp")
+        t.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+        t.renameTo(f)
+    }
 
     companion object {
         const val INDICE = "nota.json"

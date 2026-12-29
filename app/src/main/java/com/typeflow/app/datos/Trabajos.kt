@@ -45,6 +45,10 @@ internal class Trabajos(
     val todos: Flow<List<Trabajo>> = dao.todos()
     /** Cuándo se abrió la app esta vez. */
     private val arranque = System.currentTimeMillis()
+    /** Lo que está en la pantalla. Al volver a una app que Android cerró, una hoja en blanco sigue siendo la de la persona: la limpieza no la toca. */
+    private val enPantalla = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    fun alAbrir(id: Long) { enPantalla += id }
+    fun alCerrar(id: Long) { enPantalla -= id }
     private val base get() = File(raiz, "trabajos")
 
     fun observar(id: Long) = dao.observar(id)
@@ -210,15 +214,19 @@ internal class Trabajos(
         val antes = dao.lista().filter { it.creado < arranque }
         val enBlanco = antes.filter { it.paginas == 0 }
         // si la app se cerró escribiendo, lo escrito está a salvo pero las imágenes de sus páginas se quedaron atrás
-        antes.filter { it.tipo != Tipo.NOTA && it.paginas > 0 && File(carpeta(it), PENDIENTE).isFile }.forEach { runCatching { repintar(it) } }
-        enBlanco.filter { it.tipo == Tipo.NOTA && !File(carpeta(it), "nota.json").isFile && !escena(it).isFile }.forEach { dao.eliminar(it.id) }
+        antes.filter { it.tipo != Tipo.NOTA && it.paginas > 0 && it.id !in enPantalla && File(carpeta(it), PENDIENTE).isFile }.forEach { runCatching { repintar(it) } }
+        enBlanco.filter { it.tipo == Tipo.NOTA && it.id !in enPantalla && !File(carpeta(it), "nota.json").isFile && !escena(it).isFile }.forEach { dao.eliminar(it.id) }
         // un documento en blanco con algo guardado se recupera; si nunca se escribió nada en él, se va
-        enBlanco.filter { it.tipo != Tipo.NOTA }.forEach { t -> if (File(carpeta(t), PENDIENTE).isFile) runCatching { repintar(t) } else dao.eliminar(t.id) }
+        enBlanco.filter { it.tipo != Tipo.NOTA && it.id !in enPantalla }.forEach { t -> if (File(carpeta(t), PENDIENTE).isFile) runCatching { repintar(t) } else dao.eliminar(t.id) }
         val vivas = dao.carpetas().toSet()
         val limite = System.currentTimeMillis() - 6 * 3600_000L
         base.listFiles { f -> f.isDirectory && f.name !in vivas && f.lastModified() < limite }?.forEach { it.deleteRecursively() }
         Unit
     }
+
+    /** Las notas que había al abrir la app y que nadie está escribiendo ahora. */
+    suspend fun notasCerradas(): List<Trabajo> = dao.lista().filter { it.tipo == Tipo.NOTA && it.paginas > 0 && it.creado < arranque && it.id !in enPantalla }
+    suspend fun redibujado(id: Long) = dao.redibujado(id)
 
     /** Con qué letra se escribió un documento. Los de antes recuerdan a las incluidas por el nombre de su carpeta. */
     fun letraDe(t: Trabajo): String = runCatching { JSONObject(t.config).getJSONObject("tipografia") }.getOrNull()?.takeIf { it.optString("tipo") == "incluida" }?.let { Tipografias.nombreIncluida(it.optString("nombre")) } ?: t.tipografia

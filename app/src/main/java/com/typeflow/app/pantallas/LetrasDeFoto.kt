@@ -162,21 +162,21 @@ internal fun PantallaLetrasDeFoto(id: String) {
     val f = porRecortar.firstOrNull()
     if (camara && f == null) {
         Column(Modifier.fillMaxSize()) {
-            Barra("Foto de tu letra", ::atras)
+            Barra("Foto de tu letra", { atras() })
             TomarFoto("Acércate hasta que las letras se vean grandes, con buena luz y sin tu sombra encima.", { porRecortar += it; camara = false }, Modifier.weight(1f))
         }
         return
     }
     if (f != null) {
-        RecortarHoja(f, porRecortar.size, ::atras, { b -> porRecortar[0] = b }) { listo, texto -> porRecortar.removeAt(0); s.leer(listo, texto) }
+        RecortarHoja(f, porRecortar.size, { atras() }, { b -> porRecortar[0] = b }) { listo, texto -> porRecortar.removeAt(0); s.leer(listo, texto) }
         return
     }
 
     Column(Modifier.fillMaxSize()) {
-        Barra("Letras de tus fotos", ::atras, p.nombre) { if (hojas.isNotEmpty()) { BotonIcono(Iconos.Camara, "Tomar otra foto", { camara = true }); BotonIcono(Iconos.Galeria, "Elegir más fotos", ::elegir) } }
+        Barra("Letras de tus fotos", { atras() }, p.nombre) { if (hojas.isNotEmpty()) { BotonIcono(Iconos.Camara, "Tomar otra foto", { camara = true }); BotonIcono(Iconos.Galeria, "Elegir más fotos", { elegir() }) } }
         error?.let { Mensaje(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), error = true) { error = null } }
         if (hojas.isEmpty()) {
-            Inicio(p, abriendo, Modifier.weight(1f), { camara = true }, ::elegir)
+            Inicio(p, abriendo, Modifier.weight(1f), { camara = true }, { elegir() })
             return@Column
         }
         // los signos, ordenados como en la tipografía; lo dudoso va primero
@@ -233,7 +233,7 @@ internal fun PantallaLetrasDeFoto(id: String) {
         }
         Pie {
             if (porRevisar > 0 && !leyendo) BotonLinea("Dar por buenos", { s.aceptarTodo() }, Modifier.weight(1f))
-            BotonLapiz(if (leyendo) "Leyendo…" else "Agregar $listos", ::agregar, Modifier.weight(1f).testTag("agregar_letras"), Iconos.Listo, habilitado = listos > 0 && !leyendo, ocupado = guardando || leyendo)
+            BotonLapiz(if (leyendo) "Leyendo…" else "Agregar $listos", { agregar() }, Modifier.weight(1f).testTag("agregar_letras"), Iconos.Listo, habilitado = listos > 0 && !leyendo, ocupado = guardando || leyendo)
         }
     }
 

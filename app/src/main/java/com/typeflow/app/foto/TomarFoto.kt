@@ -111,11 +111,11 @@ internal fun TomarFoto(ayuda: String, onFoto: (Bitmap) -> Unit, modifier: Modifi
     Column(modifier.fillMaxSize().navigationBarsPadding()) {
         Text(ayuda, style = Tf.t.cuerpo, color = Tf.c.suave, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         error?.let { Mensaje(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), error = true) { error = null } }
-        if (permiso) Camara(Modifier.weight(1f).padding(top = 8.dp), abriendo, onError = { error = it }, onGaleria = ::elegir) { f -> if (onOriginal != null) onOriginal(f) else abrir { try { Fotos.abrir(f) } finally { f.delete() } } }
+        if (permiso) Camara(Modifier.weight(1f).padding(top = 8.dp), abriendo, onError = { error = it }, onGaleria = { elegir() }) { f -> if (onOriginal != null) onOriginal(f) else abrir { try { Fotos.abrir(f) } finally { f.delete() } } }
         else Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("La cámara está desactivada", style = Tf.t.seccion, color = Tf.c.texto)
             Text("Sin ese permiso puedes usar una foto que ya tengas en tu galería.", style = Tf.t.cuerpo, color = Tf.c.suave, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
-            BotonLapiz("Elegir de la galería", ::elegir, Modifier.fillMaxWidth(), Iconos.Galeria, ocupado = abriendo)
+            BotonLapiz("Elegir de la galería", { elegir() }, Modifier.fillMaxWidth(), Iconos.Galeria, ocupado = abriendo)
             com.typeflow.app.ui.BotonTexto("Permitir la cámara", {
                 // después de negarlo dos veces Android ya no pregunta: hay que ir a los ajustes del teléfono
                 if (pedido) context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
@@ -204,7 +204,7 @@ private fun Camara(modifier: Modifier, abriendo: Boolean, onError: (String) -> U
             val listo = captura != null && !tomando && !abriendo
             Box(
                 Modifier.size(74.dp).border(3.dp, if (listo) Tf.c.texto else Tf.c.tenue, CircleShape).padding(7.dp).clip(CircleShape).background(if (listo) Tf.c.lapiz else Tf.c.hundido)
-                    .clickable(enabled = listo, role = Role.Button, onClick = ::tomar).semantics { contentDescription = "Tomar foto" }.testTag("disparador"),
+                    .clickable(enabled = listo, role = Role.Button, onClick = { tomar() }).semantics { contentDescription = "Tomar foto" }.testTag("disparador"),
                 contentAlignment = Alignment.Center
             ) { if (tomando) CircularProgressIndicator(Modifier.size(26.dp), color = Tf.c.texto, strokeWidth = 2.5.dp) }
             BotonIcono(Iconos.Sol, if (luz) "Apagar flash" else "Usar flash", { luz = !luz }, habilitado = camara?.cameraInfo?.hasFlashUnit() == true, activo = luz)

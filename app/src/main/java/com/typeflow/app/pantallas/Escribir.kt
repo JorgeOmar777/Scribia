@@ -228,7 +228,7 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
                     BotonIcono(Iconos.Rehacer, "Rehacer", { poner(pasos.rehacer()) }, habilitado = pasos.puedeRehacer)
                 }
                 // con el teclado abierto la acción principal sube a la barra: lo de abajo es todo para escribir
-                if (conTeclado) BotonLapiz(if (regenera != null) "Regenerar" else "Escribir", ::pedir, Modifier.testTag("generar").semantics { contentDescription = "Escribir a mano" }, Iconos.Lapiz, libre, compacto = true)
+                if (conTeclado) BotonLapiz(if (regenera != null) "Regenerar" else "Escribir", { pedir() }, Modifier.testTag("generar").semantics { contentDescription = "Escribir a mano" }, Iconos.Lapiz, libre, compacto = true)
                 else BotonIcono(Iconos.Camara, "Escanear", { nav.ir(Pantalla.Escanear, tipo) })
                 val opciones = buildList {
                     add(OpcionMenu("Pegar", Iconos.Copiar) { pegar() })
@@ -267,7 +267,7 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
                         // el campo siempre conserva dos o tres líneas; la vista previa se conforma con lo que sobra
                         VistaCalculo(valor.text, estilo, minOf(maxOf(118.dp, hay * 0.2f), hay - 176.dp))
                         Raya()
-                        Paleta(::insertar) {
+                        Paleta({ antes, despues -> insertar(antes, despues) }) {
                             // salta al siguiente hueco {} o, si ya no hay, detrás de la llave en la que se está
                             val desde = valor.selection.max
                             val hueco = valor.text.indexOf("{}", desde).takeIf { it >= 0 }?.plus(1)
@@ -282,7 +282,7 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
                 Raya()
                 FilaEstilo(estilo) { if (it == "todo") nav.ir(Pantalla.Escritura, tipo) else panel = it }
                 BotonLapiz(
-                    if (regenera != null) "Regenerar documento" else "Escribir a mano", ::pedir, Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 14.dp).widthIn(max = 560.dp).fillMaxWidth().testTag("generar"),
+                    if (regenera != null) "Regenerar documento" else "Escribir a mano", { pedir() }, Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 14.dp).widthIn(max = 560.dp).fillMaxWidth().testTag("generar"),
                     icono = Iconos.Lapiz, habilitado = libre
                 )
             }

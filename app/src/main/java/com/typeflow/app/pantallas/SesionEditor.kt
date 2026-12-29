@@ -204,6 +204,8 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
     private var tecleando = false
     private val parche = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
 
+    init { n.trabajos.alAbrir(trabajo.id) }
+
     suspend fun abrir(pagina: Int, teclado: Boolean = false) {
         try {
             val o = Motor.json("editor_abrir", n.trabajos.escena(trabajo).absolutePath)
@@ -216,7 +218,7 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
         } finally { ocupado = false }
     }
 
-    fun cerrar() { val s = numero; n.alcance.launch { runCatching { Motor.usar { it.callAttr("editor_cerrar", s) } } } }
+    fun cerrar() { n.trabajos.alCerrar(trabajo.id); val s = numero; n.alcance.launch { runCatching { Motor.usar { it.callAttr("editor_cerrar", s) } } } }
 
     private suspend fun ir(p: Int) {
         elegir(null)

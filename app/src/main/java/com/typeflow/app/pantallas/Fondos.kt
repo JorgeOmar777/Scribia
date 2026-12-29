@@ -424,7 +424,7 @@ internal fun PantallaFondoFoto(id: String) {
 
     Column(Modifier.fillMaxSize().imePadding()) {
         Barra(
-            when (paso) { Paso.Foto -> "Foto de la hoja"; Paso.Recorte -> "Recortar"; Paso.Area -> "Área para escribir"; Paso.Ajuste -> "Ajustar la hoja" }, ::atras,
+            when (paso) { Paso.Foto -> "Foto de la hoja"; Paso.Recorte -> "Recortar"; Paso.Area -> "Área para escribir"; Paso.Ajuste -> "Ajustar la hoja" }, { atras() },
             if (viejo == null) "Paso ${paso.ordinal + 1} de 4" else viejo.nombre
         ) {
             if (paso == Paso.Recorte) BotonIcono(Iconos.Girar, "Girar la foto", { foto?.let { f -> alcance.launch { foto = withContext(Dispatchers.Default) { Fotos.girar(f) }; marco = Marco.COMPLETO } } })
@@ -435,15 +435,15 @@ internal fun PantallaFondoFoto(id: String) {
             Paso.Recorte -> foto?.let { f ->
                 Text("Deja solo lo que quieres ver de fondo. Arrastra las orillas o traza un recuadro nuevo.", style = Tf.t.cuerpo, color = Tf.c.suave, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
                 ElegirMarco(f, marco, { marco = it }, Modifier.weight(1f).fillMaxWidth())
-                Botones("Otra foto", { foto = null; paso = Paso.Foto }, "Continuar", ::recortar, ocupado)
+                Botones("Otra foto", { foto = null; paso = Paso.Foto }, "Continuar", { recortar() }, ocupado)
             }
             Paso.Area -> hoja?.let { b ->
                 Text("Pon las esquinas donde empieza y termina el espacio para el texto. Sigue la inclinación de los renglones: la letra se acomoda igual.", style = Tf.t.cuerpo, color = Tf.c.suave, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
                 ElegirCuadro(b, area, { area = it }, Modifier.weight(1f).fillMaxWidth())
-                Botones("Toda la foto", { area = Cuadro.de(Marco(0.02f, 0.02f, 0.98f, 0.98f)) }, "Continuar", ::medir, ocupado)
+                Botones("Toda la foto", { area = Cuadro.de(Marco(0.02f, 0.02f, 0.98f, 0.98f)) }, "Continuar", { medir() }, ocupado)
             }
             Paso.Ajuste -> VistaYControles({ m -> if (datos.has("imagen")) VistaDeHoja(datos, m, TEXTO_HOJA + "\n\n" + TEXTO_HOJA) }) {
-                AjustesDeFoto(datos, detectado, ::poner, onArea = { paso = Paso.Area }, onFoto = { foto = null; paso = Paso.Foto })
+                AjustesDeFoto(datos, detectado, { poner(*it) }, onArea = { paso = Paso.Area }, onFoto = { foto = null; paso = Paso.Foto })
             }
         }
     }

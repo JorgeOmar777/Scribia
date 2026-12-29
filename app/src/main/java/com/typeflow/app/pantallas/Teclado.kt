@@ -500,7 +500,7 @@ internal fun PanelTeclado(s: SesionEditor, bajo: Boolean, onCerrar: () -> Unit) 
                         Raya()
                         Interruptor("Mayúscula al empezar una frase", automatica, { v -> automatica = v; n.ajustes.guardarDato("teclado_mayuscula", if (v) "si" else "no") })
                         Text(
-                            "Deja presionada una vocal para acentuarla, o usa la tecla ´ antes de ella. Desliza el dedo sobre la barra de espacio para mover el cursor, y toca dos veces ⇧ para dejar fijas las mayúsculas.",
+                            "Deja presionada una vocal para acentuarla, o usa la tecla ´ antes de ella. Desliza el dedo sobre la barra de espacio para mover el cursor, y toca dos veces la tecla de mayúsculas para dejarlas fijas.",
                             style = Tf.t.nota, color = c.suave, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                         )
                     }

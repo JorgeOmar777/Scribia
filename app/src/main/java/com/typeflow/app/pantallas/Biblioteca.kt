@@ -255,8 +255,8 @@ internal fun PantallaBiblioteca() {
             Caida.Nada -> Unit
         }
     }
-    val alApuntar by rememberUpdatedState(::apuntar)
-    val alSoltar by rememberUpdatedState(::soltar)
+    val alApuntar by rememberUpdatedState { apuntar() }
+    val alSoltar by rememberUpdatedState { soltar() }          // con ::soltar no se actualizaría: dos referencias a la misma función son iguales aunque hayan visto cosas distintas
     // cerca de la orilla, la lista corre sola para llegar a lo que no se ve
     LaunchedEffect(llevar.corre != 0f) {
         while (llevar.corre != 0f && rejilla.scrollBy(llevar.corre) != 0f) { withFrameNanos { }; alApuntar() }

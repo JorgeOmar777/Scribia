@@ -438,7 +438,7 @@ internal fun PantallaCaptura(id: String, dato: String) {
                     Spacer(Modifier.weight(1f))
                     BotonIcono(Iconos.Deshacer, "Quitar el último trazo", { trazos = trazos.dropLast(1) }, habilitado = trazos.isNotEmpty())
                     BotonIcono(Iconos.Goma, "Borrar lo dibujado", { trazos = emptyList() }, habilitado = trazos.isNotEmpty())
-                    BotonLapiz(if (ya) "Guardar" else "OK", ::aceptar, Modifier.padding(start = 8.dp).width(118.dp).testTag("ok"), habilitado = trazos.isNotEmpty() && !guardando)
+                    BotonLapiz(if (ya) "Guardar" else "OK", { aceptar() }, Modifier.padding(start = 8.dp).width(118.dp).testTag("ok"), habilitado = trazos.isNotEmpty() && !guardando)
                 }
             }
             if (acostado) Row(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

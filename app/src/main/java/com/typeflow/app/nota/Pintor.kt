@@ -101,6 +101,9 @@ internal class Pintor(private val imagenes: File, private val fuentes: Fuentes, 
         }
     }
 
+    /** La hoja completa en chico. */
+    fun miniatura(h: Hoja, ancho: Int): Bitmap { val k = ancho / h.papel.ancho; return Bitmap.createBitmap(ancho, (h.papel.alto * k).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { pintar(it, h, k) } }
+
     /** La punta tal como la recibe el núcleo, con el grosor elegido. */
     fun punta(util: String, grosor: Float): FloatArray = perfil(util).copyOf().also { if (it.size > 1) it[1] *= grosor }
 

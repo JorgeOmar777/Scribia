@@ -114,7 +114,7 @@ internal fun PantallaEscanear(calculo: Boolean) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Barra(if (foto == null) (if (calculo) "Escanear cálculo" else "Escanear texto") else "Marcar qué leer", ::atras) {
+            Barra(if (foto == null) (if (calculo) "Escanear cálculo" else "Escanear texto") else "Marcar qué leer", { atras() }) {
                 foto?.let { f -> BotonIcono(Iconos.Girar, "Girar la foto", { alcance.launch { foto = withContext(Dispatchers.Default) { Fotos.girar(f) }; marco = Marco.COMPLETO } }, habilitado = leyendo == null) }
             }
             val f = foto
