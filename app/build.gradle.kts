@@ -21,6 +21,8 @@ val typeflowAbi = providers.gradleProperty("typeflowAbi").getOrElse("arm64-v8a")
 android {
     namespace = "com.typeflow.app"
     compileSdk = 37
+    // uno de los que ya trae GitHub Actions: así compilar no depende de bajarlo cada vez
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "com.typeflow.app"
@@ -31,6 +33,15 @@ android {
         buildConfigField("String", "TYPEFLOW_WORKER_URL", "\"$escapedWorkerUrl\"")
         ndk { abiFilters += typeflowAbi.split(",").map { it.trim() } }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["nombre"] = "TypeFlow"
+    }
+
+    buildTypes {
+        // Las de prueba son una app aparte: se instalan junto a cualquier otra TypeFlow, sin quitarla ni tocar sus datos.
+        getByName("debug") {
+            applicationIdSuffix = ".prueba"
+            manifestPlaceholders["nombre"] = "TypeFlow 2"
+        }
     }
 
     buildFeatures {

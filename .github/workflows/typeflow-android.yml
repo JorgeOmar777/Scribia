@@ -55,20 +55,42 @@ jobs:
         with:
           gradle-version: "9.5.0"
 
-      # Sin esto cada APK sale con una firma distinta y Android obliga a desinstalar para actualizar,
-      # lo que borraría tipografías y trabajos. La llave vive en la caché privada del repositorio.
+      # Todas las versiones tienen que salir firmadas con la misma llave: si cambia, Android obliga a desinstalar para
+      # actualizar, y eso borra tipografías y trabajos. El lugar seguro para la llave es el secreto TYPEFLOW_FIRMA
+      # (el archivo debug.keystore en base64). Mientras no exista, vive en la caché del repositorio, que GitHub vacía
+      # si pasa una semana sin usarse o si se llena.
       - name: Restore the debug signing key
-        uses: actions/cache@v4
+        id: guardada
+        uses: actions/cache/restore@v4
         with:
           path: ~/.android/debug.keystore
-          key: typeflow-firma-pruebas-v1
+          key: typeflow-firma-pruebas-v2
 
-      - name: Create the debug signing key the first time
+      - name: Choose the debug signing key
+        id: firma
+        env:
+          TYPEFLOW_FIRMA: ${{ secrets.TYPEFLOW_FIRMA }}
         run: |
-          [ -f ~/.android/debug.keystore ] && exit 0
           mkdir -p ~/.android
-          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "$TYPEFLOW_FIRMA" ]; then
+            printf '%s' "$TYPEFLOW_FIRMA" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore
+            keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey > /dev/null
+            echo "Se firma con la llave del secreto TYPEFLOW_FIRMA."
+          elif [ -f ~/.android/debug.keystore ]; then
+            echo "Se firma con la llave de la caché."
+          else
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=Android Debug,O=Android,C=US"
+            echo "nueva=si" >> "$GITHUB_OUTPUT"
+            echo "::warning::No había llave guardada y se creó otra: esta versión no se instala encima de una firmada con la anterior."
+          fi
+
+      - name: Keep the new signing key
+        if: steps.firma.outputs.nueva == 'si'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: typeflow-firma-pruebas-v2
 
       - name: Run Android unit tests
         env:
@@ -88,7 +110,26 @@ jobs:
           TAG="typeflow-latest"
           APK="app/build/outputs/apk/debug/app-debug.apk"
           TITLE="Typeflow — última versión de prueba"
-          NOTES="APK debug de prueba. Commit fuente: ${GITHUB_SHA}. No es una versión de producción."
+          # qué va a pasar al instalarla, comprobado contra la que está publicada ahora
+          B=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          paquete() { "$B/aapt2" dump packagename "$1"; }
+          huella() { local t; t=$("$B/apksigner" verify --print-certs "$1"); sed -n 's/.*certificate SHA-256 digest: //p' <<< "$t" | sed -n 1p; }
+          INSTALAR=""
+          if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern app-debug.apk --output publicada.apk --clobber \
+              && [ "$(paquete publicada.apk)" = "$(paquete "$APK")" ]; then
+            if [ "$(huella publicada.apk)" = "$(huella "$APK")" ]; then
+              INSTALAR="Se instala encima de la 2.0 que ya tengas y conserva todo. "
+            else
+              INSTALAR="ATENCIÓN: cambió la llave de firma y Android no deja instalarla encima de otra 2.0. Antes de desinstalar esa, usa Ajustes → Guardar una copia; en la nueva, Ajustes → Recuperar una copia. "
+              echo "::warning::Cambió la llave de firma: hay que desinstalar la versión publicada antes de poner esta."
+            fi
+          fi
+          INSTALAR="${INSTALAR}Si usas la TypeFlow 1.0, se instala junto a ella, sin quitarla ni tocar sus datos. Para traerlos: en la 1.0, Ajustes → Guardar una copia; en esta, Ajustes → Recuperar una copia."
+          echo "$INSTALAR"
+          VERSION=$("$B/aapt2" dump badging "$APK" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
+          NOTES="TypeFlow $VERSION, para probar. $INSTALAR
+
+          Commit fuente: ${GITHUB_SHA}. No es una versión de producción."
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES" --prerelease

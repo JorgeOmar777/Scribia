@@ -2,7 +2,13 @@
 
 Función por función: dónde está y qué debe pasar. Todo se hace dentro de la app, sin cuentas ni conexión, salvo donde se dice.
 
-Antes de empezar: **Ajustes → Guardar una copia** deja en un archivo todo lo que ya tenías. La app nueva se instala encima de la anterior y conserva tus datos.
+Antes de empezar, trae lo que ya tenías. La app nueva se llama «TypeFlow 2» y se instala junto a la 1.0, sin tocarla:
+
+1. Abre la TypeFlow 1.0 → Ajustes → **Guardar una copia**. Elige dónde dejar el archivo, por ejemplo Descargas.
+2. Abre TypeFlow 2 → en Inicio, «Trae lo que ya tenías» → **Elegir la copia** (también está en Ajustes → Recuperar una copia).
+3. Revisa que estén tus tipografías, hojas, símbolos, documentos, notas y escaneos. Después puedes desinstalar la 1.0.
+
+En esa copia no van los ajustes de escritura ni un texto que hayas dejado a medias sin generar.
 
 ## 1. Tu letra
 

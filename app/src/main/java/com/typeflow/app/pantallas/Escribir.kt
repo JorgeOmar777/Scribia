@@ -223,9 +223,16 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
     val libre = estado !is Generador.Estado.Escribiendo
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding()) {
-            // en un teléfono angosto, con el teclado abierto las acciones ocupan toda la barra: el título estorba
-            val sinTitulo = conTeclado && (pasos.puedeDeshacer || pasos.puedeRehacer) && LocalConfiguration.current.screenWidthDp < 390
-            Barra(if (sinTitulo) "" else if (regenera != null) "Regenerar" else if (calculo) "Nuevo cálculo" else "Nuevo texto", { nav.atras() }) {
+            // en un teléfono, con el teclado abierto las acciones ocupan casi toda la barra: el título se acorta o se quita, nunca se corta
+            val ancho = LocalConfiguration.current.screenWidthDp
+            val apretado = conTeclado && (pasos.puedeDeshacer || pasos.puedeRehacer) && ancho < 460
+            val titulo = when {
+                regenera != null -> if (apretado) "" else "Regenerar"
+                apretado -> if (ancho < 390) "" else if (calculo) "Cálculo" else "Texto"
+                calculo -> "Nuevo cálculo"
+                else -> "Nuevo texto"
+            }
+            Barra(titulo, { nav.atras() }) {
                 if (pasos.puedeDeshacer || pasos.puedeRehacer) {
                     BotonIcono(Iconos.Deshacer, "Deshacer", { poner(pasos.deshacer()) }, habilitado = pasos.puedeDeshacer)
                     BotonIcono(Iconos.Rehacer, "Rehacer", { poner(pasos.rehacer()) }, habilitado = pasos.puedeRehacer)

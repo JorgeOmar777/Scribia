@@ -3,7 +3,8 @@
 #   tools/pruebas_emulador.sh            todo
 #   GEMINI=si tools/pruebas_emulador.sh  además hace una lectura real con Gemini
 set -uo pipefail
-PKG=com.typeflow.app
+PKG=com.typeflow.app.prueba      # cómo se llama la app de prueba para Android
+CLASES=com.typeflow.app          # dónde están sus clases
 APK=app/build/outputs/apk
 CORREDOR=$PKG.test/androidx.test.runner.AndroidJUnitRunner
 rm -rf capturas salida.txt registro.txt; mkdir -p capturas; touch registro.txt
@@ -47,30 +48,30 @@ adb shell settings put system screen_off_timeout 1800000
 adb shell settings put secure show_ime_with_hard_keyboard 1
 adb logcat -c
 
-correr -e class $PKG.RecorridoTest -e gemini "${GEMINI:-no}"
+correr -e class $CLASES.RecorridoTest -e gemini "${GEMINI:-no}"
 # la biblioteca y el teclado, en modo avión: nada de eso necesita internet
 timeout 30 adb shell cmd connectivity airplane-mode enable
 sleep 3; echo "== modo avión: $(timeout 20 adb shell settings get global airplane_mode_on | tr -d '\r')" | tee -a salida.txt
-correr -e class $PKG.BibliotecaEnPantallaTest
-correr -e class $PKG.TecladoTest
+correr -e class $CLASES.BibliotecaEnPantallaTest
+correr -e class $CLASES.TecladoTest
 timeout 30 adb shell cmd connectivity airplane-mode disable
-correr -e class $PKG.NotasTest
+correr -e class $CLASES.NotasTest
 # con VOZ=carpeta (voz.wav y voz.txt) también se baja el paquete de español y se transcribe una voz de verdad
 if [ -n "${VOZ:-}" ]; then timeout 30 adb shell mkdir -p /data/local/tmp/voz; timeout 60 adb push "$VOZ/voz.wav" "$VOZ/voz.txt" /data/local/tmp/voz/ >/dev/null; timeout 30 adb shell chmod 755 /data/local/tmp/voz; timeout 30 adb shell chmod 644 /data/local/tmp/voz/voz.wav /data/local/tmp/voz/voz.txt; fi
-correr -e class $PKG.AudioTest ${VOZ:+-e voz /data/local/tmp/voz}
+correr -e class $CLASES.AudioTest ${VOZ:+-e voz /data/local/tmp/voz}
 
 # matar la app de golpe y reiniciar el teléfono: lo guardado tiene que seguir ahí
 timeout 20 adb shell am force-stop $PKG
 timeout 30 adb reboot
 sleep 5
 espera_arranque
-correr -e class $PKG.DespuesDeCerrarTest
+correr -e class $CLASES.DespuesDeCerrarTest
 
 # la presentación con las animaciones encendidas: tiene que escribir de verdad, dejar leer y volver a empezar
 ESCALAS="window_animation_scale transition_animation_scale animator_duration_scale"
 for a in $ESCALAS; do timeout 20 adb shell settings put global $a 1; done
 timeout 20 adb shell am force-stop $PKG
-timeout 60 adb shell am start -W -n $PKG/.MainActivity >/dev/null
+timeout 60 adb shell am start -W -n $PKG/$CLASES.MainActivity >/dev/null
 sleep 6
 for i in $(seq -w 1 14); do timeout 30 adb exec-out screencap -p > "capturas/99_presentacion_$i.png"; sleep 0.5; done
 for a in $ESCALAS; do timeout 20 adb shell settings put global $a 0; done
@@ -78,15 +79,15 @@ timeout 20 adb shell am force-stop $PKG
 
 # las mismas pantallas acostadas, en oscuro, en un teléfono chico y en una tableta
 timeout 30 adb shell settings put system accelerometer_rotation 0; timeout 30 adb shell settings put system user_rotation 1
-correr -e class $PKG.PantallasTest -e prefijo acostado_
+correr -e class $CLASES.PantallasTest -e prefijo acostado_
 timeout 30 adb shell settings put system user_rotation 0
 timeout 30 adb shell cmd uimode night yes
-correr -e class $PKG.PantallasTest -e prefijo oscuro_
+correr -e class $CLASES.PantallasTest -e prefijo oscuro_
 timeout 30 adb shell cmd uimode night no
 timeout 30 adb shell wm size 720x1280; timeout 30 adb shell wm density 320
-correr -e class $PKG.PantallasTest -e prefijo chico_
+correr -e class $CLASES.PantallasTest -e prefijo chico_
 timeout 30 adb shell wm size 2560x1600; timeout 30 adb shell wm density 240
-correr -e class $PKG.PantallasTest -e prefijo tableta_
+correr -e class $CLASES.PantallasTest -e prefijo tableta_
 timeout 30 adb shell wm size reset; timeout 30 adb shell wm density reset
 
 ls capturas | wc -l

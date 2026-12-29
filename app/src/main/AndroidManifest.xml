@@ -13,13 +13,15 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- La versión de prueba anterior es otra app: si sigue instalada, Inicio explica cómo traer sus letras y documentos. -->
+    <queries><package android:name="com.typeflow.app" /></queries>
     <application
         android:name=".TypeflowApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/respaldo"
         android:fullBackupContent="@xml/respaldo_antiguo"
         android:enableOnBackInvokedCallback="true"
-        android:label="TypeFlow"
+        android:label="${nombre}"
         android:icon="@mipmap/ic_launcher"
         android:largeHeap="true"
         android:theme="@style/Theme.Typeflow"
