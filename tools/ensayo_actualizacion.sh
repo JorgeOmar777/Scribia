@@ -14,23 +14,23 @@ adb install -r "vieja/$APK/debug/app-debug.apk" && adb install -r "vieja/$APK/an
 adb shell pm grant $PKG android.permission.CAMERA
 correr -e class $PKG.RecorridoTest -e gemini no
 adb shell am force-stop $PKG; sleep 2
-adb exec-out run-as $PKG tar -cf - databases files/trabajos files/tipografias files/fondos shared_prefs > antes.tar 2>/dev/null
+adb exec-out run-as $PKG tar -cf - databases files/typeflow shared_prefs > antes.tar 2>/dev/null
 python3 - <<'PY'
 import hashlib, json, os, sqlite3, tarfile, xml.etree.ElementTree as X
 tarfile.open('antes.tar').extractall('antes', filter='data')
 c = sqlite3.connect('antes/databases/typeflow.db'); c.row_factory = sqlite3.Row
 s = {k: [dict(r) for r in c.execute(f'select * from {k}')] for k in ('trabajos', 'escaneos')}
 for t in s['trabajos']:
-    d = f"antes/files/trabajos/{t['carpeta']}"
+    d = f"antes/files/typeflow/trabajos/{t['carpeta']}"
     hay = os.path.isfile(d + '/escena.npz')
     t['huella'] = hashlib.sha1(open(d + '/escena.npz', 'rb').read()).hexdigest() if hay else ''
     if not hay: print('SIN ESCENA:', t['tipo'], repr(t['titulo']), 'texto', repr(t['texto']), 'páginas', t['paginas'], 'archivos', os.listdir(d) if os.path.isdir(d) else 'no hay carpeta')
-T = 'antes/files/tipografias'
+T = 'antes/files/typeflow/tipografias'
 def muestras(d):
     m = f'{T}/{d}/muestras'
     return sum(len(json.load(open(f'{m}/{f}'))['muestras']) for f in os.listdir(m) if f.endswith('.json')) if os.path.isdir(m) else 0
 s['tipografias'] = {d: muestras(d) for d in os.listdir(T) if os.path.isfile(f'{T}/{d}/perfil.json')}
-F = 'antes/files/fondos'
+F = 'antes/files/typeflow/fondos'
 s['fondos'] = [d for d in os.listdir(F)] if os.path.isdir(F) else []
 s['estilo'] = next((e.text for e in X.parse('antes/shared_prefs/typeflow.xml').getroot() if e.get('name') == 'estilo'), '') or ''
 json.dump(s, open('antes.json', 'w'), ensure_ascii=False)
