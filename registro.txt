@@ -1,0 +1,111 @@
+D/AndroidRuntime( 2531): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 2531): Using default boot image
+I/AndroidRuntime( 2531): Leaving lock profiling enabled
+D/AndroidRuntime( 2531): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 2547): newApplication com.typeflow.app.TypeflowApp
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/.pending-1799191730-Mi molde.ttf. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Download/Typeflow/.pending-1799191730-Mi molde.ttf to /storage/emulated/0/Download/Typeflow/Mi molde.ttf
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/.pending-1799191745-Mi cursiva.ttf. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Download/Typeflow/.pending-1799191745-Mi cursiva.ttf to /storage/emulated/0/Download/Typeflow/Mi cursiva.ttf
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/Mi cursiva.ttf. Uid: 10141
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/Mi molde.ttf. Uid: 10141
+W/python.stderr( 2547): /data/data/com.typeflow.app.prueba/files/chaquopy/AssetFinder/app/letras.py:287: ResourceWarning: unclosed file <_io.BufferedReader name='/data/data/com.typeflow.app.prueba/files/chaquopy/AssetFinder/app/letras.bin'>
+W/python.stderr( 2547): ResourceWarning: Enable tracemalloc to get the object allocation traceback
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Pictures/Typeflow/.pending-1799191826-Exportacion de prueba_01.png. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Pictures/Typeflow/.pending-1799191826-Exportacion de prueba_01.png to /storage/emulated/0/Pictures/Typeflow/Exportacion de prueba_01.png
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Pictures/Typeflow/.pending-1799191829-Exportacion de prueba_02.png. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Pictures/Typeflow/.pending-1799191829-Exportacion de prueba_02.png to /storage/emulated/0/Pictures/Typeflow/Exportacion de prueba_02.png
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/.pending-1799191832-Exportacion de prueba.pdf. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Download/Typeflow/.pending-1799191832-Exportacion de prueba.pdf to /storage/emulated/0/Download/Typeflow/Exportacion de prueba.pdf
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/.pending-1799191833-Exportacion de prueba.zip. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Download/Typeflow/.pending-1799191833-Exportacion de prueba.zip to /storage/emulated/0/Download/Typeflow/Exportacion de prueba.zip
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Pictures/Typeflow/Exportacion de prueba_01.png. Uid: 10141
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/Exportacion de prueba.pdf. Uid: 10141
+I/AndroidRuntime( 2531): VM exiting with result code 0.
+I/AndroidRuntime( 1059): VM exiting with result code 0, cleanup skipped.
+D/AndroidRuntime( 3065): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 3065): Using default boot image
+I/AndroidRuntime( 3065): Leaving lock profiling enabled
+D/AndroidRuntime( 3065): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 3081): newApplication com.typeflow.app.TypeflowApp
+I/AndroidRuntime( 3065): VM exiting with result code 0.
+D/AndroidRuntime( 3262): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 3262): Using default boot image
+I/AndroidRuntime( 3262): Leaving lock profiling enabled
+D/AndroidRuntime( 3262): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 3278): newApplication com.typeflow.app.TypeflowApp
+I/TypeflowPrueba( 3278): 36 teclas en 5665 ms contando los toques de la prueba
+I/TypeflowPrueba( 3278): una tecla: 18.492 ms de motor y pintura
+I/AndroidRuntime( 3262): VM exiting with result code 0.
+D/AndroidRuntime( 3621): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 3621): Using default boot image
+I/AndroidRuntime( 3621): Leaving lock profiling enabled
+D/AndroidRuntime( 3621): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 3671): newApplication com.typeflow.app.TypeflowApp
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/.pending-1799192151-Nota exportada.pdf. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Download/Typeflow/.pending-1799192151-Nota exportada.pdf to /storage/emulated/0/Download/Typeflow/Nota exportada.pdf
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/.pending-1799192151-Nota exportada_01.svg. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Download/Typeflow/.pending-1799192151-Nota exportada_01.svg to /storage/emulated/0/Download/Typeflow/Nota exportada_01.svg
+W/ModernMediaScanner( 1528): Trouble scanning /storage/emulated/0/Download/Typeflow/Nota exportada_01.svg: java.lang.NullPointerException: Attempt to invoke virtual method 'boolean java.lang.String.equalsIgnoreCase(java.lang.String)' on a null object reference
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/.pending-1799192151-Nota exportada.docx. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Download/Typeflow/.pending-1799192151-Nota exportada.docx to /storage/emulated/0/Download/Typeflow/Nota exportada.docx
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/.pending-1799192151-Nota exportada.txt. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Download/Typeflow/.pending-1799192151-Nota exportada.txt to /storage/emulated/0/Download/Typeflow/Nota exportada.txt
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Pictures/Typeflow/.pending-1799192151-Nota exportada_01.jpg. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Pictures/Typeflow/.pending-1799192151-Nota exportada_01.jpg to /storage/emulated/0/Pictures/Typeflow/Nota exportada_01.jpg
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Pictures/Typeflow/.pending-1799192151-Nota exportada_02.jpg. Uid: 10141
+D/MediaProvider( 1528): Moving /storage/emulated/0/Pictures/Typeflow/.pending-1799192151-Nota exportada_02.jpg to /storage/emulated/0/Pictures/Typeflow/Nota exportada_02.jpg
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/Nota exportada_01.svg. Uid: 10141
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/Nota exportada.pdf. Uid: 10141
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/Nota exportada.txt. Uid: 10141
+I/MediaProvider( 1528): Open with lower FS for /storage/emulated/0/Download/Typeflow/Nota exportada.docx. Uid: 10141
+I/TypeflowPrueba( 3671): Se leyó: «Hola mundo»
+E/TypeflowNotas( 3671): No se guardó la nota
+E/TypeflowNotas( 3671): kotlinx.coroutines.JobCancellationException: StandaloneCoroutine was cancelled; job=StandaloneCoroutine{Cancelling}@3860295
+I/AndroidRuntime( 3621): VM exiting with result code 0.
+D/AndroidRuntime( 3944): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 3944): Using default boot image
+I/AndroidRuntime( 3944): Leaving lock profiling enabled
+D/AndroidRuntime( 3944): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 3960): newApplication com.typeflow.app.TypeflowApp
+I/AndroidRuntime( 3944): VM exiting with result code 0.
+I/lowmemorykiller(  151): Using psi monitors for memory pressure detection
+I/lowmemorykiller(  151): Process polling is supported
+I/lowmemorykiller(  151): Process reaper initialized with 2 threads in the pool
+I/dyndbg  (    0): Ignore empty _ddebug table in a CONFIG_DYNAMIC_DEBUG_CORE build
+D/AndroidRuntime(  348): >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+I/AndroidRuntime(  348): Using default boot image
+I/AndroidRuntime(  348): Leaving lock profiling enabled
+I/lowmemorykiller(  151): lmkd data connection established
+I/AndroidRuntime(  775): VM exiting with result code 0, cleanup skipped.
+I/UserRestrictionsPolicyHandler( 1622): Build type DEBUG = true
+D/AndroidRuntime( 2128): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 2128): Using default boot image
+I/AndroidRuntime( 2128): Leaving lock profiling enabled
+D/AndroidRuntime( 2128): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 2146): newApplication com.typeflow.app.TypeflowApp
+I/AndroidRuntime( 2128): VM exiting with result code 0.
+D/AndroidRuntime( 2382): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 2382): Using default boot image
+I/AndroidRuntime( 2382): Leaving lock profiling enabled
+D/AndroidRuntime( 2382): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 2398): newApplication com.typeflow.app.TypeflowApp
+I/AndroidRuntime( 2382): VM exiting with result code 0.
+D/AndroidRuntime( 2548): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 2548): Using default boot image
+I/AndroidRuntime( 2548): Leaving lock profiling enabled
+D/AndroidRuntime( 2548): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 2567): newApplication com.typeflow.app.TypeflowApp
+I/AndroidRuntime( 2548): VM exiting with result code 0.
+D/AndroidRuntime( 2683): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 2683): Using default boot image
+I/AndroidRuntime( 2683): Leaving lock profiling enabled
+D/AndroidRuntime( 2683): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 2710): newApplication com.typeflow.app.TypeflowApp
+I/AndroidRuntime( 2683): VM exiting with result code 0.
+D/AndroidRuntime( 2830): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 2830): Using default boot image
+I/AndroidRuntime( 2830): Leaving lock profiling enabled
+D/AndroidRuntime( 2830): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 2848): newApplication com.typeflow.app.TypeflowApp
+I/AndroidRuntime( 2830): VM exiting with result code 0.
