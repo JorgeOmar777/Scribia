@@ -39,7 +39,7 @@ class PantallasTest {
         val texto = trabajos.first { it.tipo == Tipo.TEXTO }
         val molde = nucleo.tipografias.todas.value.first { it.nombre == "Mi molde" }
         regla.captura("01_inicio", 1500)
-        ver("02_trabajos", Pantalla.Trabajos)
+        ver("02_trabajos", Pantalla.Trabajos, espera = 2500)
         ver("02b_papelera", Pantalla.Papelera)
         ver("03_crear", Pantalla.Crear)
         ver("04_mi_letra", Pantalla.MiLetra)
@@ -48,7 +48,7 @@ class PantallasTest {
         ver("07_calculo", Pantalla.CrearCalculo)
         regla.onNodeWithTag("campo").performTextInput("x = \\frac{1}{2} + \\sqrt{5}")
         regla.captura("08_calculo_con_vista", 2000)
-        ver("09_escritura", Pantalla.Escritura, "texto", espera = 2500)
+        ver("09_escritura", Pantalla.Escritura, "texto", espera = 5000)
         ver("10_documento", Pantalla.Documento, texto.id.toString())
         ver("11_editor", Pantalla.Editor, texto.id.toString(), "0", 2500)
         // con una palabra elegida, en los dos modos: la hoja debe seguir a la vista aunque la pantalla sea chica

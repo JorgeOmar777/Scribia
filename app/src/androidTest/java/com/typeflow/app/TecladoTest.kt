@@ -351,9 +351,8 @@ class TecladoTest {
         pulsar("Usar los de la hoja")
         regla.esperar("controles") { hay("Izquierdo") }
         deslizar("Izquierdo", 0.8f)
-        regla.esperar("más adentro") { orilla() > izq + 200 }
+        regla.esperar("más adentro y con más renglones") { orilla() > izq + 200 && renglones().size > cuantos }
         assertEquals("el texto es el mismo", ini, junto())
-        assertTrue("hacen falta más renglones", renglones().size > cuantos)
         regla.captura("92b_teclado_margenes", 700)
         // otro tamaño de hoja: la imagen que se ve ya mide lo nuevo
         regla.onNodeWithTag("tamano_de_hoja").performScrollTo()

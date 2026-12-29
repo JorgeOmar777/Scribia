@@ -262,7 +262,8 @@ private fun Subiendo(quieto: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun Acomodar(s: SesionEditor, preciso: Boolean, insertando: Boolean, onInsertando: (Boolean) -> Unit, onEscribe: (Escribe) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val alLado = maxWidth > maxHeight && maxWidth >= 640.dp
+        val alLado = maxWidth > maxHeight && maxWidth >= 560.dp
+        val anchoPanel = minOf(340.dp, maxWidth * 0.48f)
         // los controles nunca le quitan toda la pantalla a la hoja: si no caben, se deslizan
         val tope = maxOf(maxHeight - 200.dp, maxHeight * 0.5f)
         val hoja: @Composable (Modifier) -> Unit = { m ->
@@ -279,7 +280,7 @@ private fun Acomodar(s: SesionEditor, preciso: Boolean, insertando: Boolean, onI
         }
         if (alLado) Row(Modifier.fillMaxSize()) {
             hoja(Modifier.weight(1f).fillMaxHeight())
-            Column(Modifier.width(340.dp).fillMaxHeight().background(Tf.c.superficie).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical = 8.dp), content = panel)
+            Column(Modifier.width(anchoPanel).fillMaxHeight().background(Tf.c.superficie).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical = 8.dp), content = panel)
         } else Column(Modifier.fillMaxSize()) {
             hoja(Modifier.weight(1f).fillMaxWidth())
             Raya()
