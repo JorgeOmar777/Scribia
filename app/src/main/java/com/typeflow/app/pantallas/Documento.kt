@@ -47,6 +47,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -131,7 +132,7 @@ internal fun PantallaDocumento(id: Long) {
         Pie {
             BotonLinea("Exportar", { exportar = true }, Modifier.weight(1f))
             BotonLinea("Editar", { nav.ir(Pantalla.Editor, id.toString(), paginas.currentPage.toString()) }, Modifier.weight(0.9f))
-            BotonLapiz("Escribir", { nav.ir(Pantalla.Editor, id.toString(), AlAbrir.TECLADO) }, Modifier.weight(1.35f).testTag("escribir"), Iconos.Teclado)
+            BotonLapiz("Escribir", { nav.ir(Pantalla.Editor, id.toString(), AlAbrir.TECLADO) }, Modifier.weight(1.35f).testTag("escribir"), Iconos.Teclado.takeIf { LocalConfiguration.current.screenWidthDp >= 400 })
         }
     }
     Encima(exportar) { PantallaExportar(t, paginas.currentPage) { exportar = false } }

@@ -76,7 +76,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** Una frase de la presentación: qué se escribe, con qué letra y con qué herramienta. */
-internal data class Ejemplo(val texto: String, val letra: RefTipografia, val tinta: String, val calculo: Boolean = false, val dicho: String = texto)
+internal data class Frase(val texto: String, val letra: RefTipografia, val tinta: String, val calculo: Boolean = false, val dicho: String = texto)
 
 /** Un ejemplo ya escrito por el motor: su imagen terminada y el camino que siguió la punta. */
 internal class Escrito(val imagen: ImageBitmap, val base: Float, val pluma: Float, private val trazos: List<FloatArray>) {
@@ -131,7 +131,7 @@ internal class Escrito(val imagen: ImageBitmap, val base: Float, val pluma: Floa
     companion object {
         private const val SALTO = 0.55f
 
-        suspend fun de(n: Nucleo, e: Ejemplo): Escrito? = runCatching {
+        suspend fun de(n: Nucleo, e: Frase): Escrito? = runCatching {
             val o = JSONObject(Motor.texto("ejemplo_animado", refAJson(n, e.letra), e.texto, e.tinta, e.calculo))
             if (!o.has("png")) return null
             withContext(Dispatchers.Default) {
@@ -147,16 +147,16 @@ internal class Escrito(val imagen: ImageBitmap, val base: Float, val pluma: Floa
 }
 
 /** Las frases que se van turnando: primero la letra y la herramienta elegidas, luego las demás letras que tiene la persona. */
-internal fun ejemplosPara(elegida: RefTipografia, tinta: String, propias: List<RefTipografia>, incluidas: List<String>): List<Ejemplo> {
+internal fun ejemplosPara(elegida: RefTipografia, tinta: String, propias: List<RefTipografia>, incluidas: List<String>): List<Frase> {
     val letras = (listOf(elegida) + propias + incluidas.map { RefTipografia(false, it) }).distinct().take(4)
     fun letra(i: Int) = letras[i % letras.size]
     val suave = if (tinta == "grafito:4B") "2B" else "4B"
     return listOf(
-        Ejemplo("Esta es mi letra", letra(0), tinta),
-        Ejemplo(if (letras.size > 1) "y esta, con lápiz $suave" else "así, con lápiz $suave", letra(1), "grafito:$suave"),
-        Ejemplo("también en tinta azul", letra(2), "tinta:azul"),
-        Ejemplo("x^2 + 3x = 10", letra(3), "grafito:HB", calculo = true, dicho = "x al cuadrado más 3x igual a 10"),
-        Ejemplo("o en rojo, para corregir", letra(0), "tinta:rojo")
+        Frase("Esta es mi letra", letra(0), tinta),
+        Frase(if (letras.size > 1) "y esta, con lápiz $suave" else "así, con lápiz $suave", letra(1), "grafito:$suave"),
+        Frase("también en tinta azul", letra(2), "tinta:azul"),
+        Frase("x^2 + 3x = 10", letra(3), "grafito:HB", calculo = true, dicho = "x al cuadrado más 3x igual a 10"),
+        Frase("o en rojo, para corregir", letra(0), "tinta:rojo")
     )
 }
 
@@ -175,10 +175,10 @@ internal fun Presentacion(n: Nucleo) {
     val ejemplos = remember(estilo.tipografia, estilo.tinta, perfiles, incluidas) {
         ejemplosPara(estilo.tipografia, estilo.tinta, perfiles.filter { Practica.terminada(it) }.sortedByDescending { it.modificado }.map { RefTipografia(true, it.id) }, incluidas)
     }
-    val memoria = remember(ejemplos) { HashMap<Ejemplo, Escrito>() }
+    val memoria = remember(ejemplos) { HashMap<Frase, Escrito>() }
     var cual by rememberSaveable { mutableIntStateOf(0) }
     var salto by remember { mutableIntStateOf(0) }
-    var a by remember { mutableStateOf<Pair<Ejemplo, Escrito>?>(null) }
+    var a by remember { mutableStateOf<Pair<Frase, Escrito>?>(null) }
     val avance = remember { Animatable(if (quieto) 1f else 0f) }
     val lapiz = remember { Animatable(0f) }
     val visible = remember { Animatable(1f) }
@@ -187,7 +187,7 @@ internal fun Presentacion(n: Nucleo) {
         // solo se mueve mientras se está viendo
         ciclo.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var fallas = 0
-            suspend fun escrito(e: Ejemplo): Escrito? = memoria[e] ?: Escrito.de(n, e)?.also { memoria[e] = it }
+            suspend fun escrito(e: Frase): Escrito? = memoria[e] ?: Escrito.de(n, e)?.also { memoria[e] = it }
             while (true) {
                 val e = ejemplos[cual % ejemplos.size]
                 val hecho = escrito(e)
@@ -215,9 +215,10 @@ internal fun Presentacion(n: Nucleo) {
     }
     val e = a?.first ?: ejemplos[cual % ejemplos.size]
     val camino = remember { Path() }
+    val pie = conQue(n, e)
     Column(Modifier.fillMaxWidth()) {
         Papel(
-            Modifier.fillMaxWidth().height(RENGLON * 2 + 20.dp).border(1.dp, Tf.c.linea.copy(alpha = 0.6f)).semantics { contentDescription = "${e.dicho}. ${conQue(n, e)}" }
+            Modifier.fillMaxWidth().height(RENGLON * 2 + 20.dp).border(1.dp, Tf.c.linea.copy(alpha = 0.6f)).semantics { contentDescription = "${e.dicho}. $pie" }
                 .toque { if (!quieto) { cual = (cual + 1) % ejemplos.size; salto++ } }, RENGLON, MARGEN
         ) {
             val mina = a?.first?.let { Color(n.tinta(it.tinta).color) } ?: Color.Unspecified
@@ -244,7 +245,7 @@ internal fun Presentacion(n: Nucleo) {
             }
         }
         Row(Modifier.fillMaxWidth().clickable { nav.ir(Pantalla.Tipografias) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            AnimatedContent(conQue(n, e), Modifier.weight(1f), label = "con qué", transitionSpec = { fadeIn(tween(if (quieto) 0 else 260, if (quieto) 0 else 120)) togetherWith fadeOut(tween(if (quieto) 0 else 140)) }) {
+            AnimatedContent(pie, Modifier.weight(1f), label = "con qué", transitionSpec = { fadeIn(tween(if (quieto) 0 else 260, if (quieto) 0 else 120)) togetherWith fadeOut(tween(if (quieto) 0 else 140)) }) {
                 Text(it, style = Tf.t.nota, color = Tf.c.suave)
             }
             Text("Elegir letra", style = Tf.t.etiqueta, color = Tf.c.azul)
@@ -255,7 +256,8 @@ internal fun Presentacion(n: Nucleo) {
 private val RENGLON = 46.dp
 private val MARGEN = 44.dp
 
-private fun conQue(n: Nucleo, e: Ejemplo): String {
+@Composable
+private fun conQue(n: Nucleo, e: Frase): String {
     val nombre = if (e.letra.propia) "«${n.tipografias.buscar(e.letra.id)?.nombre ?: "tu letra"}»" else Tipografias.nombreIncluida(e.letra.id)
     return "Con la letra $nombre y ${nombreTinta(n.tinta(e.tinta)).replaceFirstChar { it.lowercase() }}"
 }

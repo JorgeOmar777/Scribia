@@ -249,8 +249,12 @@ private fun Grosor(u: Utiles, color: Color) {
     var abierto by remember { mutableStateOf(false) }
     val radio = n.tinta(u.punta).radio
     Box {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).clickable { abierto = true }.semantics { contentDescription = "Grosor" }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size((radio * 2 * u.grosor * 0.62f).coerceIn(2.5f, 34f).dp).clip(CircleShape).background(color))
+        Row(Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).clickable { abierto = true }.padding(horizontal = 8.dp).semantics { contentDescription = "Grosor" }, verticalAlignment = Alignment.CenterVertically) {
+            // sobre papel, para que un lápiz oscuro también se distinga en el tema oscuro
+            Box(Modifier.size(30.dp).clip(CircleShape).background(Tf.c.papel).border(1.dp, Tf.c.linea, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size((radio * 2 * u.grosor * 0.62f).coerceIn(2.5f, 26f).dp).clip(CircleShape).background(color))
+            }
+            Text("${(radio * 2 * u.grosor / PX_MM * 10).roundToInt() / 10f} mm", style = Tf.t.etiqueta, color = Tf.c.suave, modifier = Modifier.padding(start = 7.dp), maxLines = 1)
         }
         DropdownMenu(abierto, { abierto = false }, containerColor = Tf.c.superficie, shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.width(270.dp).padding(horizontal = 18.dp, vertical = 10.dp)) {

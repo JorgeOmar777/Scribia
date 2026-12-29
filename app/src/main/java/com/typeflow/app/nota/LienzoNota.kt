@@ -202,14 +202,19 @@ internal class LienzoNota(context: Context, pintor: Pintor, private val alcance:
         return Marco.de(l.map { it.marco })?.let { Caja(it, 0f) }
     }
 
+    /** Un texto o unos trazos se marcan con algo de aire: los agarres no deben tapar la primera letra. */
+    private fun aire(l: List<Elemento>) = if (l.singleOrNull().let { it is Letrero || it is Rasgo } || l.size > 1) dp(8f) / escala else 0f
+
     private fun agarres(c: Caja): List<Pair<Agarre, Pair<Float, Float>>> {
         val uno = elegidos().singleOrNull()
+        val a = aire(elegidos()); val eu = a / max(1f, c.m.ancho); val ev = a / max(1f, c.m.alto)
+        fun p(u: Float, v: Float) = c.punto(if (u == 0f) -eu else if (u == 1f) 1f + eu else u, if (v == 0f) -ev else if (v == 1f) 1f + ev else v)
         if (uno is Linea) return listOf(Agarre.Inicio to (uno.x0 to uno.y0), Agarre.Fin to (uno.x1 to uno.y1))
-        val l = arrayListOf(Agarre.NO to c.punto(0f, 0f), Agarre.NE to c.punto(1f, 0f), Agarre.SE to c.punto(1f, 1f), Agarre.SO to c.punto(0f, 1f))
+        val l = arrayListOf(Agarre.NO to p(0f, 0f), Agarre.NE to p(1f, 0f), Agarre.SE to p(1f, 1f), Agarre.SO to p(0f, 1f))
         if (uno is MarcaDeAudio) return emptyList()
-        if (uno is Figura || uno is Rasgo) l += listOf(Agarre.N to c.punto(.5f, 0f), Agarre.E to c.punto(1f, .5f), Agarre.S to c.punto(.5f, 1f), Agarre.O to c.punto(0f, .5f))
-        if (uno is Letrero && !uno.manuscrito) l += listOf(Agarre.E to c.punto(1f, .5f), Agarre.O to c.punto(0f, .5f))
-        val (x, y) = c.punto(.5f, 0f); val r = Math.toRadians(c.giro.toDouble() - 90)
+        if (uno is Figura || uno is Rasgo) l += listOf(Agarre.N to p(.5f, 0f), Agarre.E to p(1f, .5f), Agarre.S to p(.5f, 1f), Agarre.O to p(0f, .5f))
+        if (uno is Letrero && !uno.manuscrito) l += listOf(Agarre.E to p(1f, .5f), Agarre.O to p(0f, .5f))
+        val (x, y) = p(.5f, 0f); val r = Math.toRadians(c.giro.toDouble() - 90)
         l += Agarre.Giro to (x + (dp(34f) / escala * cos(r)).toFloat() to y + (dp(34f) / escala * sin(r)).toFloat())
         return l
     }
@@ -614,7 +619,7 @@ internal class LienzoNota(context: Context, pintor: Pintor, private val alcance:
             suelto(c, h, h.elementos.filter { it is Linea && it.esConector && it.id !in seleccion && (it.desde in seleccion || it.hasta in seleccion) }.map { it as Linea; Conexiones.acomodar(it, por[it.desde], por[it.hasta]) })
         }
         val caja = caja(l) ?: return
-        val fuera = (1 - marco) * dp(11f) / escala
+        val fuera = aire(l) + (1 - marco) * dp(11f) / escala
         val eu = fuera / max(1f, caja.m.ancho); val ev = fuera / max(1f, caja.m.alto)
         if (l.singleOrNull() !is Linea) {
             val p = Path().apply { listOf(-eu to -ev, 1f + eu to -ev, 1f + eu to 1f + ev, -eu to 1f + ev).forEachIndexed { i, (u, v) -> val (x, y) = caja.punto(u, v); if (i == 0) moveTo(x * escala + ox, y * escala + oy) else lineTo(x * escala + ox, y * escala + oy) }; close() }
@@ -623,7 +628,7 @@ internal class LienzoNota(context: Context, pintor: Pintor, private val alcance:
         if (moviendo && agarre == Agarre.Cuerpo) return
         for ((a, q) in agarres(caja)) {
             val x = q.first * escala + ox; val y = q.second * escala + oy
-            if (a == Agarre.Giro) { val (tx, ty) = caja.punto(.5f, 0f); c.drawLine(tx * escala + ox, ty * escala + oy, x, y, azul) }
+            if (a == Agarre.Giro) { val (tx, ty) = caja.punto(.5f, -ev); c.drawLine(tx * escala + ox, ty * escala + oy, x, y, azul) }
             val lado = a == Agarre.N || a == Agarre.S || a == Agarre.E || a == Agarre.O
             lleno.color = if (a == Agarre.Giro) AZUL else -1
             val r = dp(if (lado) 4.5f else 6.5f) * (0.35f + 0.65f * marco)
