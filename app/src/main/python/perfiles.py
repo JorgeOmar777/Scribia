@@ -249,6 +249,10 @@ class Glifos:
         self.cap = med(["upper_" + c for c in "ABCDEFGHKLMNOPRSTUVWXYZ"]) or self.xh * 1.8
         d = [m.h - self.xh for s in ("lower_g", "lower_p", "lower_q", "lower_y") for m in self.m.get(s, [])]
         self.desc = max(float(np.median(d)), 0.2 * self.xh) if d else 0.4 * self.xh
+        if not self.propia:
+            # un punto hecho de prisa puede parecer guion: se queda con su forma, del tamaño de los demás
+            ancho = lambda m: max(float(np.ptp(t[:, 0])) for t in m.trazos)
+            self.m["period"] = [m.escalada(0.2 * self.xh / ancho(m)) if ancho(m) > 0.32 * self.xh else m for m in self.m.get("period", [])]
         # la altura de mayúscula fija el tamaño del renglón: se acota para que un perfil a medias no
         # salga gigante ni diminuto
         self.cap = float(np.clip(self.cap, 1.25 * self.xh, 2.4 * self.xh))

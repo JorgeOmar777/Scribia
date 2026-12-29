@@ -12,4 +12,6 @@ Fira Sans, de Mozilla y Carrois Corporate. SIL Open Font License 1.1 (texto comp
 
 Los paquetes de voz para transcribir grabaciones (español, inglés, portugués y alemán) son modelos FastConformer de NVIDIA, publicados con licencia Creative Commons Atribución 4.0 (CC BY 4.0) y convertidos al formato ONNX por el proyecto sherpa-onnx. TypeFlow los usa sin cambiarlos.
 
+El lector de letras en fotografías es una red pequeña entrenada para TypeFlow. Aprendió con UJI Pen Characters (Version 2), de D. Llorens, F. Prat, A. Marzal, J. M. Vilar, M. J. Castro y otros (Universitat Jaume I y Universitat Politècnica de València), publicado en el UCI Machine Learning Repository con licencia CC BY 4.0; con EMNIST, de G. Cohen, S. Afshar, J. Tapson y A. van Schaik, hecho a partir de la base de datos NIST SD 19; y con tipografías manuscritas de Google Fonts de licencia abierta. La app no incluye esos datos ni esas tipografías.
+
 Los modelos de letra, los iconos, los papeles y las texturas de grafito son diseños propios de TypeFlow, generados por el programa. No se usan fotografías ni imágenes de terceros.

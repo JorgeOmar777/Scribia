@@ -497,7 +497,7 @@ def _parejo(texto):
 
 # ------------------------------------------------------------------ leer
 # cuánto pesan la forma, el tamaño y la costumbre al decidir
-P_TAMANO, P_COSTUMBRE = 0.55, 0.6
+P_TAMANO, P_COSTUMBRE = 0.4, 0.25
 MAX_JUNTAS = 8
 
 
