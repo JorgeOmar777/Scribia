@@ -133,6 +133,16 @@ internal object Iconos {
     val Despues by lazy { icono("despues", "M16.6 4.4 L19.4 7.4 L16.2 10", "M19 7.4 H11.6 A6.3 6.3 0 1 0 17.8 14.8") }
     val Volumen by lazy { icono("volumen", "M4.4 9.4 H7.8 L12 5.6 V18.4 L7.8 14.6 H4.4 Z", "M15 9.2 A4 4 0 0 1 15 14.8", "M17.4 6.8 A7.4 7.4 0 0 1 17.4 17.2") }
     val Transcribir by lazy { icono("transcribir", "M4 10 V14", "M7 7.4 V16.6", "M10 9.4 V14.6", "M14 7 H20.4", "M14 12 H20.4", "M14 17 H18") }
+    // teclado integrado
+    val Teclado by lazy { icono("teclado", "M3.5 6.5 H20.5 V17.5 H3.5 Z", "M7 10 H7.1", "M10.3 10 H10.4", "M13.6 10 H13.7", "M16.9 10 H17", "M8 14 H16") }
+    val GuardarTeclado by lazy { icono("guardar_teclado", "M3.5 4 H20.5 V13.5 H3.5 Z", "M7 7 H7.1", "M10.3 7 H10.4", "M13.6 7 H13.7", "M16.9 7 H17", "M8 10.4 H16", "M9.4 17.4 L12 20 L14.6 17.4") }
+    val Mayusculas by lazy { icono("mayusculas", "M12 4.5 L19.2 12.4 H15.2 V18.6 H8.8 V12.4 H4.8 Z") }
+    val MayusculasFijas by lazy { icono("mayusculas_fijas", "M8.8 20.4 H15.2", relleno = "M12 3.4 L19.6 11.6 H15.4 V17.4 H8.6 V11.6 H4.4 Z") }
+    val Retroceso by lazy { icono("retroceso", "M8.6 5.5 H20.5 V18.5 H8.6 L3.2 12 Z", "M11.6 9.4 L16.8 14.6", "M16.8 9.4 L11.6 14.6") }
+    val Salto by lazy { icono("salto", "M19.5 6 V12.4 H5.4", "M9.2 8.6 L5.2 12.4 L9.2 16.2") }
+    val Pegar by lazy { icono("pegar", "M9 5.2 H6 V20 H18 V5.2 H15", "M9.4 3.6 H14.6 V7 H9.4 Z", "M9 12 H15", "M9 15.6 H13") }
+    val ElegirTexto by lazy { icono("elegir_texto", "M8 4.5 V19.5", "M5.8 4.5 H10.2", "M5.8 19.5 H10.2", "M13 8.5 H20", "M13 12 H20", "M13 15.5 H17.5") }
+    val Reescribir by lazy { icono("reescribir", "M5 9.4 A7.4 7.4 0 0 1 18.6 8.6", "M18.9 4.6 V8.9 H14.6", "M19 14.6 A7.4 7.4 0 0 1 5.4 15.4", "M5.1 19.4 V15.1 H9.4") }
     val Menos by lazy { icono("menos", "M5.4 12 H18.6") }
     val Acercar by lazy { icono("acercar", "M10.6 4.6 A6 6 0 1 0 10.6 16.6 A6 6 0 1 0 10.6 4.6", "M15.2 15.2 L20 20", "M8 10.6 H13.2", "M10.6 8 V13.2") }
     val Alejar by lazy { icono("alejar", "M10.6 4.6 A6 6 0 1 0 10.6 16.6 A6 6 0 1 0 10.6 4.6", "M15.2 15.2 L20 20", "M8 10.6 H13.2") }

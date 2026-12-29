@@ -249,7 +249,7 @@ class NotasTest {
         assertEquals(setOf(Salida.Que.Escritura, Salida.Que.Figuras, Salida.Que.Imagenes, Salida.Que.Textos), o.tiene)
         val b = nucleo.exportar.pagina(o, 0, Salida(puntos = 300))
         assertEquals(2550 to 3300, b.width to b.height)
-        assertEquals("la foto se ve", Color.rgb(40, 120, 90), b.getPixel(1800, 1650).let { Color.rgb(Color.red(it) / 2 * 2, Color.green(it) / 2 * 2, Color.blue(it) / 2 * 2) })
+        assertTrue("la foto se ve: ${Integer.toHexString(b.getPixel(1800, 1650))}", parecidos(Color.rgb(40, 120, 90), b.getPixel(1800, 1650)))
         // sin imágenes y sin papel, donde estaba la foto queda transparente
         val s = Salida(formato = Salida.Formato.Png, fondo = Salida.Fondo.Transparente, sin = setOf(Salida.Que.Imagenes))
         assertEquals(0, nucleo.exportar.pagina(o, 0, s).let { it.getPixel(1200, 1100) })

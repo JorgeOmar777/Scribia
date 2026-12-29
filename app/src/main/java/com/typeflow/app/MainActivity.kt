@@ -65,6 +65,7 @@ import com.typeflow.app.pantallas.PantallaCaptura
 import com.typeflow.app.pantallas.PantallaCrear
 import com.typeflow.app.pantallas.PantallaDocumento
 import com.typeflow.app.pantallas.PantallaEditor
+import com.typeflow.app.pantallas.PantallaHojaNueva
 import com.typeflow.app.pantallas.PantallaEscanear
 import com.typeflow.app.pantallas.PantallaEscaneos
 import com.typeflow.app.pantallas.PantallaEscribir
@@ -174,13 +175,20 @@ private fun Aplicacion(nav: Navegador) {
                     ) { d ->
                         guardado.SaveableStateProvider(d.clave) { Box(Modifier.fillMaxSize().background(Tf.c.fondo)) { Contenido(d) } }
                     }
-                    LugarDeAvisos(avisar, Modifier.align(Alignment.BottomCenter).then(if (conBarra) Modifier.padding(bottom = 10.dp) else Modifier.navigationBarsPadding().padding(bottom = 78.dp)))
+                    // donde abajo hay teclas o herramientas, el aviso sale arriba: no debe tapar lo que se está usando
+                    val arriba = nav.actual.pantalla in CON_HERRAMIENTAS_ABAJO
+                    LugarDeAvisos(
+                        avisar, Modifier.align(if (arriba) Alignment.TopCenter else Alignment.BottomCenter)
+                            .then(if (arriba) Modifier.statusBarsPadding().padding(top = 66.dp) else if (conBarra) Modifier.padding(bottom = 10.dp) else Modifier.navigationBarsPadding().padding(bottom = 78.dp)), arriba
+                    )
                 }
                 if (!ancha && conBarra) BarraInferior(nav)
             }
         }
     }
 }
+
+private val CON_HERRAMIENTAS_ABAJO = setOf(Pantalla.Nota, Pantalla.Editor, Pantalla.HojaNueva, Pantalla.Captura)
 
 @Composable
 private fun Contenido(d: Destino) {
@@ -194,7 +202,8 @@ private fun Contenido(d: Destino) {
         Pantalla.CrearCalculo -> PantallaEscribir(calculo = true, origen = d.dato, lugar = d.extra.toLongOrNull() ?: 0)
         Pantalla.Escritura -> PantallaEscritura(calculo = d.dato == "calculo")
         Pantalla.Documento -> PantallaDocumento(d.dato.toLong())
-        Pantalla.Editor -> PantallaEditor(d.dato.toLong(), d.extra.toIntOrNull() ?: 0)
+        Pantalla.HojaNueva -> PantallaHojaNueva(d.dato.toLongOrNull() ?: 0)
+        Pantalla.Editor -> PantallaEditor(d.dato.toLong(), d.extra)
         Pantalla.Escanear -> PantallaEscanear(calculo = d.dato == "calculo")
         Pantalla.Escaneos -> PantallaEscaneos()
         Pantalla.VerEscaneo -> PantallaVerEscaneo(d.dato.toLong(), recien = d.extra == "nuevo")

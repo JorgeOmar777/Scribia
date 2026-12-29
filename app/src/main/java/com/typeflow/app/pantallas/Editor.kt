@@ -1,8 +1,17 @@
 package com.typeflow.app.pantallas
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +44,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,9 +68,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.typeflow.app.LocalNucleo
+import com.typeflow.app.datos.Guardado
 import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Trabajo
 import com.typeflow.app.lienzo.LienzoEditor
+import com.typeflow.app.lienzo.LienzoTeclado
+import com.typeflow.app.motor.mensajeDe
 import com.typeflow.app.ui.Barra
 import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.BotonLapiz
@@ -68,24 +81,54 @@ import com.typeflow.app.ui.BotonLinea
 import com.typeflow.app.ui.BotonTexto
 import com.typeflow.app.ui.Campo
 import com.typeflow.app.ui.Cargando
+import com.typeflow.app.ui.DialogoConfirmar
 import com.typeflow.app.ui.DialogoTexto
+import com.typeflow.app.ui.EstadoGuardado
 import com.typeflow.app.ui.Iconos
 import com.typeflow.app.ui.Interruptor
 import com.typeflow.app.ui.LocalAvisar
 import com.typeflow.app.ui.LocalNavegador
+import com.typeflow.app.ui.LocalSinAnimacion
 import com.typeflow.app.ui.Menu
 import com.typeflow.app.ui.OpcionMenu
+import com.typeflow.app.ui.Pantalla
 import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Segmentos
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
 import com.typeflow.app.ui.alcanceDePantalla
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Editar una hoja ya escrita. Se abre en modo normal; el modo preciso es opcional. */
+/** Con qué se abre el editor cuando no se pide una página: el teclado, sobre una hoja nueva o al final de una ya escrita. */
+internal object AlAbrir { const val TECLADO = "teclado"; const val NUEVO = "nuevo" }
+
+/** Una hoja en blanco para escribirla con el teclado. Se crea aquí para que la pantalla aparezca de inmediato. */
 @Composable
-internal fun PantallaEditor(id: Long, pagina: Int) {
+internal fun PantallaHojaNueva(lugar: Long) {
+    val n = LocalNucleo.current
+    val nav = LocalNavegador.current
+    var id by rememberSaveable { mutableLongStateOf(0L) }
+    var falla by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        if (id == 0L) runCatching { n.trabajos.crearEnBlanco(n.ajustes.estilo.value, lugar) }.onSuccess { id = it.id }.onFailure { falla = mensajeDe(it, "No se pudo preparar la hoja.") }
+    }
+    if (id != 0L) PantallaEditor(id, AlAbrir.NUEVO)
+    else Column(Modifier.fillMaxSize()) {
+        Barra("Escribir", { nav.atras() })
+        val f = falla
+        if (f != null) Vacio("No se pudo preparar la hoja", f, icono = Iconos.Aviso, accion = "Volver", onAccion = { nav.atras() })
+        else Box(Modifier.fillMaxSize().background(Tf.c.hundido), contentAlignment = Alignment.Center) { Cargando(texto = "Preparando la hoja") }
+    }
+}
+
+/**
+ * Editar una hoja ya escrita. Tiene dos modos sobre el mismo documento: el teclado, para escribir como en cualquier
+ * editor de texto, y el de acomodar, para mover o cambiar renglones, palabras y letras. Todo se guarda solo.
+ */
+@Composable
+internal fun PantallaEditor(id: Long, extra: String) {
     val n = LocalNucleo.current
     val nav = LocalNavegador.current
     var trabajo by remember(id) { mutableStateOf<Trabajo?>(null) }
@@ -99,9 +142,10 @@ internal fun PantallaEditor(id: Long, pagina: Int) {
     val alcance = alcanceDePantalla(id)
     val avisar = LocalAvisar.current
     val s = remember(id) { SesionEditor(n, t, alcance, avisar) }
-    LaunchedEffect(s) { alcance.launch { s.abrir(pagina) } }
+    val teclado = extra == AlAbrir.TECLADO || extra == AlAbrir.NUEVO
+    LaunchedEffect(s) { alcance.launch { s.abrir(extra.toIntOrNull() ?: 0, teclado) } }
     DisposableEffect(s) { onDispose { s.cerrar() } }
-    Editor(s)
+    Editor(s, teclado, extra == AlAbrir.NUEVO)
 }
 
 /** Lo que se está escribiendo en un cuadro de texto: corregir algo o agregar algo nuevo. */
@@ -112,71 +156,77 @@ private sealed interface Escribe {
 }
 
 @Composable
-private fun Editor(s: SesionEditor) {
+private fun Editor(s: SesionEditor, directo: Boolean, recien: Boolean) {
     val n = LocalNucleo.current
     val nav = LocalNavegador.current
     val avisar = LocalAvisar.current
+    val quieto = LocalSinAnimacion.current
     var preciso by rememberSaveable { mutableStateOf(false) }
     var insertando by rememberSaveable { mutableStateOf(false) }
     var escribe by remember { mutableStateOf<Escribe?>(null) }
-    var salir by rememberSaveable { mutableStateOf(false) }
-    var guardando by remember { mutableStateOf(false) }
+    var descartar by rememberSaveable { mutableStateOf(false) }
+    var sinEspacio by remember { mutableStateOf(false) }
+    var saliendo by remember { mutableStateOf(false) }
     val e = s.estado
+    val tecleando = s.escritura != null
 
-    fun guardar(despues: () -> Unit = {}) {
-        if (guardando) return
-        guardando = true
-        // fuera de la pantalla: si se sale mientras guarda, termina de guardar
+    /** Termina de guardar y sale. Fuera de la pantalla: si el sistema la cierra mientras guarda, termina de guardar. */
+    fun salir(alDocumento: Boolean = false) {
+        if (saliendo) return
+        saliendo = true
         n.alcance.launch {
-            runCatching { s.guardar() }.onSuccess { avisar("Cambios guardados"); despues() }.onFailure { avisar("No se pudieron guardar los cambios. Revisa que haya espacio libre.") }
-            guardando = false
+            // una hoja nueva en la que no se escribió nada no deja rastro
+            if (recien && s.sinNada) { nav.atras(); runCatching { n.trabajos.eliminar(s.trabajo.id) }; return@launch }
+            runCatching { s.guardar() }
+                .onSuccess { if (recien && alDocumento) nav.reemplazar(Pantalla.Documento, s.trabajo.id.toString()) else nav.atras() }
+                .onFailure { saliendo = false; sinEspacio = true }
         }
     }
-    fun atras() { if (insertando) insertando = false else if (s.estado?.cambios == true) salir = true else nav.atras() }
+    fun atras() = when { insertando -> insertando = false; tecleando && !directo -> s.cerrarTeclado(); else -> salir() }
     BackHandler { atras() }
     // cerrar la app de golpe no debe costar el trabajo hecho
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (s.estado?.cambios == true) n.alcance.launch { runCatching { s.guardar() } } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (s.guardado != Guardado.Listo) n.alcance.launch { runCatching { s.guardar() } } }
 
-    Column(Modifier.fillMaxSize()) {
-        Barra("Editar", ::atras, if (preciso) "Avanzado" else e?.let { if (it.paginas > 1) "Página ${it.pagina + 1} de ${it.paginas}" else null }) {
-            BotonIcono(Iconos.Deshacer, "Deshacer", { s.deshacer() }, habilitado = e?.deshacer == true)
-            BotonIcono(Iconos.Rehacer, "Rehacer", { s.rehacer() }, habilitado = e?.rehacer == true)
-            Menu(
-                listOf(
-                    OpcionMenu(if (preciso) "Volver al editor normal" else "Editor avanzado", Iconos.Precision) { preciso = !preciso; insertando = false },
-                    OpcionMenu("Agregar una hoja al final", Iconos.PaginaNueva) { s.agregarHoja() },
-                    OpcionMenu("Regresar renglones a su lugar", Iconos.Reiniciar) { if (s.estado?.movidos == true) s.restablecer() else avisar("Ningún renglón de esta hoja se ha movido.") }
+    BoxWithConstraints(Modifier.fillMaxSize().tecladoFisico(s, tecleando)) {
+        // un teléfono acostado: la barra de arriba se quita para que quepa la hoja
+        val bajo = maxHeight < 460.dp && tecleando
+        Column(Modifier.fillMaxSize()) {
+            if (!bajo) Barra(
+                if (tecleando) "Escribir" else if (preciso) "Editor avanzado" else "Editar", { salir() },
+                debajo = { if (e != null) EstadoGuardado(s.guardado, s.viendo, s.paginas, "página") }
+            ) {
+                BotonIcono(Iconos.Deshacer, "Deshacer", { s.deshacer() }, habilitado = s.deshacer)
+                BotonIcono(Iconos.Rehacer, "Rehacer", { s.rehacer() }, habilitado = s.rehacer)
+                Menu(
+                    listOfNotNull(
+                        if (tecleando) OpcionMenu("Acomodar con el dedo", Iconos.Mover) { s.cerrarTeclado() } else OpcionMenu("Escribir con el teclado", Iconos.Teclado) { insertando = false; s.abrirTeclado() },
+                        if (!tecleando) OpcionMenu(if (preciso) "Volver al editor normal" else "Editor avanzado", Iconos.Precision) { preciso = !preciso; insertando = false } else null,
+                        OpcionMenu("Agregar una hoja al final", Iconos.PaginaNueva) { s.agregarHoja() },
+                        if (!tecleando) OpcionMenu("Regresar renglones a su lugar", Iconos.Reiniciar) { if (s.estado?.movidos == true) s.restablecer() else avisar("Ningún renglón de esta hoja se ha movido") } else null,
+                        OpcionMenu("Descartar los cambios", Iconos.Deshacer, peligro = true) { if (s.cambios) descartar = true else avisar("Todavía no hay cambios") }
+                    )
                 )
-            )
-            BotonTexto("Guardar", { guardar() }, habilitado = e?.cambios == true && !guardando, modifier = Modifier.testTag("guardar"))
-        }
-        if (s.falla != null) { Vacio("No se pudo abrir", s.falla.orEmpty(), icono = Iconos.Aviso, accion = "Volver", onAccion = { nav.atras() }); return@Column }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val alLado = maxWidth > maxHeight && maxWidth >= 640.dp
-            // los controles nunca le quitan toda la pantalla a la hoja: si no caben, se deslizan
-            val tope = maxOf(maxHeight - 200.dp, maxHeight * 0.5f)
-            val hoja: @Composable (Modifier) -> Unit = { m ->
-                HojaEditable(s, insertando, m, onTocarVacio = { x, y ->
-                    insertando = false
-                    val h = s.estado?.hueco(x, y)
-                    escribe = if (h != null) Escribe.EnRenglon(h.first, h.second) else Escribe.Libre(x, y)
-                }, onEditar = { s.sel?.let { q -> escribe = Escribe.Reemplazo(s.estado?.texto(q).orEmpty()) } })
+                BotonTexto("Listo", { salir(true) }, habilitado = e != null && !saliendo, modifier = Modifier.testTag("guardar"))
             }
-            val panel: @Composable ColumnScope.() -> Unit = {
-                if (insertando) AvisoInsertar { insertando = false }
-                else if (preciso) PanelPreciso(s) { s.sel?.let { q -> escribe = Escribe.Reemplazo(s.estado?.texto(q).orEmpty()) } }
-                else PanelNormal(s, onInsertar = { insertando = true }, onEscribir = { escribe = it })
-            }
-            if (alLado) Row(Modifier.fillMaxSize()) {
-                hoja(Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.width(340.dp).fillMaxHeight().background(Tf.c.superficie).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical = 8.dp), content = panel)
-            } else Column(Modifier.fillMaxSize()) {
-                hoja(Modifier.weight(1f).fillMaxWidth())
-                Raya()
-                Column(
-                    Modifier.fillMaxWidth().background(Tf.c.superficie).heightIn(max = tope).animateContentSize().verticalScroll(rememberScrollState())
-                        .navigationBarsPadding().padding(top = 10.dp, bottom = 8.dp), content = panel
-                )
+            if (s.falla != null) { Vacio("No se pudo abrir", s.falla.orEmpty(), icono = Iconos.Aviso, accion = "Volver", onAccion = { nav.atras() }); return@Column }
+            AnimatedContent(
+                tecleando, Modifier.weight(1f).fillMaxWidth(), label = "modo",
+                transitionSpec = { fadeIn(tween(if (quieto) 0 else 120)) togetherWith fadeOut(tween(if (quieto) 0 else 90)) }
+            ) { conTeclado ->
+                if (conTeclado) Column(Modifier.fillMaxSize()) {
+                    HojaConTeclado(s, Modifier.weight(1f).fillMaxWidth())
+                    Subiendo(quieto) {
+                        Column {
+                            if (bajo) Row(Modifier.fillMaxWidth().background(Tf.c.superficie).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                BotonIcono(Iconos.Atras, "Volver", { salir() })
+                                Box(Modifier.weight(1f)) { EstadoGuardado(s.guardado, s.viendo, s.paginas, "página") }
+                                BotonIcono(Iconos.Deshacer, "Deshacer", { s.deshacer() }, habilitado = s.deshacer)
+                                BotonIcono(Iconos.Rehacer, "Rehacer", { s.rehacer() }, habilitado = s.rehacer)
+                            }
+                            PanelTeclado(s, bajo) { s.cerrarTeclado() }
+                        }
+                    }
+                } else Acomodar(s, preciso, insertando, { insertando = it }) { escribe = it }
             }
         }
     }
@@ -190,18 +240,93 @@ private fun Editor(s: SesionEditor) {
         is Escribe.EnRenglon -> DialogoInsertar(calculoInicial = false, permiteCalculo = false, { t, _ -> escribe = null; s.insertarEn(q.r, q.pos, t) }, { escribe = null })
         null -> Unit
     }
-    if (salir) AlertDialog(
-        onDismissRequest = { salir = false }, containerColor = Tf.c.superficie, shape = RoundedCornerShape(18.dp),
-        title = { Text("¿Guardar los cambios?", style = Tf.t.titulo, color = Tf.c.texto) },
-        text = { Text("Editaste esta hoja y todavía no la guardas.", style = Tf.t.cuerpo, color = Tf.c.suave) },
-        confirmButton = { BotonTexto("Guardar", { salir = false; guardar { nav.atras() } }) },
-        dismissButton = {
-            Row {
-                BotonTexto("Descartar", { salir = false; n.alcance.launch { runCatching { s.descartar() }; nav.atras() } }, peligro = true)
-                BotonTexto("Seguir editando", { salir = false })
-            }
-        }
+    if (descartar) DialogoConfirmar(
+        "¿Descartar los cambios?", if (recien) "Se borra todo lo que escribiste en esta hoja." else "El documento queda como estaba cuando lo abriste. Esto no se puede deshacer.", "Descartar",
+        { descartar = false; n.alcance.launch { runCatching { s.descartar() }.onSuccess { avisar("Quedó como estaba") }.onFailure { avisar(mensajeDe(it, "No se pudieron descartar los cambios.")) } } }, { descartar = false }
     )
+    if (sinEspacio) DialogoConfirmar(
+        "No se pudo guardar", "Lo más probable es que falte espacio en el teléfono. Libera un poco y vuelve a intentarlo: mientras no salgas, lo que escribiste sigue aquí.", "Intentar otra vez",
+        { sinEspacio = false; salir() }, { sinEspacio = false }
+    )
+}
+
+/** El panel de abajo entra subiendo la primera vez que aparece. */
+@Composable
+private fun Subiendo(quieto: Boolean, content: @Composable () -> Unit) {
+    val ver = remember { MutableTransitionState(quieto).apply { targetState = true } }
+    AnimatedVisibility(ver, enter = slideInVertically(spring(dampingRatio = 0.9f, stiffness = 520f)) { it } + expandVertically(spring(dampingRatio = 0.9f, stiffness = 520f), expandFrom = Alignment.Top)) { content() }
+}
+
+/** Mover o cambiar lo ya escrito: renglones, palabras y letras. */
+@Composable
+private fun Acomodar(s: SesionEditor, preciso: Boolean, insertando: Boolean, onInsertando: (Boolean) -> Unit, onEscribe: (Escribe) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val alLado = maxWidth > maxHeight && maxWidth >= 640.dp
+        // los controles nunca le quitan toda la pantalla a la hoja: si no caben, se deslizan
+        val tope = maxOf(maxHeight - 200.dp, maxHeight * 0.5f)
+        val hoja: @Composable (Modifier) -> Unit = { m ->
+            HojaEditable(s, insertando, m, onTocarVacio = { x, y ->
+                onInsertando(false)
+                val h = s.estado?.hueco(x, y)
+                onEscribe(if (h != null) Escribe.EnRenglon(h.first, h.second) else Escribe.Libre(x, y))
+            }, onEditar = { s.sel?.let { q -> onEscribe(Escribe.Reemplazo(s.estado?.texto(q).orEmpty())) } })
+        }
+        val panel: @Composable ColumnScope.() -> Unit = {
+            if (insertando) AvisoInsertar { onInsertando(false) }
+            else if (preciso) PanelPreciso(s) { s.sel?.let { q -> onEscribe(Escribe.Reemplazo(s.estado?.texto(q).orEmpty())) } }
+            else PanelNormal(s, onInsertar = { onInsertando(true) }, onEscribir = onEscribe)
+        }
+        if (alLado) Row(Modifier.fillMaxSize()) {
+            hoja(Modifier.weight(1f).fillMaxHeight())
+            Column(Modifier.width(340.dp).fillMaxHeight().background(Tf.c.superficie).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical = 8.dp), content = panel)
+        } else Column(Modifier.fillMaxSize()) {
+            hoja(Modifier.weight(1f).fillMaxWidth())
+            Raya()
+            Column(
+                Modifier.fillMaxWidth().background(Tf.c.superficie).heightIn(max = tope).animateContentSize().verticalScroll(rememberScrollState())
+                    .navigationBarsPadding().padding(top = 10.dp, bottom = 8.dp), content = panel
+            )
+        }
+    }
+}
+
+/** La hoja mientras se escribe con el teclado. */
+@Composable
+private fun HojaConTeclado(s: SesionEditor, modifier: Modifier) {
+    val azul = Tf.c.azul.toArgb()
+    val quieto = LocalSinAnimacion.current
+    val im = s.imagen
+    val e = s.escritura
+    val aqui = e != null && s.viendo == e.pagina
+    // mientras el dedo lleva el cursor la hoja no debe seguirlo: ya lo está viendo
+    var conDedo by remember { mutableStateOf(false) }
+    Box(modifier.background(Tf.c.hundido)) {
+        AndroidView(
+            factory = { ctx -> LienzoTeclado(ctx).also { v -> v.contentDescription = "Hoja para escribir"; v.sinAnimacion = quieto; v.seguirDesde(s.encuadre); s.hoja = v } },
+            modifier = Modifier.fillMaxSize().testTag("hoja"),
+            update = { v ->
+                v.ponerHoja(im)
+                v.color = azul
+                val tramos = e?.seleccion.orEmpty()
+                val esta = tramos.filter { it.first == s.viendo }.map { it.second }
+                v.poner(if (aqui) e!!.cursor else null, esta, tramos.firstOrNull()?.first == s.viendo, tramos.lastOrNull()?.first == s.viendo, conDedo)
+                v.alTocar = { x, y -> conDedo = true; s.tocar(x, y, false) }
+                v.alElegirPalabra = { x, y -> conDedo = true; s.teclear("palabra", s.viendo, x.toDouble(), y.toDouble()) }
+                v.alLlevar = { x, y, extender -> conDedo = true; s.tocar(x, y, extender) }
+                v.alTomar = { principio -> s.teclear("tomar", principio) }
+            }
+        )
+        LaunchedEffect(s.ultimaTecla, e?.deshacer) { conDedo = false }
+        // al abrir el teclado la hoja se acerca a donde se va a escribir
+        LaunchedEffect(s.util != null) { val u = s.util; if (u != null) { delay(if (quieto) 60 else 260); s.hoja?.acercarALaEscritura(u[0], u[1], u[2]) } }
+        if (s.paginas > 1) Row(
+            Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(20.dp)).background(Tf.c.superficie.copy(alpha = 0.92f)), verticalAlignment = Alignment.CenterVertically
+        ) { Paginador(s) }
+        if (s.pegando) Row(
+            Modifier.align(Alignment.TopCenter).padding(top = 14.dp).clip(RoundedCornerShape(19.dp)).background(Tf.c.texto.copy(alpha = 0.86f)).padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically
+        ) { Text("Escribiendo el texto…", style = Tf.t.etiqueta, color = Tf.c.superficie) }
+    }
+    DisposableEffect(s) { onDispose { s.encuadre = s.hoja?.comoSeVe(); s.hoja = null } }
 }
 
 @Composable
@@ -211,7 +336,7 @@ private fun HojaEditable(s: SesionEditor, insertando: Boolean, modifier: Modifie
     val azul = Color(0xFF2F63AE).toArgb()
     Box(modifier.background(Tf.c.hundido)) {
         AndroidView(
-            factory = { ctx -> LienzoEditor(ctx).also { v -> v.contentDescription = "Hoja editable"; v.colorMarco = azul; s.vista = v } },
+            factory = { ctx -> LienzoEditor(ctx).also { v -> v.contentDescription = "Hoja editable"; v.colorMarco = azul; v.seguirDesde(s.encuadre); s.vista = v } },
             modifier = Modifier.fillMaxSize().testTag("hoja"),
             update = { v ->
                 v.ponerHoja(im)
@@ -227,9 +352,9 @@ private fun HojaEditable(s: SesionEditor, insertando: Boolean, modifier: Modifie
             }
         )
         if (e == null) Cargando(Modifier.align(Alignment.Center), "Abriendo la hoja")
-        else if (e.renglones.isEmpty() && !insertando) Text("Esta hoja está vacía", style = Tf.t.nota, color = Color(0xFF6B7280), modifier = Modifier.align(Alignment.TopCenter).padding(top = 90.dp))
+        else if (e.renglones.isEmpty() && !insertando) Text("Esta hoja está vacía. Toca «Escribir» para empezar", style = Tf.t.nota, color = Color(0xFF6B7280), modifier = Modifier.align(Alignment.TopCenter).padding(top = 90.dp))
     }
-    DisposableEffect(s) { onDispose { s.vista = null } }
+    DisposableEffect(s) { onDispose { s.encuadre = s.vista?.comoSeVe(); s.vista = null } }
 }
 
 /** Marcos tenues alrededor de lo elegido, para saber qué más se puede tocar en ese renglón. */
@@ -262,13 +387,15 @@ private fun ColumnScope.PanelNormal(s: SesionEditor, onInsertar: () -> Unit, onE
             style = Tf.t.nota, color = Tf.c.suave, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 11.dp)
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BotonLapiz("Agregar texto", onInsertar, Modifier.weight(1f), Iconos.Insertar)
+            BotonLapiz("Escribir", { s.abrirTeclado() }, Modifier.weight(1f).testTag("abrir_teclado"), Iconos.Teclado)
+            BotonLinea("Agregar texto", onInsertar, Modifier.weight(1f), Iconos.Insertar)
             if (e.paginas > 1) Paginador(s)
         }
         return
     }
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("«${e.texto(sel)}»", style = Tf.t.fuerte, color = Tf.c.texto, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        BotonIcono(Iconos.Reescribir, "Regenerar lo seleccionado", { s.regenerar() })
         BotonIcono(Iconos.Cerrar, "Quitar selección", { s.elegir(null) }, tinte = Tf.c.suave)
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
@@ -326,11 +453,11 @@ private fun FilaTamano(s: SesionEditor, pasos: List<Pair<Float, String>>) {
 
 @Composable
 private fun Paginador(s: SesionEditor) {
-    val e = s.estado ?: return
+    val p = s.viendo
     Row(verticalAlignment = Alignment.CenterVertically) {
-        BotonIcono(Iconos.Atras, "Página anterior", { s.irA(e.pagina - 1) }, habilitado = e.pagina > 0)
-        Text("${e.pagina + 1}/${e.paginas}", style = Tf.t.etiqueta, color = Tf.c.texto)
-        BotonIcono(Iconos.Adelante, "Página siguiente", { s.irA(e.pagina + 1) }, habilitado = e.pagina < e.paginas - 1)
+        BotonIcono(Iconos.Atras, "Página anterior", { s.irA(p - 1) }, habilitado = p > 0)
+        Text("${p + 1}/${s.paginas}", style = Tf.t.etiqueta, color = Tf.c.texto)
+        BotonIcono(Iconos.Adelante, "Página siguiente", { s.irA(p + 1) }, habilitado = p < s.paginas - 1)
     }
 }
 

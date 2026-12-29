@@ -10,7 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 /** Pantallas de la app. Las que llevan [pestana] se abren también desde la barra inferior. */
 internal enum class Pantalla {
     Inicio, Trabajos, Crear, MiLetra, Ajustes,
-    CrearTexto, CrearCalculo, Escritura, Documento, Editor, Escanear, Escaneos, VerEscaneo,
+    CrearTexto, CrearCalculo, HojaNueva, Escritura, Documento, Editor, Escanear, Escaneos, VerEscaneo,
     Tipografias, NuevaTipografia, Perfil, LetrasDeFoto, Comparar, PracticarLetras, PracticarMate, Captura, FormatoRespuesta,
     Fondos, FondoDigital, FondoFoto, Notas, Nota, Audio, Papelera, Licencias;
 

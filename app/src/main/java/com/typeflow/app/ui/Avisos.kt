@@ -65,13 +65,14 @@ internal class Avisador : (String) -> Unit {
  * apartarla con el dedo. Solo ella recibe toques; lo que hay debajo se sigue pudiendo usar.
  */
 @Composable
-internal fun LugarDeAvisos(avisador: Avisador, modifier: Modifier = Modifier) {
+internal fun LugarDeAvisos(avisador: Avisador, modifier: Modifier = Modifier, arriba: Boolean = false) {
     val quieto = LocalSinAnimacion.current
+    val lado = if (arriba) -1 else 1                      // entra desde la orilla que le queda cerca
     AnimatedContent(
-        avisador.actual, modifier, label = "aviso", contentAlignment = Alignment.BottomCenter,
+        avisador.actual, modifier, label = "aviso", contentAlignment = if (arriba) Alignment.TopCenter else Alignment.BottomCenter,
         transitionSpec = {
             if (quieto) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-            else ((slideInVertically(spring(dampingRatio = 0.78f, stiffness = 420f)) { it / 2 } + fadeIn(tween(140)) + scaleIn(tween(180), 0.94f)) togetherWith (slideOutVertically(tween(160)) { it / 3 } + fadeOut(tween(130))))
+            else ((slideInVertically(spring(dampingRatio = 0.78f, stiffness = 420f)) { lado * it / 2 } + fadeIn(tween(140)) + scaleIn(tween(180), 0.94f)) togetherWith (slideOutVertically(tween(160)) { lado * it / 3 } + fadeOut(tween(130))))
                 .using(SizeTransform(clip = false))
         }
     ) { a -> if (a != null) Pastilla(a) { avisador.quitar(a) } }

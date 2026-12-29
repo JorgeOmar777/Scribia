@@ -106,12 +106,14 @@ internal fun PantallaDocumento(id: Long) {
         }
         return
     }
-    LaunchedEffect(id) { n.trabajos.abierto(id) }
+    LaunchedEffect(id) { n.trabajos.abierto(id); runCatching { n.trabajos.repintar(t) } }
     val paginas = rememberPagerState { t.paginas }
     Column(Modifier.fillMaxSize()) {
         Barra(t.titulo, { nav.atras() }, if (t.paginas == 1) "1 página" else "Página ${paginas.currentPage + 1} de ${t.paginas}") {
             Menu(
                 listOf(
+                    OpcionMenu("Agregar contenido", Iconos.Insertar) { nav.ir(Pantalla.Editor, id.toString(), AlAbrir.TECLADO) },
+                    OpcionMenu("Regenerar documento", Iconos.Reescribir) { nav.ir(if (t.tipo == Tipo.CALCULO) Pantalla.CrearCalculo else Pantalla.CrearTexto, REGENERAR + id) },
                     OpcionMenu("Renombrar", Iconos.Renombrar) { renombrar = true },
                     OpcionMenu("Duplicar", Iconos.Duplicar) { alcance.launch { n.trabajos.duplicar(id)?.let { avisar("Se guardó una copia"); nav.reemplazar(Pantalla.Documento, it.toString()) } } },
                     OpcionMenu("Usar el texto en uno nuevo", Iconos.Texto) { nav.ir(if (t.tipo == Tipo.CALCULO) Pantalla.CrearCalculo else Pantalla.CrearTexto, "trabajo:$id") },
@@ -124,8 +126,9 @@ internal fun PantallaDocumento(id: Long) {
         aviso?.let { Mensaje(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { aviso = null; n.generador.olvidarAviso(id) } }
         VisorPaginas(n.trabajos.paginas(t), t.modificado, paginas, Modifier.weight(1f).fillMaxWidth().background(Tf.c.hundido))
         Pie {
-            BotonLinea("Exportar", { exportar = true }, Modifier.weight(1f), Iconos.Compartir)
-            BotonLapiz("Editar", { nav.ir(Pantalla.Editor, id.toString(), paginas.currentPage.toString()) }, Modifier.weight(1f), Iconos.Editar)
+            BotonLinea("Exportar", { exportar = true }, Modifier.weight(1f))
+            BotonLinea("Editar", { nav.ir(Pantalla.Editor, id.toString(), paginas.currentPage.toString()) }, Modifier.weight(0.9f))
+            BotonLapiz("Escribir", { nav.ir(Pantalla.Editor, id.toString(), AlAbrir.TECLADO) }, Modifier.weight(1.35f).testTag("escribir"), Iconos.Teclado)
         }
     }
     Encima(exportar) { PantallaExportar(t, paginas.currentPage) { exportar = false } }

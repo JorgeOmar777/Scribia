@@ -43,9 +43,14 @@ internal abstract class VistaHoja(context: Context) : View(context) {
         if (b === hoja) return
         val nueva = b != null && (hoja == null || hoja!!.width != b.width || hoja!!.height != b.height)
         hoja = b
-        if (nueva) ajustar()
+        if (nueva) { val v = heredada; if (v == null) ajustar() else if (width > 0) { heredada = null; aPantalla.set(v); limitar() } }
         invalidate()
     }
+
+    private var heredada: Matrix? = null
+    /** Cómo se está viendo la hoja, para que otra vista siga desde el mismo lugar. */
+    fun comoSeVe(): Matrix? = if (hoja == null) null else Matrix(aPantalla)
+    fun seguirDesde(m: Matrix?) { heredada = m }
 
     /** Cambia solo un pedazo de la hoja: lo que acaba de pintar el motor. */
     fun parchar(b: Bitmap, x: Int, y: Int) {
@@ -99,6 +104,34 @@ internal abstract class VistaHoja(context: Context) : View(context) {
         }
     }
 
+    /** Pone la hoja a una escala con ese punto suyo en la esquina de arriba a la izquierda. */
+    protected fun ponerVista(k: Float, x: Float, y: Float, suave: Boolean) {
+        detener()
+        val k0 = escala
+        val o0 = enPantalla(0f, 0f)
+        fun poner(t: Float) {
+            val kt = k0 * (k / k0).pow(t)
+            aPantalla.reset()
+            aPantalla.postScale(kt, kt)
+            aPantalla.postTranslate(o0[0] + (-x * k - o0[0]) * t, o0[1] + (-y * k - o0[1]) * t)
+            limitar()
+        }
+        if (!suave) { poner(1f); return }
+        animacion = ValueAnimator.ofFloat(0f, 1f).apply { duration = 240; interpolator = DecelerateInterpolator(1.5f); addUpdateListener { poner(it.animatedValue as Float) }; start() }
+    }
+
+    /** Corre la hoja, de golpe o con un movimiento corto. */
+    protected fun correr(dx: Float, dy: Float, suave: Boolean) {
+        detener()
+        if (!suave) { desplazar(dx, dy); return }
+        var hecho = 0f
+        animacion = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 130; interpolator = DecelerateInterpolator()
+            addUpdateListener { val t = it.animatedValue as Float; desplazar(dx * (t - hecho), dy * (t - hecho)); hecho = t }
+            start()
+        }
+    }
+
     /** Corta el movimiento que esté en curso: manda el dedo. */
     protected fun detener() { animacion?.cancel(); animacion = null }
 
@@ -135,7 +168,9 @@ internal abstract class VistaHoja(context: Context) : View(context) {
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
         // al abrirse el teclado o un panel solo cambia el alto: la hoja no debe saltar
-        if (hoja != null) { if (w != ow || escala == 1f) ajustar() else limitar() }
+        if (hoja == null || w == 0) return
+        val v = heredada
+        if (v != null) { heredada = null; aPantalla.set(v); limitar() } else if (w != ow || escala == 1f) ajustar() else limitar()
     }
 
     override fun onDetachedFromWindow() { detener(); super.onDetachedFromWindow() }

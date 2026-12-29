@@ -742,7 +742,9 @@ private fun PanelNuevo(onCerrar: () -> Unit, lugar: Long, onCarpeta: () -> Unit,
             Raya()
             Fila("Libreta", { onCerrar(); onLibreta() }, icono = Iconos.Libreta, detalle = "Con portada, para juntar muchas hojas")
             Raya()
-            Fila("Texto", { onCerrar(); nav.ir(Pantalla.CrearTexto, "", lugar.toString()) }, icono = Iconos.Texto, detalle = "Escribe o pega algo y sale con tu letra")
+            Fila("Escribir con teclado", { onCerrar(); nav.ir(Pantalla.HojaNueva, lugar.toString()) }, icono = Iconos.Teclado, detalle = "Tu letra aparece en la hoja mientras tecleas")
+            Raya()
+            Fila("Texto", { onCerrar(); nav.ir(Pantalla.CrearTexto, "", lugar.toString()) }, icono = Iconos.Texto, detalle = "Pega o escribe algo largo y genera las hojas completas")
             Raya()
             Fila("Matemáticas", { onCerrar(); nav.ir(Pantalla.CrearCalculo, "", lugar.toString()) }, icono = Iconos.Calculo, detalle = "Fracciones, raíces, integrales y más")
         }

@@ -136,11 +136,15 @@ jobs:
           from PIL import Image
           Path("chicas").mkdir(exist_ok=True)
           for f in sorted(Path("capturas").glob("*.jpg")):
-              im = Image.open(f).convert("RGB")
+              try:
+                  im = Image.open(f).convert("RGB")
+              except Exception as e:                 # se estaba escribiendo cuando se cayó el emulador
+                  print("no se pudo leer", f.name, e)
+                  continue
               im.thumbnail((1280, 1280))
               im.save(Path("chicas") / f.name, "JPEG", quality=85)
           PY
-          cp salida.txt registro.txt chicas/ 2>/dev/null || true
+          cp salida.txt registro.txt ultimo.txt emulador.txt chicas/ 2>/dev/null || true
           cd chicas
           git init -q -b capturas-prueba
           git config user.name "TypeFlow CI"; git config user.email "ci@users.noreply.github.com"

@@ -93,6 +93,7 @@ internal fun PantallaInicio() {
     val fondos by n.fondos.todos.collectAsState()
     val error by n.errorMotor.collectAsState()
     val caminos = listOf(
+        Camino("Escribir con teclado", Iconos.Teclado, "Tu letra aparece en la hoja mientras tecleas") { nav.ir(Pantalla.HojaNueva) },
         Camino("Crear texto", Iconos.Texto) { nav.ir(Pantalla.CrearTexto) },
         Camino("Crear matemáticas", Iconos.Calculo) { nav.ir(Pantalla.CrearCalculo) },
         Camino("Free Notes", Iconos.Nota) { nav.ir(Pantalla.Notas) },
@@ -135,7 +136,7 @@ internal fun PantallaInicio() {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 error?.let { Mensaje(it, Modifier.padding(top = 16.dp), error = true) }
                 Spacer(Modifier.height(18.dp))
-                CuatroCaminos(caminos, porFila = if (ancha) 4 else 2)
+                Caminos(caminos, enFila = ancha)
             }
             if (trabajos.isNotEmpty()) {
                 Seccion("Continuar", Modifier.padding(start = 20.dp, end = 8.dp, top = 22.dp), "Ver todos", { nav.ir(Pantalla.Trabajos) })
@@ -237,19 +238,30 @@ internal fun refAJson(n: Nucleo, r: RefTipografia): String = if (r.propia) {
     JSONObject().put("tipo", "propia").put("ruta", n.tipografias.carpeta(r.id).absolutePath).put("respaldo", p?.let { n.tipografias.referenciaParaMotor(it) }.orEmpty()).toString()
 } else JSONObject().put("tipo", "incluida").put("nombre", r.id).toString()
 
-private class Camino(val nombre: String, val icono: ImageVector, val ir: () -> Unit)
+private class Camino(val nombre: String, val icono: ImageVector, val detalle: String = "", val ir: () -> Unit)
 
-/** Las cuatro formas de empezar, en una sola superficie dividida como una hoja doblada en cuatro. */
+/** Las formas de empezar, en una sola superficie dividida como una hoja doblada: arriba, a todo lo ancho, la de escribir. */
 @Composable
-private fun CuatroCaminos(caminos: List<Camino>, porFila: Int) {
+private fun Caminos(caminos: List<Camino>, enFila: Boolean) {
     val c = Tf.c
     Column(Modifier.fillMaxWidth().clip(Pieza).background(c.superficie).border(1.dp, c.linea, Pieza)) {
-        caminos.chunked(porFila).forEachIndexed { i, par ->
-            if (i > 0) Raya()
+        if (!enFila) {
+            val k = caminos.first()
+            Row(Modifier.fillMaxWidth().clickable(onClick = k.ir).padding(horizontal = 16.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(k.icono, null, Modifier.size(30.dp), tint = c.texto)
+                Column(Modifier.weight(1f).padding(start = 15.dp)) {
+                    Text(k.nombre, style = Tf.t.fuerte, color = c.texto)
+                    Text(k.detalle, style = Tf.t.nota, color = c.suave)
+                }
+            }
+        }
+        val filas = if (enFila) listOf(caminos) else caminos.drop(1).chunked(2)
+        filas.forEachIndexed { i, par ->
+            if (i > 0 || !enFila) Raya()
             Row(Modifier.height(IntrinsicSize.Min)) {
                 par.forEachIndexed { j, k ->
                     if (j > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(c.linea))
-                    Column(Modifier.weight(1f).clickable(onClick = k.ir).padding(horizontal = 16.dp, vertical = 17.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().clickable(onClick = k.ir).padding(horizontal = 16.dp, vertical = 17.dp)) {
                         Icon(k.icono, null, Modifier.size(28.dp), tint = c.texto)
                         Text(k.nombre, style = Tf.t.fuerte, color = c.texto, modifier = Modifier.padding(top = 12.dp))
                     }
@@ -302,7 +314,9 @@ internal fun PantallaCrear() {
         Barra("Crear")
         Desplazable {
             Grupo {
-                Fila("Texto", { nav.ir(Pantalla.CrearTexto) }, icono = Iconos.Texto, detalle = "Escribe o pega algo y sale con tu letra")
+                Fila("Escribir con teclado", { nav.ir(Pantalla.HojaNueva) }, icono = Iconos.Teclado, detalle = "Tu letra aparece en la hoja mientras tecleas")
+                Raya()
+                Fila("Texto", { nav.ir(Pantalla.CrearTexto) }, icono = Iconos.Texto, detalle = "Pega o escribe algo largo y genera las hojas completas")
                 Raya()
                 Fila("Matemáticas", { nav.ir(Pantalla.CrearCalculo) }, icono = Iconos.Calculo, detalle = "Fracciones, raíces, integrales, derivadas y más")
                 Raya()

@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import com.typeflow.app.Nucleo
 import com.typeflow.app.datos.Trabajo
 import com.typeflow.app.datos.Trabajos
+import com.typeflow.app.datos.Guardado
 import com.typeflow.app.motor.Motor
 import com.typeflow.app.motor.mensajeDe
 import com.typeflow.app.motor.textos
@@ -44,7 +45,6 @@ internal class Copiado(val elementos: List<Elemento>, val imagenes: File)
  * dejar de escribir, y cada pocos segundos si no se deja de escribir.
  */
 internal class SesionNota(private val n: Nucleo, val id: Long, private val avisar: Avisador) {
-    enum class Guardado { Listo, Pendiente, Guardando, Falla }
 
     var trabajo by mutableStateOf<Trabajo?>(null); private set
     var nota by mutableStateOf<Nota?>(null); private set

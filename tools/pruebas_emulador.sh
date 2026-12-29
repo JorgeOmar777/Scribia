@@ -29,7 +29,11 @@ registro() { timeout 60 adb logcat -d -v brief 2>/dev/null | grep -E "Typeflow|A
 correr() {
   revivir
   echo "== $(date +%T) $*" | tee -a salida.txt
+  # lo último que dijo el sistema, por si se cae antes de poder pedírselo
+  adb logcat -v time > vivo.txt 2>/dev/null & local oido=$!
   timeout -k 10 "${TOPE:-1500}" adb shell am instrument -w -r "$@" $CORREDOR | tr -d '\r' >> salida.txt || echo "!! se cortó: $*" | tee -a salida.txt
+  kill $oido 2>/dev/null; wait $oido 2>/dev/null
+  if ! timeout 20 adb shell true >/dev/null 2>&1; then { echo "== $*"; tail -400 vivo.txt; } >> ultimo.txt; fi
   registro
   traer
 }

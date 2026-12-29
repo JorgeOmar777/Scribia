@@ -114,6 +114,7 @@ import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.Cargando
 import com.typeflow.app.ui.DialogoConfirmar
 import com.typeflow.app.ui.DialogoTexto
+import com.typeflow.app.ui.EstadoGuardado
 import com.typeflow.app.ui.Fira
 import com.typeflow.app.ui.Iconos
 import com.typeflow.app.ui.LocalAvisar
@@ -283,7 +284,7 @@ private fun Cuaderno(s: SesionNota) {
                 BotonIcono(Iconos.Atras, "Volver", { cerrarTexto(); nav.atras() })
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Renombrar") { renombrar = true }.padding(horizontal = 6.dp, vertical = 4.dp)) {
                     Text(registro?.titulo ?: "Nota", style = Tf.t.seccion, color = Tf.c.texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    EstadoGuardado(s)
+                    EstadoGuardado(s.guardado, s.indice, s.nota?.hojas?.size ?: 1, "hoja")
                 }
                 BotonIcono(Iconos.Deshacer, "Deshacer", { s.deshacer() }, habilitado = s.puedeDeshacer)
                 BotonIcono(Iconos.Rehacer, "Rehacer", { s.rehacer() }, habilitado = s.puedeRehacer)
@@ -393,24 +394,6 @@ private fun Cuaderno(s: SesionNota) {
     Encima(exportar != null) { exportada?.let { t -> PantallaExportar(t, s.indice) { exportar = null } } }
     if (renombrar) DialogoTexto("Renombrar", registro?.titulo ?: "", "Título", "Renombrar", { v -> renombrar = false; alcance.launch { s.renombrar(v) } }, { renombrar = false })
     if (eliminar) DialogoConfirmar("¿Eliminar esta nota?", "Podrás recuperarla desde la papelera durante ${Biblioteca.DIAS} días.", "Eliminar", { eliminar = false; nav.atras(); registro?.let { n.eliminarConAviso(it, avisar) } }, { eliminar = false })
-}
-
-/** «Guardado», con un punto que late mientras se está escribiendo en el disco. */
-@Composable
-private fun EstadoGuardado(s: SesionNota) {
-    val e = s.guardado
-    val total = s.nota?.hojas?.size ?: 1
-    // un guardado normal tarda milisegundos: solo se nombra si se alarga
-    var tarda by remember { mutableStateOf(false) }
-    LaunchedEffect(e == SesionNota.Guardado.Listo) { tarda = false; if (e != SesionNota.Guardado.Listo) { delay(260); tarda = true } }
-    val k by animateFloatAsState(if (tarda) 1f else 0f, tween(180), label = "guardando")
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(when { e == SesionNota.Guardado.Falla -> Tf.c.goma; tarda -> Tf.c.lapiz; else -> Tf.c.verde }).graphicsLayer { scaleX = 1f + k * 0.4f; scaleY = 1f + k * 0.4f })
-        Text(
-            when { e == SesionNota.Guardado.Falla -> "Sin guardar"; tarda -> "Guardando"; else -> "Guardado" } + if (total > 1) ", hoja ${s.indice + 1} de $total" else "",
-            style = Tf.t.pie, color = if (e == SesionNota.Guardado.Falla) Tf.c.goma else Tf.c.suave, maxLines = 1, modifier = Modifier.padding(start = 6.dp).testTag("estado_guardado")
-        )
-    }
 }
 
 /** Ofrece la figura regular que parece ser el trazo. No insiste: se quita sola, y si no se toca queda el trazo. */

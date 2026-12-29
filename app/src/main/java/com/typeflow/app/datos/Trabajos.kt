@@ -11,6 +11,9 @@ import java.io.File
 import java.util.UUID
 import kotlin.random.Random
 
+/** Cómo va lo que se está cambiando respecto a lo que ya está en el teléfono. */
+internal enum class Guardado { Listo, Pendiente, Guardando, Falla }
+
 /** Lo que el motor quiere que la persona sepa después de generar. */
 internal data class Avisos(val faltan: List<String>, val prestados: List<String>, val modelo: List<String>, val truncado: Boolean) {
     /** Frase corta para mostrar, o null si todo salió con la letra elegida. */
@@ -77,6 +80,49 @@ internal class Trabajos(
         return t.copy(id = dao.agregar(t))
     }
 
+    /** Una hoja en blanco para escribirla con el teclado. Como las notas, no aparece en la biblioteca hasta que dice algo. */
+    suspend fun crearEnBlanco(estilo: Estilo, lugar: Long = 0): Trabajo {
+        val nombre = UUID.randomUUID().toString().take(12)
+        val c = File(base, nombre)
+        try {
+            val r = Motor.json("documento_nuevo", configuracion(estilo, c, congelar = true).toString(), c.absolutePath)
+            val t = registro(Tipo.TEXTO, "", estilo, r, nombre).copy(titulo = SIN_TITULO_DOC, paginas = 0, lugar = lugar)
+            return t.copy(id = dao.agregar(t))
+        } catch (e: Throwable) {
+            withContext(Dispatchers.IO) { c.deleteRecursively() }
+            throw e
+        }
+    }
+
+    /** Lo que se lleva escrito, anotado sin esperar a que se vuelvan a pintar las páginas. */
+    suspend fun escrito(id: Long, texto: String, paginas: Int) = dao.anotar(id, paginas, texto, System.currentTimeMillis())
+
+    /**
+     * Otra letra para seguir escribiendo en un documento. Se copia dentro de él: lo escrito con ella no depende de que la
+     * tipografía siga existiendo.
+     */
+    suspend fun letraParaEscribir(t: Trabajo, r: RefTipografia): JSONObject = withContext(Dispatchers.IO) {
+        val o = JSONObject()
+        if (r.propia) {
+            val p = checkNotNull(tipografias.buscar(r.id)) { "Esa tipografía ya no existe." }
+            check(p.total > 0) { "«${p.nombre}» todavía no tiene letras. Agrega algunas antes de usarla." }
+            val copia = File(carpeta(t), "letras/${p.id}")
+            tipografias.carpeta(p.id).copyRecursively(copia, overwrite = true)
+            o.put("letra", p.id).put("conectada", p.conectada)
+                .put("tipografia", JSONObject().put("tipo", "propia").put("nombre", p.nombre).put("ruta", copia.absolutePath).put("respaldo", tipografias.referenciaParaMotor(p)))
+        } else o.put("letra", "incluida:" + r.id).put("tipografia", JSONObject().put("tipo", "incluida").put("nombre", r.id))
+    }
+
+    /** Si la app se cerró antes de volver a pintar las páginas de un documento, las pone al día. Devuelve si hizo falta. */
+    suspend fun repintar(t: Trabajo): Boolean {
+        val e = escena(t)
+        if (t.tipo == Tipo.NOTA || !File(e.parentFile, PENDIENTE).isFile) return false
+        val r = Motor.json("repintar", e.absolutePath)
+        if (!r.has("paginas")) return false
+        editado(t.id, r)
+        return true
+    }
+
     /** Deja al día el registro de una nota después de guardarla. */
     suspend fun anotar(id: Long, hojas: Int, texto: String) = dao.anotar(id, hojas, texto, System.currentTimeMillis())
 
@@ -101,7 +147,7 @@ internal class Trabajos(
                 texto = if (t.tipo == Tipo.NOTA) texto.trim() else texto, tinta = r.optString("tinta", t.tinta),
                 config = r.optJSONObject("config")?.toString() ?: t.config, paginas = r.getJSONArray("paginas").length(),
                 modificado = System.currentTimeMillis(), ediciones = t.ediciones + if (contar) 1 else 0,
-                titulo = if (t.titulo == SIN_TITULO && texto.isNotBlank()) tituloDe(texto, t.titulo) else t.titulo
+                titulo = if ((t.titulo == SIN_TITULO || t.titulo == SIN_TITULO_DOC) && texto.isNotBlank()) tituloDe(texto, t.titulo) else t.titulo
             )
         )
     }
@@ -158,7 +204,12 @@ internal class Trabajos(
 
     /** Quita lo que quedó a medias porque el teléfono cerró la app: carpetas sin registro y notas que nunca tuvieron nada. */
     suspend fun limpiar() = withContext(Dispatchers.IO) {
-        dao.lista().filter { it.tipo == Tipo.NOTA && it.paginas == 0 && !File(carpeta(it), "nota.json").isFile && !escena(it).isFile }.forEach { dao.eliminar(it.id) }
+        // si la app se cerró escribiendo, lo escrito está a salvo pero las imágenes de sus páginas se quedaron atrás
+        dao.lista().filter { it.tipo != Tipo.NOTA && it.paginas > 0 && File(carpeta(it), PENDIENTE).isFile }.forEach { runCatching { repintar(it) } }
+        val enBlanco = dao.lista().filter { it.paginas == 0 }
+        enBlanco.filter { it.tipo == Tipo.NOTA && !File(carpeta(it), "nota.json").isFile && !escena(it).isFile }.forEach { dao.eliminar(it.id) }
+        // un documento en blanco con algo guardado se recupera; si nunca se escribió nada en él, se va
+        enBlanco.filter { it.tipo != Tipo.NOTA }.forEach { t -> if (File(carpeta(t), PENDIENTE).isFile) runCatching { repintar(t) } else dao.eliminar(t.id) }
         val vivas = dao.carpetas().toSet()
         val limite = System.currentTimeMillis() - 6 * 3600_000L
         base.listFiles { f -> f.isDirectory && f.name !in vivas && f.lastModified() < limite }?.forEach { it.deleteRecursively() }
@@ -209,10 +260,52 @@ internal class Trabajos(
             mate.put("simbolos", ruta.absolutePath)
         }
         o.put("mate", mate)
+        // con qué se pidió, para poder volver a escribirlo partiendo de lo mismo
+        if (congelar) o.put("estilo", e.aJson())
+        o
+    }
+
+    /** Los ajustes con los que se hizo un documento. Los de versiones anteriores no los guardaban: se toma lo que se pueda saber. */
+    fun estiloDe(t: Trabajo): Estilo {
+        val c = runCatching { JSONObject(t.config) }.getOrDefault(JSONObject())
+        c.optJSONObject("estilo")?.let { return Estilo.deJson(it.toString()) }
+        val e = ajustes.estilo.value
+        val g = c.optJSONObject("tipografia")
+        val propia = tipografias.todas.value.firstOrNull { it.nombre == t.tipografia }
+        return e.copy(
+            tipografia = if (g?.optString("tipo") == "incluida") RefTipografia(false, g.optString("nombre")) else propia?.let { RefTipografia(true, it.id) } ?: e.tipografia,
+            tinta = t.tinta, fondo = fondos.todos.value.firstOrNull { it.nombre == t.fondo }?.id ?: e.fondo, tamano = (c.optDouble("tamano", 0.62) / 0.62).toFloat()
+        )
+    }
+
+    /**
+     * Vuelve a escribir un documento completo. Primero se genera aparte; solo si sale bien ocupa el lugar del anterior,
+     * que se va entero a la papelera por si se prefiere.
+     */
+    suspend fun regenerar(id: Long, texto: String, estilo: Estilo, avance: Avance?): Pair<Trabajo, Avisos> {
+        val t = checkNotNull(dao.uno(id)) { "Este trabajo ya no existe." }
+        val nombre = UUID.randomUUID().toString().take(12)
+        val c = File(base, nombre)
+        try {
+            val r = Motor.json("generar", t.tipo, texto, configuracion(estilo, c, congelar = true).toString(), c.absolutePath, avance)
+            val x = registro(t.tipo, texto, estilo, r, nombre)
+            val ahora = System.currentTimeMillis()
+            val nuevo = x.copy(
+                id = id, titulo = t.titulo, creado = t.creado, abierto = ahora, modificado = ahora, ediciones = t.ediciones + 1, lugar = t.lugar, favorito = t.favorito, orden = t.orden, portada = t.portada
+            )
+            dao.cambiar(nuevo, t.copy(id = 0, titulo = t.titulo + " (antes de regenerar)", borrado = ahora, borradoCon = 0, favorito = false))
+            return nuevo to Avisos.deJson(r.optJSONObject("avisos"))
+        } catch (e: Throwable) {
+            withContext(Dispatchers.IO) { c.deleteRecursively() }
+            throw e
+        }
     }
 
     companion object {
         const val PX_MM = 1700.0 / 215.9
         const val SIN_TITULO = "Nota sin título"
+        const val SIN_TITULO_DOC = "Documento sin título"
+        /** Marca que deja el motor cuando las imágenes de un documento están atrasadas respecto a lo escrito. */
+        private const val PENDIENTE = "pendiente"
     }
 }

@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -188,6 +189,10 @@ internal interface TrabajosDao {
 
     @Query("UPDATE trabajos SET paginas = :hojas, texto = :texto, modificado = :cuando WHERE id = :id")
     suspend fun anotar(id: Long, hojas: Int, texto: String, cuando: Long)
+
+    /** Un documento toma el lugar de otro y el de antes queda aparte, todo o nada. */
+    @Transaction
+    suspend fun cambiar(nuevo: Trabajo, anterior: Trabajo) { agregar(anterior); actualizar(nuevo) }
 
     @Query("UPDATE trabajos SET abierto = :cuando WHERE id = :id")
     suspend fun abierto(id: Long, cuando: Long)

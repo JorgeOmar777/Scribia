@@ -98,6 +98,7 @@ import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.BotonLapiz
 import com.typeflow.app.ui.BotonTexto
 import com.typeflow.app.ui.Campo
+import com.typeflow.app.ui.DialogoConfirmar
 import com.typeflow.app.ui.Dibujo
 import com.typeflow.app.ui.Iconos
 import com.typeflow.app.ui.LocalAvisar
@@ -120,6 +121,9 @@ import kotlin.math.sin
  * Nuevo texto o nuevo cálculo. El campo siempre abre vacío; si quedó algo sin generar de la vez pasada
  * se ofrece recuperarlo, pero no se escribe solo. [origen] es «escaneo:ID», «trabajo:ID» o «audio:ID» (lo que se
  * dijo en una grabación), y [lugar] la carpeta de la biblioteca donde quedará el documento.
+ *
+ * Con «regenerar:ID» no se crea otro: ese documento se vuelve a escribir completo, partiendo de su texto y de los
+ * ajustes con los que se hizo. Es distinto de agregarle contenido, que se hace en el editor y no toca lo demás.
  */
 @Composable
 internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0) {
@@ -140,6 +144,9 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
     var pedido by rememberSaveable { mutableStateOf(false) }
     var traido by rememberSaveable { mutableStateOf("") }
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
+    val regenera = remember(origen) { origen.takeIf { it.startsWith(REGENERAR) }?.removePrefix(REGENERAR)?.toLongOrNull() }
+    var confirmar by rememberSaveable { mutableStateOf(false) }
+    var estiloDeAntes by rememberSaveable { mutableStateOf<String?>(null) }
     val foco = remember { FocusRequester() }
     val conTeclado = WindowInsets.isImeVisible
 
@@ -150,7 +157,11 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
             id == null -> null
             origen.startsWith("escaneo:") -> n.escaneos.uno(id)?.texto
             origen.startsWith("audio:") -> n.audios.uno(id)?.texto
-            else -> n.trabajos.uno(id)?.texto
+            else -> n.trabajos.uno(id)?.let { x ->
+                // se parte de los ajustes del documento; los de la persona regresan al salir
+                if (regenera != null) { estiloDeAntes = n.ajustes.estilo.value.aJson().toString(); val suyo = n.trabajos.estiloDe(x); n.ajustes.cambiarEstilo { suyo } }
+                x.texto
+            }
         }
         if (t != null) { valor = TextFieldValue(t, TextRange(t.length)); traido = t; pasos.ajustar(t) }
         cargado = true
@@ -163,7 +174,13 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
         delay(500)
         guardarBorrador()
     }
-    DisposableEffect(Unit) { onDispose { guardarBorrador() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            guardarBorrador()
+            // al salir de verdad, no al pasar un momento por «Más ajustes»
+            estiloDeAntes?.takeIf { nav.pila.none { d -> d.dato == origen } }?.let { a -> n.ajustes.cambiarEstilo { Estilo.deJson(a) } }
+        }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { guardarBorrador() }
     fun poner(t: String) { valor = TextFieldValue(t, TextRange(t.length)) }
     LaunchedEffect(estado) {
@@ -198,19 +215,20 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
         error = null
         pedido = true
         guardarBorrador()
-        n.generador.iniciar(tipo, valor.text, estilo, lugar)
+        n.generador.iniciar(tipo, valor.text, estilo, lugar, regenera)
     }
+    fun pedir() { if (regenera != null && valor.text.isNotBlank()) { teclado?.hide(); confirmar = true } else generar() }
 
     val libre = estado !is Generador.Estado.Escribiendo
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding()) {
-            Barra(if (calculo) "Nuevo cálculo" else "Nuevo texto", { nav.atras() }) {
+            Barra(if (regenera != null) "Regenerar" else if (calculo) "Nuevo cálculo" else "Nuevo texto", { nav.atras() }) {
                 if (pasos.puedeDeshacer || pasos.puedeRehacer) {
                     BotonIcono(Iconos.Deshacer, "Deshacer", { poner(pasos.deshacer()) }, habilitado = pasos.puedeDeshacer)
                     BotonIcono(Iconos.Rehacer, "Rehacer", { poner(pasos.rehacer()) }, habilitado = pasos.puedeRehacer)
                 }
                 // con el teclado abierto la acción principal sube a la barra: lo de abajo es todo para escribir
-                if (conTeclado) BotonLapiz("Escribir", ::generar, Modifier.testTag("generar").semantics { contentDescription = "Escribir a mano" }, Iconos.Lapiz, libre, compacto = true)
+                if (conTeclado) BotonLapiz(if (regenera != null) "Regenerar" else "Escribir", ::pedir, Modifier.testTag("generar").semantics { contentDescription = "Escribir a mano" }, Iconos.Lapiz, libre, compacto = true)
                 else BotonIcono(Iconos.Camara, "Escanear", { nav.ir(Pantalla.Escanear, tipo) })
                 val opciones = buildList {
                     add(OpcionMenu("Pegar", Iconos.Copiar) { pegar() })
@@ -264,19 +282,25 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
                 Raya()
                 FilaEstilo(estilo) { if (it == "todo") nav.ir(Pantalla.Escritura, tipo) else panel = it }
                 BotonLapiz(
-                    "Escribir a mano", ::generar, Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 14.dp).widthIn(max = 560.dp).fillMaxWidth().testTag("generar"),
+                    if (regenera != null) "Regenerar documento" else "Escribir a mano", ::pedir, Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 14.dp).widthIn(max = 560.dp).fillMaxWidth().testTag("generar"),
                     icono = Iconos.Lapiz, habilitado = libre
                 )
             }
         }
         (estado as? Generador.Estado.Escribiendo)?.let { Escribiendo(it) }
     }
+    if (confirmar) DialogoConfirmar(
+        "¿Regenerar todo el documento?", "Se vuelve a escribir completo con este texto y estos ajustes, y se pierden los cambios hechos a mano sobre la hoja. La versión de ahora se queda en la papelera ${com.typeflow.app.datos.Biblioteca.DIAS} días, por si la prefieres.",
+        "Regenerar", { confirmar = false; generar() }, { confirmar = false }
+    )
     when (panel) {
         "tipografia" -> Panel("Tipografía", { panel = null }) { ListaTipografias(dentro = true) { panel = null } }
         "tinta" -> Panel("Con qué se escribe", { panel = null }) { SelectorTinta(estilo.tinta, { t -> n.ajustes.cambiarEstilo { it.copy(tinta = t) } }, borde = 0) }
         "hoja" -> Panel("Hoja", { panel = null }) { SelectorHoja(estilo.fondo, { f -> n.ajustes.cambiarEstilo { it.copy(fondo = f) }; panel = null }, borde = 0) }
     }
 }
+
+internal const val REGENERAR = "regenerar:"
 
 /** Lo que está elegido ahora: con qué letra, con qué lápiz y en qué hoja. */
 @Composable

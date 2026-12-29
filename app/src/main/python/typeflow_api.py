@@ -503,6 +503,31 @@ def editor_color(p, nivel, r, w, l, tinta: str) -> str:
         return _cambio(p, _m().colorear(int(p), _sel(nivel, r, w, l), tinta))
 
 
+def editor_regenerar(p, nivel, r, w, l) -> str:
+    """Vuelve a escribir un renglón, una palabra o una letra con otras versiones; el texto y el estilo no cambian."""
+    with _CANDADO:
+        m = _m()
+        p, r, w, l = int(p), int(r), int(w), int(l)
+        ren = m.escena.paginas[p].renglones[r]
+        if ren.clase == "calculo":
+            return _cambio(p, m.reemplazar(p, r, None, None, ren.texto))
+        if _Sesion.teclado is None or _Sesion.teclado.m is not m:
+            _Sesion.teclado = Te.Teclado(m)
+        t = _Sesion.teclado
+        if nivel == "renglon":
+            t.ancla, t.cursor = [p, r, 0, 0], [p, r, len(ren.palabras) - 1, len(ren.palabras[-1].texto)]
+        else:
+            pal = ren.palabras[w]
+            a, b = 0, len(pal.texto)
+            if nivel == "letra":
+                a = sum(1 for x in pal.letras[:l] if x.clase != "union")
+                b = a + 1
+            t.ancla, t.cursor = [p, r, w, a], [p, r, w, b]
+        z = next((c for q, *c in t.regenerar() if q == p), None)
+        t.ancla = None
+        return _cambio(p, z)
+
+
 def editor_escalar(p, nivel, r, w, l, k) -> str:
     with _CANDADO:
         return _cambio(p, _m().escalar(int(p), _sel(nivel, r, w, l), float(k)))
@@ -617,7 +642,8 @@ def documento_nuevo(config_json: str, carpeta: str) -> str:
         destino = Path(carpeta)
         _limpiar(destino)
         _guardar_escena(esc, destino / "escena.npz")
-        return _resultado(esc, destino, [_guardar_pagina(esc, 0, destino)])
+        # la imagen de la hoja se pinta al guardar: abrirla no tiene que esperar por ella
+        return _resultado(esc, destino, [str(destino / "pagina_1.jpg")])
 
 
 def teclado_abrir(p: int = 0, x: float = -1.0, y: float = -1.0) -> str:
@@ -652,26 +678,37 @@ def teclado_cerrar() -> str:
         return _js({"vacio": not any(r.letras() for q in t.escena.paginas for r in q.renglones)})
 
 
+def _teclas(g, signos: str) -> str:
+    antes_, g.prestados = g.prestados, set()
+    a, sale = W.random.Random(3), {}
+    for ch in signos:
+        antes = len(g.prestados)
+        m = g.caracter(ch, a)
+        if m is None:
+            continue
+        k = 100.0 / g.cap
+        ts = [T.remuestrear(t, 5.0 / k)[:, :2] for t in m.trazos if len(t)]
+        x0 = min(float(t[:, 0].min()) for t in ts)
+        pts = [np.column_stack([(t[:, 0] - x0) * k, (t[:, 1] - m.base) * k]) for t in ts]
+        c = np.concatenate(pts)
+        sale[ch] = {"w": round(float(c[:, 0].max()), 1), "y0": round(float(c[:, 1].min()), 1), "y1": round(float(c[:, 1].max()), 1), "p": int(len(g.prestados) > antes),
+                    "t": [[round(float(v), 1) for v in t.ravel()] for t in pts]}
+    g.prestados = antes_
+    return _js(sale)
+
+
 def teclas_json(tipografia_json: str, signos: str) -> str:
     """Cómo se ve cada tecla con esa letra: {signo: {w, y0, y1, p: 1 si es prestado, t: [[x, y, ...], ...]}}, con la altura de una
     mayúscula = 100 y la línea base en 0. Lo que esa tipografía no puede escribir no aparece."""
     with _CANDADO:
-        g = P.abrir(json.loads(tipografia_json))
-        g.prestados = set()
-        a, sale = W.random.Random(3), {}
-        for ch in signos:
-            antes = len(g.prestados)
-            m = g.caracter(ch, a)
-            if m is None:
-                continue
-            k = 100.0 / g.cap
-            ts = [T.remuestrear(t, 5.0 / k)[:, :2] for t in m.trazos if len(t)]
-            x0 = min(float(t[:, 0].min()) for t in ts)
-            pts = [np.column_stack([(t[:, 0] - x0) * k, (t[:, 1] - m.base) * k]) for t in ts]
-            c = np.concatenate(pts)
-            sale[ch] = {"w": round(float(c[:, 0].max()), 1), "y0": round(float(c[:, 1].min()), 1), "y1": round(float(c[:, 1].max()), 1), "p": int(len(g.prestados) > antes),
-                        "t": [[round(float(v), 1) for v in t.ravel()] for t in pts]}
-        return _js(sale)
+        return _teclas(P.abrir(json.loads(tipografia_json)), signos)
+
+
+def teclado_teclas(signos: str) -> str:
+    """Lo mismo, con la letra con la que se está escribiendo."""
+    with _CANDADO:
+        t = _Sesion.teclado
+        return _teclas(t.escritor(t.tip).g, signos)
 
 
 # ------------------------------------------------------------------ Free Notes

@@ -3,6 +3,7 @@
 package com.typeflow.app.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -81,8 +82,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -95,10 +98,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.typeflow.app.datos.Guardado
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlin.math.sin
 
 internal val Hoja = RoundedCornerShape(5.dp)
@@ -176,7 +181,7 @@ internal fun BotonIcono(
 // ---------------------------------------------------------------- estructura
 /** Encabezado de pantalla. Con [onAtras] es una pantalla interior; sin él, una de las pestañas. */
 @Composable
-internal fun Barra(titulo: String, onAtras: (() -> Unit)? = null, detalle: String? = null, acciones: @Composable RowScope.() -> Unit = {}) {
+internal fun Barra(titulo: String, onAtras: (() -> Unit)? = null, detalle: String? = null, debajo: (@Composable () -> Unit)? = null, acciones: @Composable RowScope.() -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().background(Tf.c.fondo).windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 60.dp)
             .padding(start = if (onAtras != null) 6.dp else 20.dp, end = 8.dp),
@@ -189,8 +194,26 @@ internal fun Barra(titulo: String, onAtras: (() -> Unit)? = null, detalle: Strin
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }
             )
             if (detalle != null) Text(detalle, style = Tf.t.nota, color = Tf.c.suave, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            debajo?.invoke()
         }
         acciones()
+    }
+}
+
+/** «Guardado», con un punto que late mientras se está escribiendo en el disco. [cosa] es «hoja» o «página». */
+@Composable
+internal fun EstadoGuardado(e: Guardado, indice: Int, total: Int, cosa: String) {
+    // un guardado normal tarda milisegundos: solo se nombra si se alarga
+    var tarda by remember { mutableStateOf(false) }
+    LaunchedEffect(e == Guardado.Listo) { tarda = false; if (e != Guardado.Listo) { delay(260); tarda = true } }
+    val k by animateFloatAsState(if (tarda) 1f else 0f, tween(180), label = "guardando")
+    val color by animateColorAsState(when { e == Guardado.Falla -> Tf.c.goma; tarda -> Tf.c.lapiz; else -> Tf.c.verde }, tween(180), label = "punto")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.graphicsLayer { scaleX = 1f + k * 0.4f; scaleY = 1f + k * 0.4f }.size(6.dp).clip(CircleShape).background(color))
+        Text(
+            when { e == Guardado.Falla -> "Sin guardar"; tarda -> "Guardando"; else -> "Guardado" } + if (total > 1) ", $cosa ${indice + 1} de $total" else "",
+            style = Tf.t.pie, color = if (e == Guardado.Falla) Tf.c.goma else Tf.c.suave, maxLines = 1, modifier = Modifier.padding(start = 6.dp).testTag("estado_guardado")
+        )
     }
 }
 

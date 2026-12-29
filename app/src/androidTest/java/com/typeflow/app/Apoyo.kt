@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -83,7 +84,8 @@ internal fun Regla.pulsar(que: SemanticsMatcher) {
 /** La vista de Android que hay debajo de la interfaz: sabe dónde cae cada punto de la hoja. */
 internal fun <T : View> Regla.vista(clase: Class<T>): T {
     fun buscar(v: View): View? = if (clase.isInstance(v)) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { buscar(g.getChildAt(it)) } }
-    val v = runOnIdle { buscar(activity.window.decorView) } ?: throw AssertionError("No está ${clase.simpleName}")
+    // también se llama desde dentro de runOnIdle, que ya está en el hilo de la pantalla
+    val v = (if (Looper.myLooper() == Looper.getMainLooper()) buscar(activity.window.decorView) else runOnIdle { buscar(activity.window.decorView) }) ?: throw AssertionError("No está ${clase.simpleName}")
     return clase.cast(v)!!
 }
 
@@ -94,6 +96,9 @@ internal fun Regla.comoSeVe(texto: String): Bitmap {
     val b = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()!!.copy(Bitmap.Config.ARGB_8888, false)
     return Bitmap.createBitmap(b, r.left.toInt(), r.top.toInt(), r.width.toInt(), r.height.toInt())
 }
+
+/** ¿Son el mismo color a la vista? Escalar una foto o guardarla en JPEG mueve cada canal unas cuantas unidades. */
+internal fun parecidos(a: Int, b: Int, margen: Int = 6) = abs(Color.red(a) - Color.red(b)) <= margen && abs(Color.green(a) - Color.green(b)) <= margen && abs(Color.blue(a) - Color.blue(b)) <= margen
 
 /** Diferencia media de luz entre dos imágenes del mismo tamaño, de 0 a 255. */
 internal fun diferenciaMedia(a: Bitmap, b: Bitmap): Float {

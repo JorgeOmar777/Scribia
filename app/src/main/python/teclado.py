@@ -133,9 +133,20 @@ class Teclado:
                 E.mover_letra(l, d, 0)
 
     def _alto(self, ren) -> int:
-        """Cuántos renglones del papel ocupa: con letra grande, más de uno."""
+        """Cuántos renglones del papel ocupa: con letra grande, o en un cálculo con fracciones, más de uno."""
+        if ren.clase == "calculo":
+            c = E.caja_renglon(ren)
+            return max(1, int(np.ceil((ren.base - c[1]) / self.sep - 0.3))) if c else 1
         esc = max((l.esc for l in ren.letras()), default=1.0) * ren.cuerpo
         return max(1, int(np.ceil(0.72 * esc - 0.05)))
+
+    def _fondo(self, ren) -> int:
+        """Renglones del papel que ocupa además por debajo de su línea base."""
+        if ren.clase == "calculo":
+            c = E.caja_renglon(ren)
+            return max(0, int(np.ceil((c[3] - ren.base) / self.sep - 0.45))) if c else 0
+        esc = max((l.esc for l in ren.letras()), default=1.0) * ren.cuerpo
+        return max(0, int(np.ceil(0.25 * esc - 0.55)))
 
     def _onda(self, ren):
         """El vaivén de la línea base de un renglón. Sale de su lugar, así que es el mismo cada vez que se escribe en él."""
@@ -176,7 +187,7 @@ class Teclado:
     def _partes(self):
         """Los renglones en orden, cada uno con lo que lo separa del anterior: un espacio si continúa el párrafo, nada si parte una
         palabra larga y un salto por cada renglón del papel que baja."""
-        previo, arriba = None, None
+        previo, arriba, hondo = None, None, 0
         for p, pag in enumerate(self.escena.paginas):
             for r, ren in enumerate(pag.renglones):
                 if previo is None:
@@ -185,9 +196,9 @@ class Teclado:
                     sep = "" if ren.sigue == PEGADO else " "
                 else:
                     baja = (ren.base - arriba) / self.sep if arriba is not None and previo[0] == p else 1
-                    sep = "\n" * max(1, int(round(baja)) - self._alto(ren) + 1)
+                    sep = "\n" * max(1, int(round(baja)) - self._alto(ren) - hondo + 1)
                 yield p, r, ren, sep
-                previo, arriba = (p, r), ren.base
+                previo, arriba, hondo = (p, r), ren.base, self._fondo(ren)
 
     @staticmethod
     def _dice(ren):
@@ -332,11 +343,25 @@ class Teclado:
         """El cursor después de lo último que se escribió en el documento."""
         for p in range(len(self.escena.paginas) - 1, -1, -1):
             rr = self._renglones(p)
-            for i in range(len(rr) - 1, -1, -1):
-                if rr[i].clase != "calculo" and rr[i].palabras:
-                    w = len(rr[i].palabras) - 1
-                    self.poner([p, i, w, len(rr[i].palabras[w].texto)])
-                    return self.estado()
+            hay = [i for i, x in enumerate(rr) if x.palabras or x.clase == "calculo"]
+            if not hay:
+                continue
+            i, ren = hay[-1], rr[hay[-1]]
+            if ren.clase != "calculo":
+                w = len(ren.palabras) - 1
+                self.poner([p, i, w, len(ren.palabras[w].texto)])
+                return self.estado()
+            # lo último es un cálculo: se sigue en el renglón libre de abajo, o en otra hoja
+            f = int(np.ceil((ren.base - self.primera) / self.sep - 0.3)) + self._fondo(ren) + 1
+            if f >= self.F:
+                p, f = p + 1, 0
+                if p >= len(self.escena.paginas):
+                    self._agregar_hoja()
+            rr = self._renglones(p)
+            nuevo = E.Renglon("", base=self.primera + f * self.sep, x=self.izq, sigue=0)
+            self._acomodar(p, nuevo, nuevo.base)
+            self.poner([*self._donde(nuevo), 0, 0])
+            return self.estado()
         rr = self._renglones(0)
         rr.insert(0, E.Renglon("", base=self.primera, x=self.izq, sigue=0))
         self.poner([0, 0, 0, 0])
@@ -834,27 +859,28 @@ class Teclado:
         """El renglón anterior a (p, r) pasó de la fila `vieja` a la `nueva` (o entró uno nuevo): lo que estorba baja. Un hueco grande se
         aprovecha, pero entre dos bloques siempre queda el renglón en blanco que los separaba."""
         cambios = []
+        hondo = self._fondo(self._renglones(p)[r - 1]) if 0 < r <= len(self._renglones(p)) else 0
         for q, ren, f in self._filas(p, r):
             alto = self._alto(ren)
-            blanco = int(self._hoja(vieja) == q and f - vieja - alto > 0.5)
-            toca = nueva + alto + blanco
+            blanco = int(self._hoja(vieja) == q and f - vieja - hondo - alto > 0.5)
+            toca = nueva + hondo + alto + blanco
             if f >= toca - 0.3 or self._hoja(nueva) < q:
                 break
             n = f + np.ceil(toca - f - 0.3)
             if self._hoja(n) > self._hoja(nueva):
-                n = float(self._hoja(n) * self.F)
+                n = float(self._hoja(n) * self.F + (alto - 1 if ren.clase == "calculo" else 0))
             cambios.append((q, ren, n))
-            vieja, nueva = f, n
+            vieja, nueva, hondo = f, n, self._fondo(ren)
         self._poner_filas(reversed(cambios))
 
     def _recoger(self, p, r, vieja, filas):
         """Se desocuparon `filas` renglones hasta la fila `vieja`: suben los que la seguían de cerca. Otro bloque más abajo no se mueve."""
-        cambios = []
+        cambios, hondo = [], 0
         for q, ren, f in self._filas(p, r):
-            if f - vieja - self._alto(ren) > (1.4 if self._hoja(vieja) == q else 0.4):
+            if f - vieja - hondo - self._alto(ren) > (1.4 if self._hoja(vieja) == q else 0.4):
                 break
             cambios.append((q, ren, f - filas))
-            vieja = f
+            vieja, hondo = f, self._fondo(ren)
         self._poner_filas(cambios)
 
     def _poner_filas(self, cambios):
@@ -1425,6 +1451,16 @@ class Teclado:
 
     def _o_tocar(self, p, x, y, extender=False):
         self.tocar(int(p), float(x), float(y), bool(extender))
+
+    def _o_palabra(self, p, x, y):
+        self.tocar(int(p), float(x), float(y))
+        self.elegir("palabra")
+
+    def _o_tomar(self, principio):
+        """El dedo tomó uno de los dos extremos de la selección: ese es el que se mueve."""
+        if self.ancla:
+            a, b = self.rango()
+            self.ancla, self.cursor = (b, a) if principio else (a, b)
 
     def _o_final(self):
         self.al_final()
