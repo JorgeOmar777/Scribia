@@ -1,0 +1,66 @@
+name: Ensayo de actualización (temporal)
+on:
+  push:
+    branches: [prueba-actualizar]
+permissions:
+  contents: write
+concurrency: { group: ensayo-actualizar, cancel-in-progress: true }
+jobs:
+  ensayo:
+    name: De la versión publicada a la nueva
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      TYPEFLOW_WORKER_URL: ${{ vars.TYPEFLOW_WORKER_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: nueva }
+      - uses: actions/checkout@v4
+        with: { path: vieja, ref: main }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { gradle-version: "9.5.0" }
+      - name: Armar las dos versiones
+        run: |
+          git -C vieja log -1 --format='publicada: %h %s'
+          (cd vieja && gradle --no-daemon -q -PtypeflowAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest)
+          (cd nueva && gradle --no-daemon -q -PtypeflowAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest)
+      - name: Activar la aceleración del emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actualizar encima, como lo hará el teléfono
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 6000M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene
+          disable-animations: true
+          script: bash nueva/tools/ensayo_actualizacion.sh
+      - name: Dejar las capturas en su rama
+        if: always()
+        run: |
+          mkdir -p chicas; python -m pip install -q Pillow==11.0.0
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          for f in sorted(Path("capturas").glob("*.*g")):
+              try: im = Image.open(f).convert("RGB")
+              except Exception as e: print("no se pudo leer", f.name, e); continue
+              im.thumbnail((1280, 1280)); im.save(Path("chicas") / f"{f.stem}.jpg", "JPEG", quality=85)
+          PY
+          cp salida.txt registro.txt chicas/ 2>/dev/null || true
+          cd chicas; git init -q -b capturas-actualizar
+          git config user.name "TypeFlow CI"; git config user.email "ci@users.noreply.github.com"
+          git add -A; git commit -qm "Ensayo de ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" capturas-actualizar
