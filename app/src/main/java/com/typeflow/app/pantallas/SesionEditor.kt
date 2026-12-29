@@ -20,6 +20,7 @@ import com.typeflow.app.datos.Trabajo
 import com.typeflow.app.datos.Trabajos
 import com.typeflow.app.lienzo.LienzoEditor
 import com.typeflow.app.lienzo.LienzoTeclado
+import com.typeflow.app.lienzo.VistaHoja
 import com.typeflow.app.motor.Motor
 import com.typeflow.app.motor.Zona
 import com.typeflow.app.motor.mensajeDe
@@ -250,16 +251,16 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
 
     private var mirando: Job? = null
     /** Lo que se ve muy de cerca se vuelve a pintar a esa medida cuando la hoja se queda quieta. */
-    fun deCerca(r: android.graphics.RectF, ancho: Int) {
+    fun deCerca(v: VistaHoja, r: android.graphics.RectF, ancho: Int) {
         mirando?.cancel()
         mirando = alcance.launch {
             // sin soltar el turno hasta ponerlo en la hoja: si entrara una tecla en medio, lo nuevo quedaría tapado por lo de antes
             candado.withLock {
                 val p = estado?.pagina ?: return@withLock
-                val v = vista ?: hoja ?: return@withLock
+                if (v !== vista && v !== hoja) return@withLock
                 if (ordenes.isNotEmpty()) { v.pedirDeCerca(); return@withLock }
                 val b = runCatching { Motor.imagen("editor_de_cerca", p, r.left.toDouble(), r.top.toDouble(), r.right.toDouble(), r.bottom.toDouble(), ancho) }.getOrNull() ?: return@withLock
-                if (estado?.pagina == p && (vista ?: hoja) === v) v.ponerDeCerca(b, r)
+                if (estado?.pagina == p) v.ponerDeCerca(b, r)
             }
         }
     }
