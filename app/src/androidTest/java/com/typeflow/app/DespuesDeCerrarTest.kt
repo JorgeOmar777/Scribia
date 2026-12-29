@@ -130,6 +130,35 @@ class DespuesDeCerrarTest {
         assertTrue("repetirla no duplica nada", archivo.inputStream().use { nucleo.respaldo.leer(it) }.vacio)
     }
 
+    /** La 1.0 guardaba menos datos de cada trabajo y no conocía carpetas, grabaciones ni colores: su copia es el camino para traer todo a esta versión. */
+    @Test
+    fun laCopiaDeLaVersionAnteriorTambienSirve() = runBlocking {
+        val archivo = java.io.File(contexto.cacheDir, "copia.zip"); val vieja = java.io.File(contexto.cacheDir, "copia_vieja.zip")
+        archivo.outputStream().use { nucleo.respaldo.escribir(it) }
+        java.util.zip.ZipOutputStream(vieja.outputStream()).use { z ->
+            java.util.zip.ZipFile(archivo).use { a ->
+                for (e in a.entries()) {
+                    val b = a.getInputStream(e).readBytes()
+                    z.putNextEntry(java.util.zip.ZipEntry(e.name))
+                    z.write(if (e.name != "typeflow.json") b else JSONObject(String(b)).apply {
+                        put("version", 1)
+                        listOf("carpetas", "audios", "colores").forEach { remove(it) }
+                        val l = getJSONArray("trabajos")
+                        for (i in 0 until l.length()) l.getJSONObject(i).let { o -> listOf("id", "lugar", "favorito", "orden", "abierto", "borrado", "borradoCon", "portada").forEach { o.remove(it) } }
+                    }.toString().toByteArray())
+                    z.closeEntry()
+                }
+            }
+        }
+        val t = nucleo.trabajos.todos.first().first { it.tipografia == "Mi molde" }
+        nucleo.trabajos.eliminar(t.id)
+        val r = vieja.inputStream().use { nucleo.respaldo.leer(it) }
+        assertEquals(com.typeflow.app.datos.Respaldo.Resumen(0, 0, 1, 0), r)
+        val v = nucleo.trabajos.todos.first().first { it.carpeta == t.carpeta }
+        assertTrue(nucleo.trabajos.paginas(v).all { it.isFile })
+        assertEquals(t.copy(id = v.id, lugar = 0, favorito = false, orden = 0, abierto = t.modificado, portada = ""), v)
+    }
+
     private fun diferencia(a: Bitmap, b: Bitmap, y0: Int, y1: Int): Double {
         var s = 0.0; var n = 0
         for (y in y0 until y1 step 5) for (x in 0 until a.width step 5) { s += abs(Color.green(a.getPixel(x, y)) - Color.green(b.getPixel(x, y))); n++ }
