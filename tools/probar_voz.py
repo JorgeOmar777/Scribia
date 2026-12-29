@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
-import io
 import json
 import re
+import struct
 import subprocess
 import sys
+import tarfile
 import time
 import unicodedata
 import urllib.request
@@ -135,22 +136,37 @@ def errores(ref, hip):
 
 
 def leer_wav(b) -> np.ndarray:
-    with wave.open(io.BytesIO(b)) as w:
-        x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
-        x, hz = x.reshape(-1, w.getnchannels()).mean(axis=1), w.getframerate()
+    """WAV de 16 bits o de decimales, a 16 kHz y un solo canal."""
+    i, canales, hz, x = 12, 1, 16000, np.zeros(0, np.float32)
+    clase = 1
+    while i + 8 <= len(b):
+        n = struct.unpack("<I", b[i + 4:i + 8])[0]
+        if b[i:i + 4] == b"fmt ":
+            clase, canales, hz = struct.unpack("<HHI", b[i + 8:i + 16])
+        elif b[i:i + 4] == b"data":
+            d = b[i + 8:i + 8 + n]
+            x = np.frombuffer(d[:len(d) // 4 * 4], "<f4").astype(np.float32) if clase == 3 else np.frombuffer(d[:len(d) // 2 * 2], "<i2").astype(np.float32) / 32768
+        i += 8 + n + (n & 1)
+    x = x[:len(x) // canales * canales].reshape(-1, canales).mean(axis=1)
     if hz != 16000:
         x = np.interp(np.arange(int(len(x) * 16000 / hz)) * hz / 16000, np.arange(len(x)), x)
     return x.astype(np.float32)
 
 
 def fleurs(n=60, conf="es_419"):
-    """Frases leídas por personas distintas, con lo que dicen."""
-    u = f"https://datasets-server.huggingface.co/rows?dataset=google%2Ffleurs&config={conf}&split=test&offset={{}}&length=20"
-    for i in range(0, n, 20):
-        with urllib.request.urlopen(urllib.request.Request(u.format(i), headers={"User-Agent": "TypeFlow"}), timeout=120) as r:
-            for f in json.load(r)["rows"]:
-                a = urllib.request.urlopen(f["row"]["audio"][0]["src"], timeout=120).read()
-                yield a, f["row"]["raw_transcription"]
+    """Frases leídas por personas distintas, con lo que dicen. El archivo se va leyendo mientras llega: solo se baja lo que hace falta."""
+    u = f"https://huggingface.co/datasets/google/fleurs/resolve/main/data/{conf}/"
+    pide = lambda f: urllib.request.urlopen(urllib.request.Request(u + f, headers={"User-Agent": "TypeFlow"}), timeout=120)
+    with pide("test.tsv") as r:
+        dichos = {c[1]: c[2] for c in (l.split("\t") for l in r.read().decode("utf-8").splitlines()) if len(c) > 2}
+    with pide("audio/test.tar.gz") as r, tarfile.open(fileobj=r, mode="r|gz") as t:
+        for f in t:
+            ref = dichos.get(Path(f.name).name)
+            if f.isfile() and ref:
+                yield t.extractfile(f).read(), ref
+                n -= 1
+                if n == 0:
+                    return
 
 
 def preparar(c: Path, frases=4):

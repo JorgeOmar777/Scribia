@@ -85,7 +85,7 @@ class NotaTest {
 
     @Test
     fun lasGuiasAtraenYSeApagan() {
-        val h = Hoja("a", elementos = listOf(cuadro(1, 100f, 100f), cuadro(2, 400f, 300f)), guias = listOf(Guia(true, 500f)))
+        val h = Hoja("a", elementos = listOf(cuadro(1, 100f, 100f), cuadro(2, 900f, 300f)), guias = listOf(Guia(true, 500f)))
         val a = Ayudas()
         // su orilla derecha queda a 6 píxeles de la guía: se pega
         val r = Iman.mover(Marco(100f, 100f, 200f, 180f), 294f, 700f, h, setOf(1L), a, 14f)
@@ -175,7 +175,8 @@ class NotaTest {
         val largo = TextoConTiempos.VACIO.mas(palabras((1..30).joinToString(" ") { "va la frase $it." }), 60_000)
         assertTrue(largo.parrafos.size == 2 && largo.texto[largo.parrafos[0].fin - 1] == '.' && largo.parrafos[1].ms in 28_000..32_000)
         val s = largo.srt(60_000)
-        assertTrue(s.startsWith("1\n00:00:00,000 --> ") && s.contains("va la frase 30."))
+        assertTrue(s, s.startsWith("1\n00:00:00,000 --> "))
+        assertEquals("los subtítulos dicen lo mismo que el texto", largo.texto.replace('\n', ' '), s.trim().split("\n\n").joinToString(" ") { it.lines()[2] })
         assertEquals("[0:00] ", largo.conMomentos().take(7))
     }
 
