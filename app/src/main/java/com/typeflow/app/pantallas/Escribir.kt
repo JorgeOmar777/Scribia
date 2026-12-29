@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -222,7 +223,9 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
     val libre = estado !is Generador.Estado.Escribiendo
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding()) {
-            Barra(if (regenera != null) "Regenerar" else if (calculo) "Nuevo cálculo" else "Nuevo texto", { nav.atras() }) {
+            // en un teléfono angosto, con el teclado abierto las acciones ocupan toda la barra: el título estorba
+            val sinTitulo = conTeclado && (pasos.puedeDeshacer || pasos.puedeRehacer) && LocalConfiguration.current.screenWidthDp < 390
+            Barra(if (sinTitulo) "" else if (regenera != null) "Regenerar" else if (calculo) "Nuevo cálculo" else "Nuevo texto", { nav.atras() }) {
                 if (pasos.puedeDeshacer || pasos.puedeRehacer) {
                     BotonIcono(Iconos.Deshacer, "Deshacer", { poner(pasos.deshacer()) }, habilitado = pasos.puedeDeshacer)
                     BotonIcono(Iconos.Rehacer, "Rehacer", { poner(pasos.rehacer()) }, habilitado = pasos.puedeRehacer)
@@ -251,13 +254,15 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
             error?.let { Mensaje(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), error = true) { error = null } }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val hay = maxHeight
+                // acostado y con el teclado abierto queda muy poco: primero está ver lo que se escribe
+                val justo = hay < 190.dp
                 Column(Modifier.fillMaxSize()) {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(Tf.c.superficie)) {
                         val alto = maxHeight
                         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
                             Campo(
                                 valor, { valor = it }, if (calculo) "Escribe o pega aquí tu cálculo..." else "Escribe o pega aquí tu texto...",
-                                Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().heightIn(min = alto).padding(horizontal = 20.dp, vertical = 18.dp).focusRequester(foco).testTag("campo"),
+                                Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().heightIn(min = alto).padding(horizontal = 20.dp, vertical = if (justo) 6.dp else 18.dp).focusRequester(foco).testTag("campo"),
                                 estilo = Tf.t.cuerpo.copy(fontSize = 17.sp, lineHeight = 27.sp, fontFamily = if (calculo) FontFamily.Monospace else Tf.t.cuerpo.fontFamily),
                                 teclado = KeyboardOptions(capitalization = if (calculo) KeyboardCapitalization.None else KeyboardCapitalization.Sentences, autoCorrectEnabled = !calculo)
                             )
@@ -267,7 +272,7 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
                         // el campo siempre conserva dos o tres líneas; la vista previa se conforma con lo que sobra
                         VistaCalculo(valor.text, estilo, minOf(maxOf(118.dp, hay * 0.2f), hay - 176.dp))
                         Raya()
-                        Paleta({ antes, despues -> insertar(antes, despues) }) {
+                        Paleta({ antes, despues -> insertar(antes, despues) }, justo) {
                             // salta al siguiente hueco {} o, si ya no hay, detrás de la llave en la que se está
                             val desde = valor.selection.max
                             val hueco = valor.text.indexOf("{}", desde).takeIf { it >= 0 }?.plus(1)
@@ -393,18 +398,20 @@ private val PALETAS = listOf(
 )
 
 @Composable
-private fun Paleta(insertar: (String, String) -> Unit, onSiguiente: () -> Unit) {
+private fun Paleta(insertar: (String, String) -> Unit, junta: Boolean, onSiguiente: () -> Unit) {
     var grupo by rememberSaveable { mutableIntStateOf(0) }
     val c = Tf.c
+    // cuando falta altura los grupos van todos seguidos en una sola fila
+    val signos = remember(grupo, junta) { if (junta) PALETAS.flatMap { it.second }.distinctBy { it.rotulo } else PALETAS[grupo].second }
     Column(Modifier.fillMaxWidth().background(c.hundido), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!junta) Row(Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             PALETAS.forEachIndexed { i, (nombre, _) ->
                 Text(nombre, style = Tf.t.etiqueta, color = if (i == grupo) c.texto else c.suave, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { grupo = i }.padding(horizontal = 10.dp, vertical = 11.dp))
             }
         }
-        Row(Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().padding(top = if (junta) 4.dp else 0.dp, bottom = if (junta) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
             LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = 12.dp, end = 8.dp)) {
-                items(PALETAS[grupo].second, key = { it.rotulo }) { s ->
+                items(signos, key = { it.rotulo }) { s ->
                     Box(
                         Modifier.height(44.dp).widthIn(min = 46.dp).clip(RoundedCornerShape(9.dp)).background(c.superficie).border(1.dp, c.linea, RoundedCornerShape(9.dp))
                             .clickable(onClickLabel = s.descripcion) { insertar(s.antes, s.despues) }.padding(horizontal = 11.dp), contentAlignment = Alignment.Center

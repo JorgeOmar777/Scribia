@@ -196,7 +196,7 @@ internal fun PantallaLetrasDeFoto(id: String) {
                             Mensaje(h.aviso.ifEmpty { "En una de las fotos no se encontraron letras. Prueba más cerca, con más luz o con una pluma más oscura." }, Modifier.padding(top = 10.dp), error = h.estado != LetrasDeFotos.Estado.Lista)
                         }
                         if (signos.isNotEmpty()) Text(
-                            if (porRevisar == 0) "${signos.count { it.sirve }} signos encontrados. Toca cualquiera si está mal." else "${signos.count { it.sirve }} signos encontrados; $porRevisar necesitan que los confirmes.",
+                            signos.count { it.sirve }.let { if (it == 1) "1 signo encontrado" else "$it signos encontrados" } + if (porRevisar == 0) ". Toca cualquiera si está mal." else ", $porRevisar por confirmar.",
                             style = Tf.t.cuerpo, color = Tf.c.suave, modifier = Modifier.padding(top = 14.dp).testTag("resumen_letras")
                         )
                     }

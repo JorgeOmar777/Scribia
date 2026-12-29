@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,6 +70,7 @@ import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Seccion
 import com.typeflow.app.ui.Segmentos
 import com.typeflow.app.ui.Tf
+import com.typeflow.app.ui.pantallaBaja
 import kotlinx.coroutines.delay
 import java.io.File
 import kotlin.math.roundToInt
@@ -84,9 +86,7 @@ internal fun PantallaEscritura(calculo: Boolean) {
     val estilo by n.ajustes.estilo.collectAsState()
     Column(Modifier.fillMaxSize()) {
         Barra("Ajustes de escritura", { nav.atras() })
-        VistaDelEstilo(estilo, calculo, Modifier.fillMaxWidth().height(176.dp))
-        Raya()
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        val controles: @Composable ColumnScope.() -> Unit = {
             Bloque("Tipografía") { ListaTipografias(dentro = true) }
             Bloque("Con qué se escribe", lleno = true) { SelectorTinta(estilo.tinta, { t -> n.ajustes.cambiarEstilo { it.copy(tinta = t) } }) }
             Bloque("Hoja", lleno = true, accion = "Mis fondos", onAccion = { nav.ir(Pantalla.Fondos) }) {
@@ -100,6 +100,15 @@ internal fun PantallaEscritura(calculo: Boolean) {
                 "Volver a los valores iniciales", { n.ajustes.cambiarEstilo { Estilo(tipografia = it.tipografia) } },
                 Modifier.align(Alignment.CenterHorizontally).padding(vertical = 22.dp)
             )
+        }
+        // la muestra siempre está a la vista: arriba, o al lado si la pantalla está acostada
+        if (pantallaBaja()) Row(Modifier.fillMaxSize()) {
+            VistaDelEstilo(estilo, calculo, Modifier.weight(0.42f).fillMaxHeight())
+            Column(Modifier.weight(0.58f).fillMaxHeight().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, content = controles)
+        } else {
+            VistaDelEstilo(estilo, calculo, Modifier.fillMaxWidth().height(176.dp))
+            Raya()
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, content = controles)
         }
     }
 }

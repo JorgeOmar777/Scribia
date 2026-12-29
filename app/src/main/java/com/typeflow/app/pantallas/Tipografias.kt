@@ -181,7 +181,7 @@ internal fun ListaTipografias(dentro: Boolean = false, onElegida: () -> Unit = {
     }
     eliminar?.let { p ->
         DialogoConfirmar(
-            "¿Eliminar «${p.nombre}»?", "Se borran sus ${p.total} muestras. Los trabajos que ya hiciste con ella se conservan igual y se pueden seguir editando.", "Eliminar",
+            "¿Eliminar «${p.nombre}»?", "Se borra con todo lo que tiene (${if (p.total == 1) "1 muestra" else "${p.total} muestras"}). Los trabajos que ya hiciste con ella se conservan igual y se pueden seguir editando.", "Eliminar",
             {
                 eliminar = null
                 alcance.launch {
@@ -393,7 +393,7 @@ internal fun PantallaPerfil(id: String) {
     if (fuente) PanelFuente(p) { fuente = false }
     if (renombrar) DialogoTexto("Renombrar tipografía", p.nombre, "Nombre", "Renombrar", { v -> renombrar = false; alcance.launch { n.tipografias.renombrar(id, v) } }, { renombrar = false })
     if (eliminar) DialogoConfirmar(
-        "¿Eliminar «${p.nombre}»?", "Se borran sus ${p.total} muestras. Los trabajos que ya hiciste con ella se conservan igual y se pueden seguir editando.", "Eliminar",
+        "¿Eliminar «${p.nombre}»?", "Se borra con todo lo que tiene (${if (p.total == 1) "1 muestra" else "${p.total} muestras"}). Los trabajos que ya hiciste con ella se conservan igual y se pueden seguir editando.", "Eliminar",
         {
             eliminar = false
             nav.atras()

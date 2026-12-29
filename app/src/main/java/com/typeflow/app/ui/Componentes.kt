@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -179,16 +180,20 @@ internal fun BotonIcono(
 }
 
 // ---------------------------------------------------------------- estructura
+/** Un teléfono acostado: hay poco de alto, así que los encabezados y las zonas fijas se encogen para dejarle el lugar al contenido. */
+@Composable
+internal fun pantallaBaja(): Boolean = LocalConfiguration.current.screenHeightDp < 480
+
 /** Encabezado de pantalla. Con [onAtras] es una pantalla interior; sin él, una de las pestañas. */
 @Composable
 internal fun Barra(titulo: String, onAtras: (() -> Unit)? = null, detalle: String? = null, debajo: (@Composable () -> Unit)? = null, acciones: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().background(Tf.c.fondo).windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 60.dp)
+        Modifier.fillMaxWidth().background(Tf.c.fondo).windowInsetsPadding(WindowInsets.statusBars).heightIn(min = if (pantallaBaja()) 48.dp else 60.dp)
             .padding(start = if (onAtras != null) 6.dp else 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onAtras != null) BotonIcono(Iconos.Atras, "Volver", onAtras)
-        Column(Modifier.weight(1f).padding(horizontal = if (onAtras != null) 4.dp else 0.dp, vertical = 8.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = if (onAtras != null) 4.dp else 0.dp, vertical = if (pantallaBaja()) 3.dp else 8.dp)) {
             Text(
                 titulo, style = if (onAtras != null) Tf.t.titulo else Tf.t.titular, color = Tf.c.texto, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }
@@ -254,7 +259,7 @@ internal fun Pie(modifier: Modifier = Modifier, content: @Composable RowScope.()
     Column(modifier.fillMaxWidth().onGloballyPositioned { avisar.pie(yo, it.positionInWindow().y) }.background(Tf.c.superficie)) {
         Raya()
         Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
-            Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = if (pantallaBaja()) 6.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
         }
     }
 }

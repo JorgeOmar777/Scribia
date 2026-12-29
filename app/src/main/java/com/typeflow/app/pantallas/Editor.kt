@@ -393,10 +393,17 @@ private fun ColumnScope.PanelNormal(s: SesionEditor, onInsertar: () -> Unit, onE
             when (s.nivel) { Nivel.RENGLON -> "Toca un renglón para cambiarlo o arrastrarlo."; Nivel.PALABRA -> "Toca una palabra para cambiarla o arrastrarla."; else -> "Toca una letra para cambiarla o arrastrarla." },
             style = Tf.t.nota, color = Tf.c.suave, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 11.dp)
         )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BotonLapiz("Escribir", { s.abrirTeclado() }, Modifier.weight(1f).testTag("abrir_teclado"), Iconos.Teclado)
-            BotonLinea("Agregar texto", onInsertar, Modifier.weight(1f), Iconos.Insertar)
-            if (e.paginas > 1) Paginador(s)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            // en el panel de al lado, o en un teléfono angosto, uno debajo del otro: así se leen completos
+            if (maxWidth < 324.dp) Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                BotonLapiz("Escribir", { s.abrirTeclado() }, Modifier.fillMaxWidth().testTag("abrir_teclado"), Iconos.Teclado)
+                BotonLinea("Agregar texto", onInsertar, Modifier.fillMaxWidth(), Iconos.Insertar)
+                if (e.paginas > 1) Paginador(s)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                BotonLapiz("Escribir", { s.abrirTeclado() }, Modifier.weight(1f).testTag("abrir_teclado"), Iconos.Teclado)
+                BotonLinea("Agregar texto", onInsertar, Modifier.weight(1f), Iconos.Insertar)
+                if (e.paginas > 1) Paginador(s)
+            }
         }
         return
     }
