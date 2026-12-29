@@ -331,6 +331,7 @@ internal fun PantallaPerfil(id: String) {
     var renombrar by remember { mutableStateOf(false) }
     var eliminar by remember { mutableStateOf(false) }
     var elegirReferencia by remember { mutableStateOf(false) }
+    var fuente by remember { mutableStateOf(false) }
     var filtro by rememberSaveable { mutableStateOf<Avance?>(null) }
     val (hechas, total) = Practica.avance(p)
     Column(Modifier.fillMaxSize()) {
@@ -376,7 +377,12 @@ internal fun PantallaPerfil(id: String) {
                             Raya()
                         }
                         Fila("Completar con", { elegirReferencia = true }, detalle = "De aquí salen los signos que falten, y la guía al dibujarlos", dato = n.tipografias.nombreDe(n.tipografias.referencia(p)))
-                        if (p.total > 0) { Raya(); Fila("Comparar", { nav.ir(Pantalla.Comparar, id) }, detalle = "Con otra tipografía o letra por letra, para ver qué conviene corregir") }
+                        if (p.total > 0) {
+                            Raya()
+                            Fila("Comparar", { nav.ir(Pantalla.Comparar, id) }, detalle = "Con otra tipografía o letra por letra, para ver qué conviene corregir")
+                            Raya()
+                            Fila("Usar en otras apps", { fuente = true }, detalle = "Crea un archivo de fuente (.ttf) con tu letra")
+                        }
                     }
                     if (p.esCursiva && p.conteos.keys.any { it.startsWith("union_") || it.startsWith("palabra_") || it.startsWith("frase_") }) Aprendido(p)
                 }
@@ -384,6 +390,7 @@ internal fun PantallaPerfil(id: String) {
         }
     }
     if (elegirReferencia) PanelCompletarCon(p) { elegirReferencia = false }
+    if (fuente) PanelFuente(p) { fuente = false }
     if (renombrar) DialogoTexto("Renombrar tipografía", p.nombre, "Nombre", "Renombrar", { v -> renombrar = false; alcance.launch { n.tipografias.renombrar(id, v) } }, { renombrar = false })
     if (eliminar) DialogoConfirmar(
         "¿Eliminar «${p.nombre}»?", "Se borran sus ${p.total} muestras. Los trabajos que ya hiciste con ella se conservan igual y se pueden seguir editando.", "Eliminar",

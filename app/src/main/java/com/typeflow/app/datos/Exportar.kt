@@ -13,7 +13,9 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.typeflow.app.audio.TextoConTiempos
+import com.typeflow.app.motor.AvancePorPaginas
 import com.typeflow.app.motor.Motor
+import com.typeflow.app.motor.textos
 import com.typeflow.app.nota.CarpetaNota
 import com.typeflow.app.nota.Elemento
 import com.typeflow.app.nota.Figura
@@ -29,6 +31,8 @@ import com.typeflow.app.nota.Pintor
 import com.typeflow.app.nota.Rasgo
 import com.typeflow.app.nota.Svg
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -242,6 +246,25 @@ internal class Exportar(private val context: Context, private val trabajos: Trab
         i.clipData = ClipData.newRawUri(titulo, uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } }
         return Intent.createChooser(i, "Compartir «$titulo»")
     }
+
+    // ------------------------------------------------------------ una tipografía, como archivo de fuente
+    /** [prestados]: signos que la persona no ha escrito y salieron de la letra de «Completar con». [enlazada]: cursiva cuyas letras se tocan. */
+    class Fuente(val archivo: File, val nombre: String, val signos: Int, val formas: Int, val prestados: List<String>, val enlazada: Boolean)
+
+    /** Hace el archivo .ttf en el lugar de lo que se comparte. Si se cancela a la mitad, el motor deja de trabajar en el siguiente signo. */
+    suspend fun crearFuente(tipografia: String, nombre: String, avance: (Int, Int) -> Unit): Fuente {
+        withContext(Dispatchers.IO) { temporales.listFiles()?.filter { it.isFile }?.forEach { it.delete() } }
+        val f = File(temporales, "${nombreArchivo(nombre)}.ttf")
+        val tarea = currentCoroutineContext()[Job]
+        val r = Motor.json("exportar_fuente", tipografia, nombre, f.absolutePath, AvancePorPaginas { i, de -> check(tarea?.isActive != false) { "Se canceló." }; avance(i, de) })
+        return Fuente(f, nombre, r.getInt("signos"), r.getInt("formas"), r.getJSONArray("prestados").textos(), r.getBoolean("enlazada"))
+    }
+
+    suspend fun guardarFuente(x: Fuente): String {
+        aMediaStore(MediaStore.Downloads.EXTERNAL_CONTENT_URI, x.archivo.name, "font/ttf", "Download/Typeflow") { s -> withContext(Dispatchers.IO) { x.archivo.inputStream().use { it.copyTo(s) } } }
+        return "Fuente guardada en Descargas/Typeflow"
+    }
+    fun compartirFuente(x: Fuente): Intent = enviar(x.nombre, listOf(FileProvider.getUriForFile(context, context.packageName + ".archivos", x.archivo)), "font/ttf")
 
     // ------------------------------------------------------------ grabaciones
     suspend fun guardarAudio(a: Audio, f: File) = aMediaStore(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "${nombreArchivo(a.nombre)}.${f.extension}", mimeDe(f), "Download/Typeflow") { s -> withContext(Dispatchers.IO) { f.inputStream().use { it.copyTo(s) } } }

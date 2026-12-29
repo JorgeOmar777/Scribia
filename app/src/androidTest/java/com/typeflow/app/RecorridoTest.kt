@@ -371,6 +371,33 @@ class RecorridoTest {
         captura("36_practicar_letras", 600)
     }
 
+    @Test
+    fun b5_usarLaLetraEnOtrasApps() {
+        for ((nombre, foto) in listOf("Mi molde" to "37_archivo_de_fuente", "Mi cursiva" to "38_archivo_de_fuente_cursiva")) {
+            ir(Pantalla.Perfil, nucleo.tipografias.todas.value.first { it.nombre == nombre }.id)
+            pulsar("Usar en otras apps")
+            regla.esperar("fuente lista", 240) { regla.onAllNodes(hasTestTag("guardar_fuente")).fetchSemanticsNodes().isNotEmpty() }
+            captura(foto, 1200)
+            regla.pulsar(hasTestTag("guardar_fuente"))
+            regla.esperar("guardada") { hay("Fuente guardada en Descargas/Typeflow") }
+        }
+        // lo guardado es una fuente como cualquier otra: Android la abre, conoce sus letras y turna las formas
+        val r = contexto.contentResolver
+        r.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf("_id", "_display_name"), "_display_name LIKE 'Mi%.ttf'", null, "_display_name")!!.use { c ->
+            assertEquals("las dos fuentes", 2, c.count)
+            while (c.moveToNext()) {
+                val f = File(contexto.cacheDir, "prueba_${c.position}.ttf")
+                r.openInputStream(android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0))).use { e -> f.outputStream().use { e!!.copyTo(it) } }
+                val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.createFromFile(f); textSize = 90f }
+                for (x in listOf("a", "ñ", "É", "R", "7", "¿")) assertTrue("${c.getString(1)} tiene «$x»", p.hasGlyph(x))
+                assertTrue("mide lo suyo", p.measureText("mmmm") > p.measureText("iiii") * 1.3f)
+                fun dibujo(t: String, desde: Int) = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).also { b -> android.graphics.Canvas(b).apply { drawColor(-1); translate(-p.measureText(t.substring(0, desde)), 0f); drawTextRun(t, desde, desde + 1, 0, t.length, 40f, 120f, false, p) } }
+                assertTrue("dos letras seguidas no salen iguales", diferenciaMedia(dibujo("aaaa", 1), dibujo("aaaa", 2)) > 0.3f)
+                f.delete()
+            }
+        }
+    }
+
     // ------------------------------------------------------------ matemáticas
     @Test
     fun c1_simbolosPropiosYCalculo() {

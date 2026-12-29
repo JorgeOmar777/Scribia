@@ -333,6 +333,21 @@ def ejemplo_animado(tipografia_json: str, texto: str, tinta: str, calculo: bool 
         return _js({"png": base64.b64encode(png).decode("ascii"), "w": w, "h": h, "base": round(float(renglones[0].base) - y0, 1), "pluma": round(float(I.radio_px(conf["tinta"], 1.0)) * 2, 2), "camino": camino})
 
 
+def exportar_fuente(tipografia_json: str, nombre: str, ruta: str, avance=None) -> str:
+    """Convierte una tipografía en un archivo de fuente (.ttf) que se puede usar fuera de la app. Devuelve qué lleva.
+
+    avance: objeto con alAvanzar(signos hechos, total); si lanza un error, se detiene y no queda ningún archivo.
+    """
+    import fuente
+
+    with _CANDADO:
+        datos, resumen = fuente.construir(json.loads(tipografia_json), nombre, avance.alAvanzar if avance is not None else None)
+        parcial = Path(str(ruta) + ".parcial")
+        parcial.write_bytes(datos)
+        parcial.replace(ruta)
+        return _js(dict(resumen, bytes=len(datos)))
+
+
 def vista_estilo(modo: str, texto: str, config_json: str, ancho: int = 900, alto: int = 420) -> bytes:
     """JPEG de la parte de arriba de una hoja escrita con esa configuración: hoja, márgenes, letra y tinta reales."""
     with _CANDADO:

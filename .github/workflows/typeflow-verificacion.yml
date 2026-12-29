@@ -26,12 +26,13 @@ jobs:
           python-version: "3.12"
       - name: Probar con las mismas versiones que lleva el teléfono
         run: |
-          python -m pip install -q numpy==1.26.2 Pillow==11.0.0 opencv-python-headless==4.10.0.84
+          python -m pip install -q numpy==1.26.2 Pillow==11.0.0 opencv-python-headless==4.10.0.84 fonttools==4.60.1
           python -m compileall -q app/src/main/python
           tools/compilar_nativo.sh
           python tools/test_python_core.py
           python tools/test_teclado.py
           python tools/test_letras.py
+          python tools/test_fuente.py
 
   android:
     name: Compilar Android y pruebas locales
