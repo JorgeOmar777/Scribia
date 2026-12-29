@@ -1,0 +1,29 @@
+name: Revisar la firma (temporal)
+on:
+  push:
+    branches: [prueba-firma]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  firma:
+    name: La llave de siempre sigue guardada
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        id: llave
+        with:
+          path: ~/.android/debug.keystore
+          key: typeflow-firma-pruebas-v1
+      - name: Comparar con la app publicada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "FIRMA en la caché: ${{ steps.llave.outputs.cache-hit }}"
+          [ -f ~/.android/debug.keystore ] && keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep -E "SHA256:|until|SHA-256" | sed 's/^/LLAVE /'
+          gh release download typeflow-latest -R "$GITHUB_REPOSITORY" -p app-debug.apk
+          B=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$B/apksigner" verify --print-certs app-debug.apk | sed 's/^/APK /'
+          ls "$ANDROID_HOME/ndk" | sed 's/^/NDK /'
+          ls "$ANDROID_HOME/cmake" | sed 's/^/CMAKE /'
+          gh cache list -R "$GITHUB_REPOSITORY" --limit 80 | cut -c1-150 | sed 's/^/CACHE /' || true
