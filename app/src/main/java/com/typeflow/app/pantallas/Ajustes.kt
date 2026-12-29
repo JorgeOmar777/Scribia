@@ -97,6 +97,8 @@ internal fun PantallaAjustes() {
             )
             Seccion("Acerca de", Modifier.padding(top = 20.dp, bottom = 6.dp))
             Grupo {
+                Fila("Ver la guía otra vez", { nav.ir(Pantalla.Guia, "", "ajustes") }, icono = Iconos.Practicar, detalle = "Un recorrido corto por lo principal, para probarlo")
+                Raya()
                 Fila("Versión", null, dato = BuildConfig.VERSION_NAME)
                 Raya()
                 Fila("Licencias", { nav.ir(Pantalla.Licencias) }, icono = Iconos.Info)

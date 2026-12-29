@@ -12,7 +12,7 @@ internal enum class Pantalla {
     Inicio, Trabajos, Crear, MiLetra, Ajustes,
     CrearTexto, CrearCalculo, HojaNueva, Escritura, Documento, Editor, Escanear, Escaneos, VerEscaneo,
     Tipografias, NuevaTipografia, Perfil, LetrasDeFoto, Comparar, PracticarLetras, PracticarMate, Captura, FormatoRespuesta,
-    Fondos, FondoDigital, FondoFoto, Notas, Nota, Audio, Papelera, Licencias;
+    Fondos, FondoDigital, FondoFoto, Notas, Nota, Audio, Papelera, Licencias, Guia;
 
     companion object {
         val PESTANAS = listOf(Inicio, Trabajos, Crear, MiLetra, Ajustes)
@@ -72,13 +72,14 @@ internal class Navegador(val pila: SnapshotStateList<Destino>) {
     }
 }
 
+/** [conGuia]: la primera vez que se abre la app, la guía sale delante del inicio. */
 @Composable
-internal fun recordarNavegador(): Navegador = rememberSaveable(
+internal fun recordarNavegador(conGuia: Boolean = false): Navegador = rememberSaveable(
     saver = listSaver(
         save = { n -> n.pila.flatMap { listOf(it.pantalla.name, it.dato, it.extra, it.visita.toString()) } },
         restore = { l -> Navegador(mutableStateListOf<Destino>().apply { l.chunked(4).forEach { (p, d, e, v) -> add(Destino(Pantalla.valueOf(p), d, e, v.toInt())) } }) }
     )
-) { Navegador(mutableStateListOf(Destino(Pantalla.Inicio))) }
+) { Navegador(mutableStateListOf(Destino(Pantalla.Inicio)).apply { if (conGuia) add(Destino(Pantalla.Guia, visita = 1)) }) }
 
 internal val LocalNavegador = staticCompositionLocalOf<Navegador> { error("Sin navegador") }
 

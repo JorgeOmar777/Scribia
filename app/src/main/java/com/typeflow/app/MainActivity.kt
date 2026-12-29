@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import com.typeflow.app.audio.Grabadora
 import com.typeflow.app.audio.Transcrita
 import com.typeflow.app.pantallas.FranjaGrabando
+import com.typeflow.app.pantallas.GUIA_VISTA
 import com.typeflow.app.pantallas.PantallaAjustes
 import com.typeflow.app.pantallas.PantallaAudio
 import com.typeflow.app.pantallas.PantallaBiblioteca
@@ -85,6 +86,7 @@ import com.typeflow.app.pantallas.PantallaFondoDigital
 import com.typeflow.app.pantallas.PantallaFondoFoto
 import com.typeflow.app.pantallas.PantallaFondos
 import com.typeflow.app.pantallas.PantallaFormato
+import com.typeflow.app.pantallas.PantallaGuia
 import com.typeflow.app.pantallas.PantallaHojaNueva
 import com.typeflow.app.pantallas.PantallaInicio
 import com.typeflow.app.pantallas.PantallaLetrasDeFoto
@@ -131,7 +133,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val tema by nucleo.ajustes.tema.collectAsState()
             TemaTypeflow(tema) {
-                CompositionLocalProvider(LocalNucleo provides nucleo) { Aplicacion(recordarNavegador().also { navegador = it }) }
+                CompositionLocalProvider(LocalNucleo provides nucleo) { Aplicacion(recordarNavegador(conGuia = nucleo.ajustes.dato(GUIA_VISTA, "").isEmpty()).also { navegador = it }) }
             }
         }
     }
@@ -247,6 +249,7 @@ private fun Contenido(d: Destino) {
         Pantalla.Audio -> PantallaAudio(d.dato.toLong())
         Pantalla.Papelera -> PantallaPapelera()
         Pantalla.Licencias -> PantallaLicencias()
+        Pantalla.Guia -> PantallaGuia(desdeAjustes = d.extra == "ajustes")
     }
 }
 

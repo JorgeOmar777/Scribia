@@ -77,6 +77,8 @@ internal class Nucleo(private val app: Application) {
     private val raiz = File(app.filesDir, "typeflow")
     private val base = Base.abrir(app)
     /** Muestras ya pintadas. La carpeta lleva la fecha de instalación: con otra versión del motor se pintan de nuevo. */
+    /** Para lo que solo hace falta un momento. Android puede vaciarla cuando quiera. */
+    val temporal = File(app.cacheDir, "temporal").apply { mkdirs() }
     private val vistas = File(app.cacheDir, "vistas/" + app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime)
 
     val ajustes = Ajustes(app)

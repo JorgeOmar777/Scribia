@@ -199,8 +199,7 @@ internal fun Presentacion(n: Nucleo) {
                 avance.snapTo(0f); lapiz.snapTo(0f)
                 a = e to hecho
                 lapiz.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
-                // unos 330 px por segundo: el paso de una mano sin prisa
-                avance.animateTo(1f, tween((hecho.total / 0.33f).toInt().coerceIn(900, 4200), easing = LinearEasing))
+                avance.animateTo(1f, tween(duracion(hecho), easing = LinearEasing))
                 lapiz.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
                 coroutineScope {
                     // la siguiente se va preparando mientras se lee esta
@@ -221,28 +220,9 @@ internal fun Presentacion(n: Nucleo) {
             Modifier.fillMaxWidth().height(RENGLON * 2 + 20.dp).border(1.dp, Tf.c.linea.copy(alpha = 0.6f)).semantics { contentDescription = "${e.dicho}. $pie" }
                 .toque { if (!quieto) { cual = (cual + 1) % ejemplos.size; salto++ } }, RENGLON, MARGEN
         ) {
-            val mina = a?.first?.let { Color(n.tinta(it.tinta).color) } ?: Color.Unspecified
-            Canvas(Modifier.fillMaxSize()) {
-                val s = a?.second ?: return@Canvas
-                val x0 = (MARGEN + 14.dp).toPx()
-                val k = min(RENGLON.toPx() / 62f, (size.width - x0 - 16.dp.toPx()) / s.imagen.width)
-                val y0 = RENGLON.toPx() * 2 - s.base * k - 2.dp.toPx()
-                if (avance.value >= 1f) {
-                    withTransform({ translate(x0, y0); scale(k, k, Offset.Zero) }) { drawImage(s.imagen, alpha = visible.value) }
-                    // el lápiz se levanta y se va por donde vino
-                    if (lapiz.value > 0f) { val (p, _) = s.hasta(s.total, camino); clipRect { dibujarLapiz(Offset(x0 + p.x * k, y0 + p.y * k), mina, a?.first?.tinta?.startsWith("grafito") == true, 0f, lapiz.value) } }
-                    return@Canvas
-                }
-                val (p, alza) = s.hasta(avance.value * s.total, camino)
-                withTransform({ translate(x0, y0); scale(k, k, Offset.Zero) }) {
-                    // solo se ve la parte de la escritura por donde ya pasó la punta
-                    drawIntoCanvas { it.saveLayer(Rect(0f, 0f, s.imagen.width.toFloat(), s.imagen.height.toFloat()), Paint().apply { alpha = visible.value }) }
-                    if (avance.value > 0f) drawPath(camino, Color.Black, style = Stroke(s.pluma * 2.1f + 3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    drawImage(s.imagen, blendMode = BlendMode.SrcIn)
-                    drawIntoCanvas { it.restore() }
-                }
-                clipRect { dibujarLapiz(Offset(x0 + p.x * k, y0 + p.y * k), mina, a?.first?.tinta?.startsWith("grafito") == true, alza, lapiz.value) }
-            }
+            val f = a?.first
+            val mina = f?.let { Color(n.tinta(it.tinta).color) } ?: Color.Unspecified
+            Canvas(Modifier.fillMaxSize()) { a?.second?.let { pintarEscrito(it, camino, mina, f?.tinta?.startsWith("grafito") == true, avance.value, lapiz.value, visible.value) } }
         }
         Row(Modifier.fillMaxWidth().clickable { nav.ir(Pantalla.Tipografias) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             AnimatedContent(pie, Modifier.weight(1f), label = "con qué", transitionSpec = { fadeIn(tween(if (quieto) 0 else 260, if (quieto) 0 else 120)) togetherWith fadeOut(tween(if (quieto) 0 else 140)) }) {
@@ -255,6 +235,54 @@ internal fun Presentacion(n: Nucleo) {
 
 private val RENGLON = 46.dp
 private val MARGEN = 44.dp
+
+/** Una frase apoyada en la segunda raya, hasta donde va la punta, con el lápiz encima. */
+private fun DrawScope.pintarEscrito(s: Escrito, camino: Path, mina: Color, madera: Boolean, avance: Float, lapiz: Float, visible: Float) {
+    val x0 = (MARGEN + 14.dp).toPx()
+    val k = min(RENGLON.toPx() / 62f, (size.width - x0 - 16.dp.toPx()) / s.imagen.width)
+    val y0 = RENGLON.toPx() * 2 - s.base * k - 2.dp.toPx()
+    val (p, alza) = s.hasta(avance * s.total, camino)
+    withTransform({ translate(x0, y0); scale(k, k, Offset.Zero) }) {
+        if (avance >= 1f) drawImage(s.imagen, alpha = visible)
+        else {
+            // solo se ve la parte de la escritura por donde ya pasó la punta
+            drawIntoCanvas { it.saveLayer(Rect(0f, 0f, s.imagen.width.toFloat(), s.imagen.height.toFloat()), Paint().apply { alpha = visible }) }
+            if (avance > 0f) drawPath(camino, Color.Black, style = Stroke(s.pluma * 2.1f + 3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawImage(s.imagen, blendMode = BlendMode.SrcIn)
+            drawIntoCanvas { it.restore() }
+        }
+    }
+    // al terminar, el lápiz se levanta y se va por donde vino
+    if (lapiz > 0f) clipRect { dibujarLapiz(Offset(x0 + p.x * k, y0 + p.y * k), mina, madera, if (avance >= 1f) 0f else alza, lapiz) }
+}
+
+/** Cuánto tarda en escribirse: unos 330 px por segundo, el paso de una mano sin prisa. */
+private fun duracion(s: Escrito) = (s.total / 0.33f).toInt().coerceIn(900, 4200)
+
+/** Una frase en un pedazo de cuaderno. Cada vez que cambia, un lápiz la vuelve a escribir. */
+@Composable
+internal fun FraseQueSeEscribe(n: Nucleo, f: Frase, modifier: Modifier = Modifier) {
+    val quieto = LocalSinAnimacion.current
+    var a by remember { mutableStateOf<Pair<Frase, Escrito>?>(null) }
+    val avance = remember { Animatable(0f) }
+    val lapiz = remember { Animatable(0f) }
+    val camino = remember { Path() }
+    LaunchedEffect(f) {
+        val s = Escrito.de(n, f) ?: return@LaunchedEffect
+        avance.snapTo(if (quieto) 1f else 0f); lapiz.snapTo(0f)
+        a = f to s
+        if (quieto) return@LaunchedEffect
+        lapiz.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
+        avance.animateTo(1f, tween(duracion(s), easing = LinearEasing))
+        lapiz.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
+    }
+    val pie = conQue(n, f)
+    Papel(modifier.fillMaxWidth().height(RENGLON * 2 + 20.dp).semantics { contentDescription = "${f.dicho}. $pie" }, RENGLON, MARGEN) {
+        val g = a?.first
+        val mina = g?.let { Color(n.tinta(it.tinta).color) } ?: Color.Unspecified
+        Canvas(Modifier.fillMaxSize()) { a?.second?.let { pintarEscrito(it, camino, mina, g?.tinta?.startsWith("grafito") == true, avance.value, lapiz.value, 1f) } }
+    }
+}
 
 @Composable
 private fun conQue(n: Nucleo, e: Frase): String {

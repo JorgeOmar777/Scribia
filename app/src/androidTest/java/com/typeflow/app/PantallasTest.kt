@@ -63,6 +63,11 @@ class PantallasTest {
         regla.captura("11c_editor_avanzado", 900)
         val alto = regla.onNodeWithTag("hoja").fetchSemanticsNode().size.height / contexto.resources.displayMetrics.density
         check(alto >= 150f) { "A la hoja solo le quedan $alto dp" }
+        ver("11d_teclado", Pantalla.Editor, texto.id.toString(), "teclado", 3000)
+        regla.pulsar(hasContentDescription("Seleccionar")); regla.pulsar(hasText("Palabra"))
+        regla.captura("11e_teclado_seleccion", 700)
+        val conTeclas = regla.onNodeWithTag("hoja").fetchSemanticsNode().size.height / contexto.resources.displayMetrics.density
+        check(conTeclas >= 120f) { "Con el teclado abierto a la hoja solo le quedan $conTeclas dp" }
         ver("12_tipografias", Pantalla.Tipografias, espera = 2500)
         ver("13_perfil", Pantalla.Perfil, molde.id, espera = 2500)
         ver("14_captura", Pantalla.Captura, molde.id, "upper_R")
@@ -72,6 +77,7 @@ class PantallasTest {
         ver("18_fondo_digital", Pantalla.FondoDigital, "copia:rayas", espera = 2500)
         ver("19_escaneos", Pantalla.Escaneos)
         ver("20_nueva_tipografia", Pantalla.NuevaTipografia)
+        ver("20b_guia", Pantalla.Guia, "", "ajustes", 2500)
         (trabajos.firstOrNull { it.titulo == "Nota exportada" } ?: trabajos.firstOrNull { it.tipo == Tipo.NOTA })?.let {
             ver("21_nota", Pantalla.Nota, it.id.toString(), espera = 2500)
             regla.pulsar(hasContentDescription("Insertar")); regla.captura("21b_nota_insertar", 900)

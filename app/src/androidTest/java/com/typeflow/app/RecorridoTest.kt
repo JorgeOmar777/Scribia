@@ -14,17 +14,20 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.typeflow.app.datos.Estilo
@@ -96,6 +99,55 @@ class RecorridoTest {
         throw AssertionError("No está la palabra «$texto»")
     }
     private fun centro(o: JSONObject): Pair<Float, Float> { val q: JSONArray = o.getJSONArray("q"); return ((q.getDouble(0) + q.getDouble(2)) / 2).toFloat() to ((q.getDouble(1) + q.getDouble(5)) / 2).toFloat() }
+
+    // ------------------------------------------------------------ la primera vez
+    @Test
+    fun a0_guiaInicial() {
+        regla.esperar("guía") { hay("Lo que escribes sale a mano") }
+        captura("00a_guia_letra", 2500)
+        pulsarIcono("Azul")
+        captura("00b_guia_letra_azul", 1200)
+        pulsarBoton("siguiente_guia")
+        regla.esperar("teclear") { hay("Tecleas y aparece en la hoja") }
+        for (c in "ana") regla.onNodeWithTag("guia_$c").performClick()
+        regla.esperar("lo tecleado") { regla.onNodeWithTag("hoja_guia").fetchSemanticsNode().config[SemanticsProperties.ContentDescription] == listOf("Ana") }
+        captura("00c_guia_teclado", 1200)
+        pulsarBoton("siguiente_guia")
+        regla.esperar("tu letra") { hay("Enséñale tu letra") && regla.onAllNodesWithTag("lienzo_guia").fetchSemanticsNodes().isNotEmpty() }
+        regla.dibujarEnPractica(regla.onNodeWithTag("lienzo_guia"), Practica.ejercicio(Perfil.MOLDE, "lower_a")!!, Mano(5), 92.dp)
+        // con esa sola «a» el motor ya escribe una frase
+        regla.esperar("escrito con esa letra", 40) { regla.onAllNodesWithTag("con_tu_letra").fetchSemanticsNodes().isNotEmpty() }
+        captura("00d_guia_tu_letra", 900)
+        pulsarBoton("siguiente_guia")
+        regla.esperar("cuaderno") { hay("Un cuaderno para tus clases") }
+        regla.pausa(500)
+        regla.onNodeWithTag("garabato").performTouchInput {
+            down(Offset(width * .2f, height * .5f)); for (i in 1..40) moveTo(Offset(width * (.2f + i * .015f), height * (.5f + .22f * kotlin.math.sin(i * .5f))), 10); up()
+        }
+        regla.esperar("garabato") { regla.onAllNodes(hasText("Deshacer") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        captura("00e_guia_notas", 700)
+        pulsarBoton("siguiente_guia")
+        regla.esperar("nada se pierde") { hay("Nada se pierde") }
+        regla.pausa(700)
+        val de = regla.onNodeWithTag("hoja_que_se_arrastra").fetchSemanticsNode().boundsInRoot.center
+        val a = regla.onNodeWithTag("carpeta_guia").fetchSemanticsNode().boundsInRoot.center
+        regla.onRoot().performTouchInput { down(de); for (i in 1..16) moveTo(de + (a - de) * (i / 16f), 16) }
+        captura("00f_guia_arrastrando", 200)
+        regla.onRoot().performTouchInput { up() }
+        regla.esperar("guardada") { hay("1 elemento") }
+        captura("00g_guia_guardada", 500)
+        pulsarBoton("siguiente_guia")
+        regla.esperar("inicio") { hay("Crear texto") }
+        // no vuelve a salir sola, y se puede consultar cuando se quiera
+        regla.activityRule.scenario.recreate()
+        regla.esperar("inicio otra vez") { hay("Crear texto") }
+        assertFalse(hay("Lo que escribes sale a mano"))
+        ir(Pantalla.Ajustes)
+        pulsar("Ver la guía otra vez")
+        regla.esperar("guía desde ajustes") { hay("Lo que escribes sale a mano") }
+        pulsarBoton("saltar_guia")
+        regla.esperar("de vuelta en ajustes") { hay("Acerca de") }
+    }
 
     // ------------------------------------------------------------ escribir
     @Test

@@ -169,12 +169,12 @@ internal fun practicarTodo(id: String, estilo: String, mano: Mano, cuales: (Ejer
 }
 
 /** Dibuja con el dedo sobre la hoja de práctica siguiendo el modelo, con el pulso de [mano]. */
-internal fun Regla.dibujarEnPractica(lienzo: SemanticsNodeInteraction, e: Ejercicio, mano: Mano) {
+internal fun Regla.dibujarEnPractica(lienzo: SemanticsNodeInteraction, e: Ejercicio, mano: Mano, tope: androidx.compose.ui.unit.Dp = ALTO_PRACTICA) {
     val modelo = runBlocking { modeloDe(e) }
     val copia = mano.copia(modelo)
     lienzo.performTouchInput {
         val ancho = cajaDe(modelo)!!.x1
-        val hoja = HojaPractica.paraSigno(ancho, width.toFloat(), height.toFloat(), ALTO_PRACTICA.toPx())
+        val hoja = HojaPractica.paraSigno(ancho, width.toFloat(), height.toFloat(), tope.toPx())
         for (t in copia) trazar(hoja.aLienzo(t))
     }
 }
