@@ -246,9 +246,14 @@ def resumen_escena_json(escena: str) -> str:
 
 
 # ------------------------------------------------------------------ vistas previas (sin papel)
-def _png_transparente(trs, sems, lados, ident, forma, origen=(0, 0)) -> bytes:
-    """Escritura suelta sobre transparente, para tarjetas y vistas en vivo."""
-    cob, color = I.material(trs, sems, lados, ident, forma, origen, 5)
+def _png_transparente(trs, sems, lados, ident, forma, origen=(0, 0), k=1.0) -> bytes:
+    """Escritura suelta sobre transparente, para tarjetas y vistas en vivo. k: puntos de la pantalla por punto de la hoja; se traza
+    a esa medida, no se estira."""
+    k = float(np.clip(k, 0.5, 5.0))
+    if k != 1.0:
+        trs = [np.concatenate([t[:, :2] * k, t[:, 2:]], axis=1).astype(np.float32) for t in trs]
+        forma, origen = tuple(max(1, int(round(v * k))) for v in forma), tuple(int(round(v * k)) for v in origen)
+    cob, color = I.material(trs, sems, lados, ident, forma, origen, 5, k)
     out = np.empty(forma + (4,), np.uint8)
     out[..., :3] = np.clip(color, 0, 255)
     out[..., 3] = np.clip(cob * 255, 0, 255)
@@ -284,8 +289,8 @@ def muestra_tipografia(tipografia_json: str, texto: str, tinta: str = "tinta:neg
         return _png_transparente(trs, sems, lados, conf["tinta"], (int(c[3]) - o[1] + 8, int(c[2]) - o[0] + 8), o)
 
 
-def tira_escrita(tipografia_json: str, texto: str, tinta: str, ancho: int, renglones: int = 1) -> bytes:
-    """PNG transparente para poner sobre papel rayado: cada renglón mide 62 px y la letra se apoya en la raya.
+def tira_escrita(tipografia_json: str, texto: str, tinta: str, ancho: int, renglones: int = 1, k: float = 1.0) -> bytes:
+    """PNG transparente para poner sobre papel rayado: cada renglón mide 62 px (por k) y la letra se apoya en la raya.
 
     b"" si la tipografía todavía no tiene letras. Lo que no cabe en `renglones` no se dibuja.
     """
@@ -296,13 +301,14 @@ def tira_escrita(tipografia_json: str, texto: str, tinta: str, ancho: int, rengl
         if e.g.propia and not any(k.startswith(("lower_", "upper_")) for k in e.g.m):
             return b""
         r = e.renderizar(texto)[0][:int(renglones)]
-        return _png_transparente(*_trazos_de(r), conf["tinta"], (62 * int(renglones) + 22, int(ancho)))
+        return _png_transparente(*_trazos_de(r), conf["tinta"], (62 * int(renglones) + 22, int(ancho)), k=k)
 
 
-def ejemplo_animado(tipografia_json: str, texto: str, tinta: str, calculo: bool = False) -> str:
+def ejemplo_animado(tipografia_json: str, texto: str, tinta: str, calculo: bool = False, k: float = 1.0) -> str:
     """Una frase para la presentación: su imagen terminada y el camino que siguió la punta al escribirla.
 
-    El camino va en píxeles de la imagen, un arreglo por trazo; `base` es la altura de la raya donde se apoya la letra.
+    Las medidas (w, h, base y el camino, un arreglo por trazo) van en puntos de la hoja; la imagen tiene k por cada uno.
+    `base` es la altura de la raya donde se apoya la letra.
     """
     with _CANDADO:
         conf = W.preparar({"tipografia": json.loads(tipografia_json), "tinta": tinta, "fondo": "blanca", "semilla": 12})
@@ -319,7 +325,7 @@ def ejemplo_animado(tipografia_json: str, texto: str, tinta: str, calculo: bool 
         if c is None:
             return "{}"
         x0, y0, w, h = int(c[0]) - 4, int(c[1]) - 4, int(c[2] - c[0]) + 9, int(c[3] - c[1]) + 9
-        png = _png_transparente(trs, sems, lados, conf["tinta"], (h, w), (x0, y0))
+        png = _png_transparente(trs, sems, lados, conf["tinta"], (h, w), (x0, y0), k)
         camino = []
         for t in trs:
             if len(t):
@@ -357,7 +363,7 @@ def vista_estilo(modo: str, texto: str, config_json: str, ancho: int = 900, alto
         return _jpeg(Image.fromarray(pintor.pintar(esc, 0, k, (0, 0, int(ancho), int(min(alto, H0 * k))))), 90)
 
 
-def vista_calculo(texto: str, config_json: str) -> bytes:
+def vista_calculo(texto: str, config_json: str, k: float = 1.0) -> bytes:
     """PNG transparente del cálculo tal como se escribirá; se usa mientras la persona teclea."""
     if not (texto or "").strip():
         return b""
@@ -373,7 +379,7 @@ def vista_calculo(texto: str, config_json: str) -> bytes:
         if q is None:
             return b""
         o = (int(q[0]) - 6, int(q[1]) - 6)
-        return _png_transparente(trs, sems, lados, c["tinta"], (int(q[3]) - o[1] + 12, int(q[2]) - o[0] + 12), o)
+        return _png_transparente(trs, sems, lados, c["tinta"], (int(q[3]) - o[1] + 12, int(q[2]) - o[0] + 12), o, k)
 
 
 def _ejemplo(texto, config_json):
@@ -391,11 +397,11 @@ def ejemplo_respuesta_json(texto: str, config_json: str) -> str:
         return _js({"ancho": round(c.w, 1), "alto": round(c.h, 1), "xh": round(r.xh, 2), "margen": 14})
 
 
-def ejemplo_respuesta(texto: str, config_json: str) -> bytes:
+def ejemplo_respuesta(texto: str, config_json: str, k: float = 1.0) -> bytes:
     """PNG transparente del ejemplo con 14 px libres por lado: su caja coincide con la que usa el motor."""
     with _CANDADO:
         r, c = _ejemplo(texto, config_json)
-        return _png_transparente(*_trazos_de([r.a_renglon(c, 0, c.base)]), r.config["tinta"], (int(c.h) + 28, int(c.w) + 28), (-14, -14))
+        return _png_transparente(*_trazos_de([r.a_renglon(c, 0, c.base)]), r.config["tinta"], (int(c.h) + 28, int(c.w) + 28), (-14, -14), k)
 
 
 def muestra_tinta(ident: str, ancho: int = 300, alto: int = 130) -> bytes:

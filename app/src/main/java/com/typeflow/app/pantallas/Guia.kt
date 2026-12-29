@@ -234,9 +234,10 @@ private fun PruebaTeclado(n: Nucleo) {
         com.typeflow.app.ui.Papel(Modifier.fillMaxWidth().height(44.dp * 2 + 16.dp).border(1.dp, Tf.c.linea.copy(alpha = 0.6f)).testTag("hoja_guia").semantics { contentDescription = texto.ifEmpty { "Hoja vacía" } }, 44.dp, 44.dp) {
             BoxWithConstraints(Modifier.fillMaxSize().padding(start = 56.dp, end = 10.dp)) {
                 val px = (maxWidth.value * 62f / 44f).toInt().coerceAtLeast(120)
-                val b by produceState<android.graphics.Bitmap?>(null, texto, letra, px) { value = if (texto.isBlank()) null else runCatching { Motor.imagen("tira_escrita", refAJson(n, letra), texto, "tinta:negro", px, 2) }.getOrNull() ?: value }
+                val k = with(LocalDensity.current) { nitidez(44.dp) }
+                val b by produceState<android.graphics.Bitmap?>(null, texto, letra, px) { value = if (texto.isBlank()) null else runCatching { Motor.imagen("tira_escrita", refAJson(n, letra), texto, "tinta:negro", px, 2, k) }.getOrNull() ?: value }
                 val im = b
-                if (im != null) Image(im.asImageBitmap(), null, Modifier.width(44.dp * (im.width / 62f)).height(44.dp * (im.height / 62f)), contentScale = ContentScale.FillBounds)
+                if (im != null) Image(im.asImageBitmap(), null, Modifier.width(44.dp * (im.width / (62f * k))).height(44.dp * (im.height / (62f * k))), contentScale = ContentScale.FillBounds)
                 else if (texto.isEmpty()) Text("Tu nombre…", style = Tf.t.cuerpo, color = Color(0xFF8A919C), modifier = Modifier.padding(top = 17.dp))
             }
         }
@@ -261,14 +262,14 @@ private fun PruebaTeclado(n: Nucleo) {
 
 // ---------------------------------------------------------------- 3: la letra de la persona
 /** Una tipografía de un solo signo, en la carpeta temporal: basta para que el motor escriba con esa «a» de verdad. */
-private suspend fun conEsaLetra(n: Nucleo, a: List<Trazo>, base: String, px: Int): android.graphics.Bitmap? = runCatching {
+private suspend fun conEsaLetra(n: Nucleo, a: List<Trazo>, base: String, px: Int, k: Float): android.graphics.Bitmap? = runCatching {
     val c = File(n.temporal, "guia_letra")
     withContext(Dispatchers.IO) {
         File(c, "muestras").mkdirs()
         File(c, "perfil.json").writeText(JSONObject().put("version", 1).put("id", "guia").put("nombre", "guia").put("estilo", "molde").put("config", JSONObject().put("conectada", false)).put("conteos", JSONObject().put("lower_a", 1)).toString())
         File(c, "muestras/lower_a.json").writeText(JSONObject().put("clave", "lower_a").put("muestras", JSONArray().put(Muestra("g", a, hecha = 1L).aJson())).toString())
     }
-    Motor.imagen("tira_escrita", JSONObject().put("tipo", "propia").put("ruta", c.absolutePath).put("respaldo", base).toString(), "la casa blanca", "grafito:2B", px, 1)
+    Motor.imagen("tira_escrita", JSONObject().put("tipo", "propia").put("ruta", c.absolutePath).put("respaldo", base).toString(), "la casa blanca", "grafito:2B", px, 1, k)
 }.getOrNull()
 
 @Composable
@@ -298,8 +299,9 @@ private fun PruebaTipografia(n: Nucleo) {
             com.typeflow.app.ui.Papel(Modifier.fillMaxWidth().height(58.dp).clip(Pieza).border(1.dp, Tf.c.linea, Pieza), 46.dp) {
                 BoxWithConstraints(Modifier.fillMaxSize().padding(start = 16.dp)) {
                     val px = (maxWidth.value * 62f / 46f).toInt().coerceAtLeast(120)
-                    val b by produceState<android.graphics.Bitmap?>(null, trazos, px) { if (trazos.isNotEmpty() && incluidas.isNotEmpty()) value = conEsaLetra(n, trazos, incluidas.first(), px) ?: value }
-                    b?.let { Image(it.asImageBitmap(), "la casa blanca, con tu letra a", Modifier.width(46.dp * (it.width / 62f)).height(46.dp * (it.height / 62f)).testTag("con_tu_letra"), contentScale = ContentScale.FillBounds) }
+                    val k = with(d) { nitidez(46.dp) }
+                    val b by produceState<android.graphics.Bitmap?>(null, trazos, px) { if (trazos.isNotEmpty() && incluidas.isNotEmpty()) value = conEsaLetra(n, trazos, incluidas.first(), px, k) ?: value }
+                    b?.let { Image(it.asImageBitmap(), "la casa blanca, con tu letra a", Modifier.width(46.dp * (it.width / (62f * k))).height(46.dp * (it.height / (62f * k))).testTag("con_tu_letra"), contentScale = ContentScale.FillBounds) }
                 }
             }
         }

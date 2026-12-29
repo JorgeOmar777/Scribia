@@ -344,7 +344,7 @@ private fun VistaCalculo(texto: String, estilo: Estilo, alto: Dp) {
         val tramo = texto.trimEnd().lines().takeLast(3).joinToString("\n")
         runCatching {
             val conf = n.trabajos.configuracion(estilo.copy(fondo = "blanca", margenes = null), File(""), congelar = false).put("semilla", 5)
-            Motor.imagen("vista_calculo", tramo, conf.toString())
+            Motor.imagen("vista_calculo", tramo, conf.toString(), 2.5f)
         }.getOrNull()?.let { vista = it }
     }
     AnimatedVisibility(vista != null && alto >= 54.dp) {

@@ -49,8 +49,10 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -79,7 +81,7 @@ import kotlin.math.sin
 internal data class Frase(val texto: String, val letra: RefTipografia, val tinta: String, val calculo: Boolean = false, val dicho: String = texto)
 
 /** Un ejemplo ya escrito por el motor: su imagen terminada y el camino que siguió la punta. */
-internal class Escrito(val imagen: ImageBitmap, val base: Float, val pluma: Float, private val trazos: List<FloatArray>) {
+internal class Escrito(val imagen: ImageBitmap, val ancho: Int, val alto: Int, val base: Float, val pluma: Float, private val trazos: List<FloatArray>) {
     /** Dónde empieza y termina cada trazo, contando también lo que tarda la mano en pasar de uno a otro. */
     private val desde = FloatArray(trazos.size)
     private val largo = FloatArray(trazos.size)
@@ -131,14 +133,14 @@ internal class Escrito(val imagen: ImageBitmap, val base: Float, val pluma: Floa
     companion object {
         private const val SALTO = 0.55f
 
-        suspend fun de(n: Nucleo, e: Frase): Escrito? = runCatching {
-            val o = JSONObject(Motor.texto("ejemplo_animado", refAJson(n, e.letra), e.texto, e.tinta, e.calculo))
+        suspend fun de(n: Nucleo, e: Frase, nitidez: Float): Escrito? = runCatching {
+            val o = JSONObject(Motor.texto("ejemplo_animado", refAJson(n, e.letra), e.texto, e.tinta, e.calculo, nitidez))
             if (!o.has("png")) return null
             withContext(Dispatchers.Default) {
                 val b = Base64.decode(o.getString("png"), Base64.DEFAULT)
                 val c = o.getJSONArray("camino")
                 Escrito(
-                    BitmapFactory.decodeByteArray(b, 0, b.size).asImageBitmap(), o.getDouble("base").toFloat(), o.getDouble("pluma").toFloat(),
+                    BitmapFactory.decodeByteArray(b, 0, b.size).asImageBitmap(), o.getInt("w"), o.getInt("h"), o.getDouble("base").toFloat(), o.getDouble("pluma").toFloat(),
                     (0 until c.length()).map { i -> c.getJSONArray(i).let { t -> FloatArray(t.length()) { k -> t.getDouble(k).toFloat() } } }.filter { it.size >= 2 }
                 ).takeIf { it.trazos.isNotEmpty() }
             }
@@ -183,11 +185,12 @@ internal fun Presentacion(n: Nucleo) {
     val lapiz = remember { Animatable(0f) }
     val visible = remember { Animatable(1f) }
     val ciclo = LocalLifecycleOwner.current.lifecycle
+    val nitidez = with(LocalDensity.current) { nitidez(RENGLON) }
     LaunchedEffect(ejemplos, salto, quieto) {
         // solo se mueve mientras se está viendo
         ciclo.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var fallas = 0
-            suspend fun escrito(e: Frase): Escrito? = memoria[e] ?: Escrito.de(n, e)?.also { memoria[e] = it }
+            suspend fun escrito(e: Frase): Escrito? = memoria[e] ?: Escrito.de(n, e, nitidez)?.also { memoria[e] = it }
             while (true) {
                 val e = ejemplos[cual % ejemplos.size]
                 val hecho = escrito(e)
@@ -239,16 +242,17 @@ private val MARGEN = 44.dp
 /** Una frase apoyada en la segunda raya, hasta donde va la punta, con el lápiz encima. */
 private fun DrawScope.pintarEscrito(s: Escrito, camino: Path, mina: Color, madera: Boolean, avance: Float, lapiz: Float, visible: Float) {
     val x0 = (MARGEN + 14.dp).toPx()
-    val k = min(RENGLON.toPx() / 62f, (size.width - x0 - 16.dp.toPx()) / s.imagen.width)
+    val k = min(RENGLON.toPx() / 62f, (size.width - x0 - 16.dp.toPx()) / s.ancho)
+    val todo = IntSize(s.ancho, s.alto)
     val y0 = RENGLON.toPx() * 2 - s.base * k - 2.dp.toPx()
     val (p, alza) = s.hasta(avance * s.total, camino)
     withTransform({ translate(x0, y0); scale(k, k, Offset.Zero) }) {
-        if (avance >= 1f) drawImage(s.imagen, alpha = visible)
+        if (avance >= 1f) drawImage(s.imagen, dstSize = todo, alpha = visible)
         else {
             // solo se ve la parte de la escritura por donde ya pasó la punta
-            drawIntoCanvas { it.saveLayer(Rect(0f, 0f, s.imagen.width.toFloat(), s.imagen.height.toFloat()), Paint().apply { alpha = visible }) }
+            drawIntoCanvas { it.saveLayer(Rect(0f, 0f, s.ancho.toFloat(), s.alto.toFloat()), Paint().apply { alpha = visible }) }
             if (avance > 0f) drawPath(camino, Color.Black, style = Stroke(s.pluma * 2.1f + 3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawImage(s.imagen, blendMode = BlendMode.SrcIn)
+            drawImage(s.imagen, dstSize = todo, blendMode = BlendMode.SrcIn)
             drawIntoCanvas { it.restore() }
         }
     }
@@ -267,8 +271,9 @@ internal fun FraseQueSeEscribe(n: Nucleo, f: Frase, modifier: Modifier = Modifie
     val avance = remember { Animatable(0f) }
     val lapiz = remember { Animatable(0f) }
     val camino = remember { Path() }
+    val nitidez = with(LocalDensity.current) { nitidez(RENGLON) }
     LaunchedEffect(f) {
-        val s = Escrito.de(n, f) ?: return@LaunchedEffect
+        val s = Escrito.de(n, f, nitidez) ?: return@LaunchedEffect
         avance.snapTo(if (quieto) 1f else 0f); lapiz.snapTo(0f)
         a = f to s
         if (quieto) return@LaunchedEffect

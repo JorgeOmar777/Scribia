@@ -398,6 +398,56 @@ class RecorridoTest {
         }
     }
 
+    /** Una hoja escrita con otra letra, como la vería la cámara: luz dispareja, un poco girada y con el grano del sensor. */
+    private fun hojaFotografiada(texto: String): Bitmap {
+        val t = runBlocking { Motor.imagen("tira_escrita", JSONObject().put("tipo", "incluida").put("nombre", "Jorge").toString(), texto, "tinta:negro", 900, texto.lines().size, 1.6f) }!!
+        val b = Bitmap.createBitmap(t.width + 160, t.height + 160, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        val w = b.width.toFloat(); val h = b.height.toFloat()
+        c.drawRect(0f, 0f, w, h, android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, w, h, 0xFFEEEAE2.toInt(), 0xFFC4BEB4.toInt(), android.graphics.Shader.TileMode.CLAMP) })
+        c.rotate(1.2f, w / 2, h / 2)
+        c.drawBitmap(t, 80f, 80f, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        val azar = kotlin.random.Random(4); val px = IntArray(b.width * b.height)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        for (i in px.indices) { val d = azar.nextInt(-6, 7); val p = px[i]; px[i] = android.graphics.Color.rgb(((p shr 16 and 255) + d).coerceIn(0, 255), ((p shr 8 and 255) + d).coerceIn(0, 255), ((p and 255) + d).coerceIn(0, 255)) }
+        b.setPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return b
+    }
+
+    @Test
+    fun b6_letrasDesdeUnaFoto() {
+        val p = runBlocking { nucleo.tipografias.crear("De una foto", Perfil.MOLDE, 3) }
+        ir(Pantalla.LetrasDeFoto, p.id)
+        captura("39_letras_de_foto", 700)
+        val s = nucleo.letrasDeFotos(p.id)
+        val dice = "a a a b b b d d d e e e\nA A A B B B D D D E E E\nR R R 2 2 2 5 5 5 7 7"
+        val foto = hojaFotografiada(dice)
+        regla.runOnIdle { s.leer(foto, "") }                 // sin decirle qué dice
+        regla.esperar("foto leída", 120) { s.hojas.value.single().estado == com.typeflow.app.foto.LetrasDeFotos.Estado.Lista }
+        val espera = dice.filter { !it.isWhitespace() }
+        val leido = s.signos.value.joinToString("") { it.ch }
+        assertEquals("una pieza por letra: $leido", espera.length, leido.length)
+        val bien = espera.indices.count { espera[it] == leido[it] }
+        assertTrue("reconoce $bien de ${espera.length}: $leido", bien >= espera.length - 3)
+        captura("39b_letras_encontradas", 900)
+        // una que esté mal se corrige tocándola; aquí se corrigen todas las que hagan falta
+        regla.runOnIdle { s.signos.value.forEachIndexed { i, x -> if (x.ch != espera[i].toString() || x.dudoso) s.corregir(x, espera[i].toString()) } }
+        regla.esperar("todo revisado") { hay("Agregar ${espera.length}") }
+        pulsarBoton("agregar_letras")
+        regla.esperar("agregadas", 60) { nucleo.tipografias.buscar(p.id)!!.total == espera.length }
+        val lleno = nucleo.tipografias.buscar(p.id)!!
+        assertEquals("mayúsculas y minúsculas no se mezclan", listOf(3, 3, 3, 2), listOf("lower_a", "upper_A", "upper_R", "digit_7").map { lleno.conteos[it] })
+        assertFalse("no está completa: le faltan signos", com.typeflow.app.pantallas.Practica.terminada(lleno))
+        assertEquals("lo que falta del 7", 1, com.typeflow.app.pantallas.Practica.faltan(lleno).first { it.first.clave == "digit_7" }.second)
+        // ya se puede escribir con ella, y lo que falta sale de «Completar con»
+        val (t, avisos) = generar(Tipo.TEXTO, "Beba de A a R en 25", Estilo(tipografia = RefTipografia(true, p.id), tinta = "tinta:negro"))
+        assertEquals("solo se presta la «n»", listOf("n"), avisos.prestados)
+        ir(Pantalla.Perfil, p.id)
+        captura("39c_perfil_de_foto", 1500)
+        runBlocking { nucleo.trabajos.eliminar(t.id); nucleo.tipografias.eliminar(p.id) }
+        assertTrue("las fotos no se guardan", contexto.cacheDir.listFiles().orEmpty().none { it.name.startsWith("letras_") && it.walk().any { f -> f.extension == "jpg" } })
+    }
+
     // ------------------------------------------------------------ matemáticas
     @Test
     fun c1_simbolosPropiosYCalculo() {

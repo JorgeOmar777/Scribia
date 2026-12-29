@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -73,6 +74,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 internal fun PantallaInicio() {
@@ -151,6 +153,9 @@ internal fun PantallaInicio() {
 
 private fun avanceLetras(p: List<Perfil>): String? = p.maxByOrNull { it.modificado }?.let { "${it.nombre}: ${Practica.avance(it).first} de ${Practica.avance(it).second}" }
 
+/** A qué medida pintar la escritura para que cada punto suyo sea un punto de la pantalla: estirada se vería borrosa. Un renglón de la hoja mide 62. */
+internal fun androidx.compose.ui.unit.Density.nitidez(renglon: Dp): Float = (renglon.toPx() / 62f * 20f).roundToInt() / 20f
+
 /** Escritura real del motor sobre papel rayado; el texto se apoya exactamente en las rayas. */
 @Composable
 internal fun TiraEscrita(
@@ -160,15 +165,15 @@ internal fun TiraEscrita(
     Papel(modifier.fillMaxWidth().height(renglon * renglones + 14.dp).semantics { contentDescription = texto }, renglon, margen) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(start = margen + 12.dp, end = 8.dp)) {
             val px = (maxWidth.value * 62f / renglon.value).toInt().coerceAtLeast(120)
+            val k = with(LocalDensity.current) { nitidez(renglon) }
             val estado by produceState<Pair<Boolean, android.graphics.Bitmap?>>(false to null, tipografia, tinta, px, firma, texto) {
-                val clave = "tira|${comoJson ?: tipografia.aTexto()}|$tinta|$px|$firma|$texto|$renglones"
-                val pintar = suspend { Motor.imagen("tira_escrita", comoJson ?: refAJson(n, tipografia), texto, tinta, px, renglones) }
+                val clave = "tira|${comoJson ?: tipografia.aTexto()}|$tinta|$px|$firma|$texto|$renglones|$k"
+                val pintar = suspend { Motor.imagen("tira_escrita", comoJson ?: refAJson(n, tipografia), texto, tinta, px, renglones, k) }
                 value = true to if (guardar) n.imagenGuardada(clave, pintar) else n.imagen(clave, pintar)
             }
             val b = estado.second
             if (b != null) {
-                val alto = renglon * (b.height / 62f)
-                Image(b.asImageBitmap(), null, Modifier.width(renglon * (b.width / 62f)).height(alto), contentScale = ContentScale.FillBounds, alignment = Alignment.TopStart)
+                Image(b.asImageBitmap(), null, Modifier.width(renglon * (b.width / (62f * k))).height(renglon * (b.height / (62f * k))), contentScale = ContentScale.FillBounds, alignment = Alignment.TopStart)
             } else if (estado.first && vacio != null) {
                 Text(vacio, style = Tf.t.nota, color = Tf.c.tenue.copy(alpha = 0.9f), modifier = Modifier.padding(top = 9.dp))
             }

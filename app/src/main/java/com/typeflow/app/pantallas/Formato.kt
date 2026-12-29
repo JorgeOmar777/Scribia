@@ -68,6 +68,9 @@ private val PRUEBAS = listOf("x = \\resultado{7}", "x = \\resultado{\\frac{a + b
 
 private val SaverDiseno = Saver<DisenoMarca, String>(save = { it.aJson().toString() }, restore = { DisenoMarca.deJson(it) })
 
+/** El ejemplo se ve varias veces más grande que en la hoja: se pinta ya a ese tamaño. */
+private const val NITIDO = 3f
+
 private class Ejemplo(val imagen: Bitmap?, val ancho: Float, val alto: Float, val xh: Float, val margen: Float)
 
 /** Dibujar cómo se subraya o se encierra una respuesta. El mismo dibujo se adapta a cualquier resultado. */
@@ -85,7 +88,7 @@ internal fun PantallaFormato() {
         value = runCatching {
             val conf = n.trabajos.configuracion(estilo.copy(formato = Formato.NORMAL, fondo = "blanca", margenes = null), File(""), congelar = false).put("semilla", 5).toString()
             val m = Motor.json("ejemplo_respuesta_json", EJEMPLO, conf)
-            Ejemplo(Motor.imagen("ejemplo_respuesta", EJEMPLO, conf), m.getDouble("ancho").toFloat(), m.getDouble("alto").toFloat(), m.getDouble("xh").toFloat(), m.getDouble("margen").toFloat())
+            Ejemplo(Motor.imagen("ejemplo_respuesta", EJEMPLO, conf, NITIDO), m.getDouble("ancho").toFloat(), m.getDouble("alto").toFloat(), m.getDouble("xh").toFloat(), m.getDouble("margen").toFloat())
         }.getOrNull()
     }
 
@@ -136,7 +139,7 @@ private fun Lienzo(ejemplo: Ejemplo?, d: DisenoMarca, ayuda: String, modifier: M
         val caja = remember(e, w, h) { Caja((w - e.ancho * k) / 2, (h - e.alto * k) / 2, (w + e.ancho * k) / 2, (h + e.alto * k) / 2) }
         Canvas(Modifier.fillMaxSize()) {
             e.imagen?.let { im ->
-                drawImage(im.asImageBitmap(), dstOffset = IntOffset((caja.x0 - e.margen * k).roundToInt(), (caja.y0 - e.margen * k).roundToInt()), dstSize = IntSize((im.width * k).roundToInt(), (im.height * k).roundToInt()))
+                drawImage(im.asImageBitmap(), dstOffset = IntOffset((caja.x0 - e.margen * k).roundToInt(), (caja.y0 - e.margen * k).roundToInt()), dstSize = IntSize((im.width * k / NITIDO).roundToInt(), (im.height * k / NITIDO).roundToInt()))
             }
         }
         AndroidView(
@@ -165,7 +168,7 @@ private fun Pruebas(formato: String, d: DisenoMarca) {
         runCatching {
             val conf = n.trabajos.configuracion(estilo.copy(formato = formato, fondo = "blanca", margenes = null), File(""), congelar = false).put("semilla", 5)
             conf.getJSONObject("mate").put(if (formato == Formato.SUBRAYADA) "subrayado" else "recuadro", JSONObject(d.aJson().toString()))
-            PRUEBAS.map { Motor.imagen("vista_calculo", it, conf.toString()) }
+            PRUEBAS.map { Motor.imagen("vista_calculo", it, conf.toString(), 2f) }
         }.getOrNull()?.let { vistas = it }
     }
     Row(Modifier.fillMaxWidth().clip(Pieza).background(Tf.c.papel).border(1.dp, Tf.c.linea, Pieza).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
