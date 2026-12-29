@@ -26,6 +26,7 @@ jobs:
       - name: Armar las dos versiones
         run: |
           git -C vieja log -1 --format='publicada: %h %s'
+          cp nueva/tools/HacerCopiaTest.kt.txt vieja/app/src/androidTest/java/com/typeflow/app/HacerCopiaTest.kt
           (cd vieja && gradle --no-daemon -q -PtypeflowAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest)
           (cd nueva && gradle --no-daemon -q -PtypeflowAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest)
       - name: Activar la aceleración del emulador
@@ -33,7 +34,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Actualizar encima, como lo hará el teléfono
+      - name: Instalar la nueva junto a la anterior y traer la copia
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

@@ -1,0 +1,16 @@
+package com.typeflow.app
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** La copia que hace la versión publicada desde Ajustes → Guardar una copia. */
+@RunWith(AndroidJUnit4::class)
+class HacerCopiaTest {
+    @Test
+    fun copia() {
+        esperarMotor()
+        runBlocking { java.io.File(contexto.filesDir, "copia.zip").outputStream().use { nucleo.respaldo.escribir(it) } }
+    }
+}

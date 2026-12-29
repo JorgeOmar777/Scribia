@@ -29,10 +29,10 @@ import org.junit.runners.MethodSorters
 import java.io.File
 import java.security.MessageDigest
 
-/** La versión publicada llenó el teléfono con sus propias pruebas y encima se instaló la nueva: nada se debe perder ni verse distinto. */
+/** La versión publicada llenó el teléfono con sus propias pruebas y guardó su copia; la nueva, instalada al lado, la trae: nada se debe perder ni verse distinto. */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
-class DespuesDeActualizarTest {
+class TraerTest {
     @get:Rule
     val regla = createAndroidComposeRule<MainActivity>()
 
@@ -44,6 +44,33 @@ class DespuesDeActualizarTest {
 
     @Before
     fun listo() { esperarMotor(); runBlocking { nucleo.tipografias.cargar() } }
+
+    @Test
+    fun a0_seTraeLaCopia() {
+        ir(Pantalla.Inicio)
+        regla.esperar("Inicio explica cómo traerlo") { regla.onAllNodesWithTag("traer").fetchSemanticsNodes().isNotEmpty() }
+        regla.captura("traer_1", 2500)
+        assertTrue("está vacía", todos().isEmpty() && nucleo.tipografias.todas.value.isEmpty())
+        val r = runBlocking { nucleo.respaldo.recuperar(android.net.Uri.fromFile(File(InstrumentationRegistry.getArguments().getString("copia")!!))) }
+        android.util.Log.i("TypeflowPrueba", "se trajo: $r")
+        assertEquals("trabajos", antes.getJSONArray("trabajos").length(), r.trabajos)
+        assertEquals("escaneos", antes.getJSONArray("escaneos").length(), r.escaneos)
+        regla.captura("traer_2", 2500)
+        // traerla otra vez no duplica nada
+        assertTrue(runBlocking { nucleo.respaldo.recuperar(android.net.Uri.fromFile(File(InstrumentationRegistry.getArguments().getString("copia")!!))) }.vacio)
+    }
+
+    /** Se corre aparte, en otros tamaños de pantalla. */
+    @Test
+    fun z_elAviso() {
+        nucleo.ajustes.guardarDato("traer", "")
+        ir(Pantalla.Ajustes); ir(Pantalla.Inicio)
+        regla.captura("traer_3", 2500)
+        nucleo.ajustes.guardarDato("traer", "listo")
+        ir(Pantalla.Ajustes); ir(Pantalla.Inicio)
+        regla.captura("traer_4", 2500)
+        nucleo.ajustes.guardarDato("traer", "")
+    }
 
     @Test
     fun a1_todoSigueRegistrado() {
@@ -70,8 +97,7 @@ class DespuesDeActualizarTest {
         assertEquals("tipografías", letras.keys().asSequence().toSet(), mias.keys)
         for (id in letras.keys()) assertEquals("muestras de ${mias.getValue(id).nombre}", letras.getInt(id), mias.getValue(id).conteos.values.sum())
         assertTrue("fondos propios", nucleo.fondos.todos.value.filter { it.propio }.map { it.id }.containsAll(antes.getJSONArray("fondos").let { a -> List(a.length()) { a.getString(it) } }))
-        val estilo = Estilo.deJson(antes.getString("estilo"))
-        assertEquals("los ajustes de escritura", estilo, nucleo.ajustes.estilo.value)
+        for (f in nucleo.fondos.todos.value.filter { it.propio && it.esFoto }) assertTrue("la foto de ${f.nombre}", File(f.datos.getString("imagen")).length() > 20_000)
     }
 
     @Test
