@@ -1,0 +1,36 @@
+D/AndroidRuntime( 3042): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 3042): Using default boot image
+I/AndroidRuntime( 3042): Leaving lock profiling enabled
+D/AndroidRuntime( 3042): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 3057): newApplication com.typeflow.app.TypeflowApp
+I/TypeflowPrueba( 3057): se trajo: Resumen(tipografias=3, fondos=2, trabajos=8, escaneos=2, audios=0)
+I/TypeflowPrueba( 3057): antes había 8 trabajos: texto «Tarea de biología», texto «El murciélago voló sobre la montaña…», texto «Hola, ¿cómo estás? Mi nombre es Jorge y…», calculo «1) x = (-b ± √(b² - 4ac))/2a», calculo «A = (8 · 5)/2 = 20 cm²», texto «Apuntes de la clase de hoy. La letra sigue…», nota «Notas de la junta», texto «Exportación de prueba»
+I/TypeflowPrueba( 3057): sin nada detrás: 0; de esos siguen a la vista 0
+I/TypeflowPrueba( 3057): «Exportación de prueba», página 1: diferencia 0.8931364
+I/TypeflowPrueba( 3057): «Exportación de prueba», página 2: diferencia 0.7692364
+I/TypeflowPrueba( 3057): «Apuntes de la clase de hoy. La letra sigue…», página 1: diferencia 0.144864
+I/TypeflowPrueba( 3057): «A = (8 · 5)/2 = 20 cm²», página 1: diferencia 0.7000545
+I/TypeflowPrueba( 3057): «1) x = (-b ± √(b² - 4ac))/2a», página 1: diferencia 0.73459893
+I/TypeflowPrueba( 3057): «Hola, ¿cómo estás? Mi nombre es Jorge y…», página 1: diferencia 0.6813316
+I/TypeflowPrueba( 3057): «El murciélago voló sobre la montaña…», página 1: diferencia 0.66741925
+I/TypeflowPrueba( 3057): «Tarea de biología», página 1: diferencia 0.67504466
+I/TypeflowPrueba( 3057): nota «Notas de la junta»: [26, 0] elementos, diferencia 0.67530185
+I/AndroidRuntime( 3042): VM exiting with result code 0.
+D/AndroidRuntime( 3197): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 3197): Using default boot image
+I/AndroidRuntime( 3197): Leaving lock profiling enabled
+D/AndroidRuntime( 3197): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 3212): newApplication com.typeflow.app.TypeflowApp
+I/AndroidRuntime( 3197): VM exiting with result code 0.
+D/AndroidRuntime( 3306): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 3306): Using default boot image
+I/AndroidRuntime( 3306): Leaving lock profiling enabled
+D/AndroidRuntime( 3306): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 3321): newApplication com.typeflow.app.TypeflowApp
+I/AndroidRuntime( 3306): VM exiting with result code 0.
+D/AndroidRuntime( 3440): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+I/AndroidRuntime( 3440): Using default boot image
+I/AndroidRuntime( 3440): Leaving lock profiling enabled
+D/AndroidRuntime( 3440): Calling main entry com.android.commands.am.Am
+I/AndroidJUnitRunner( 3461): newApplication com.typeflow.app.TypeflowApp
+I/AndroidRuntime( 3440): VM exiting with result code 0.
