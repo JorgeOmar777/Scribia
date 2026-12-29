@@ -18,6 +18,7 @@ import numpy as np
 import trazos as T
 
 VERSION = 2
+PEGADO = 2                       # Renglon.sigue: continúa una palabra que no cupo entera en el de arriba
 
 
 @dataclass
@@ -28,9 +29,14 @@ class Letra:
     tinta: str | None = None     # None = la tinta de la hoja
     clase: str = "letra"         # letra | union (enlace de cursiva) | marca (rayas, raíces, recuadros) | libre
     esc: float = 1.0             # cuánto la agrandó o achicó la persona
+    _caja: tuple = field(default=None, repr=False, compare=False)       # (trazos medidos, cuántos, caja sin margen, grosor)
 
     def copia(self):
-        return Letra(self.ch, list(self.trazos), self.sem, self.tinta, self.clase, self.esc)
+        q = Letra(self.ch, list(self.trazos), self.sem, self.tinta, self.clase, self.esc)
+        c = self._caja
+        if c is not None and c[0] is self.trazos:
+            q._caja = (q.trazos, *c[1:])
+        return q
 
 
 @dataclass
@@ -54,7 +60,7 @@ class Renglon:
     clase: str = "texto"         # texto | calculo | libre
     dx: float = 0.0              # cuánto lo movió la persona (para «Restablecer»)
     dy: float = 0.0
-    sigue: bool | None = None    # continúa el párrafo del renglón de arriba. None: documento de antes, se deduce
+    sigue: int | None = None     # ¿continúa el párrafo del renglón de arriba? 0, 1 o PEGADO. None: documento de antes, se deduce
 
     def copia(self):
         return Renglon(self.texto, [p.copia() for p in self.palabras], self.base, self.x, self.cuerpo,
@@ -87,7 +93,13 @@ class Escena:
 
 # ------------------------------------------------------------------ cajas
 def caja_letra(l: Letra, margen: float = 2.6):
-    return T.caja(l.trazos, margen)
+    """Se mide una vez: mientras la letra no cambie de trazos, su caja es la misma."""
+    c = l._caja
+    if c is None or c[0] is not l.trazos or c[1] != len(l.trazos):
+        g = max((float(t[:, 3].max()) for t in l.trazos if len(t)), default=1.0)
+        c = l._caja = (l.trazos, len(l.trazos), T.caja(l.trazos), max(g, 1.0))
+    b, m = c[2], margen * c[3]
+    return None if b is None else (b[0] - m, b[1] - m, b[2] + m, b[3] + m)
 
 
 def unir_cajas(cajas):
@@ -107,7 +119,14 @@ def caja_renglon(r: Renglon):
 
 def mover_letra(l: Letra, dx, dy):
     # en pasos de 1/64 px, que es lo que se guarda: la hoja editada y la reabierta son idénticas
-    l.trazos = T.mover(l.trazos, round(float(dx) * 64) / 64, round(float(dy) * 64) / 64)
+    dx, dy = round(float(dx) * 64) / 64, round(float(dy) * 64) / 64
+    if not dx and not dy:
+        return
+    c, medida = l._caja, l._caja is not None and l._caja[0] is l.trazos and l._caja[1] == len(l.trazos)
+    l.trazos = T.mover(l.trazos, dx, dy)
+    if medida and c[2] is not None:
+        b = c[2]
+        l._caja = (l.trazos, c[1], (b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy), c[3])
 
 
 # ------------------------------------------------------------------ guardar / cargar
@@ -147,7 +166,7 @@ def guardar_escena(escena: Escena, ruta) -> None:
             e = {"t": r.texto, "b": round(r.base, 2), "x": round(r.x, 2), "z": round(r.cuerpo, 4), "k": r.clase,
                  "dx": round(r.dx, 2), "dy": round(r.dy, 2), "p": pp}
             if r.sigue is not None:
-                e["g"] = bool(r.sigue)
+                e["g"] = int(r.sigue)
             rr.append(e)
         paginas.append({"semilla": int(pag.semilla), "renglones": rr})
     meta = {"version": VERSION, "ancho": escena.ancho, "alto": escena.alto, "fondo": escena.fondo, "tinta": escena.tinta,

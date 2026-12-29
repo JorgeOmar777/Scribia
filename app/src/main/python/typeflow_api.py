@@ -25,6 +25,7 @@ import matematicas as M
 import nativo as N
 import perfiles as P
 import pintor
+import teclado as Te
 import tinta as I
 import trazos as T
 
@@ -375,6 +376,7 @@ PENDIENTE = "pendiente"          # marca de que las imágenes de las páginas es
 class _Sesion:
     modelo: Ed.ModeloEdicion | None = None
     ruta: Path | None = None
+    teclado = None                     # teclado.Teclado sobre el mismo modelo, si se ha escrito en esta sesión
     numero = 0
 
 
@@ -397,13 +399,23 @@ def editor_abrir(escena: str) -> str:
         ruta = Path(escena)
         if not ruta.is_file():
             raise FileNotFoundError("No se encontró el documento editable de esta hoja.")
-        _Sesion.modelo, _Sesion.ruta = Ed.ModeloEdicion(_cargar_escena(ruta)), ruta
+        _Sesion.modelo, _Sesion.ruta, _Sesion.teclado = Ed.ModeloEdicion(_cargar_escena(ruta)), ruta, None
         _Sesion.numero += 1
         # la última vez se guardó lo escrito, pero la app se cerró antes de volver a pintar las páginas
-        atrasada = (ruta.parent / PENDIENTE).exists()
-        if atrasada:
-            _m().tocadas, _m().guardada = set(range(_m().n_paginas)), True
-        return _js(dict(_m().estado(0), sesion=_Sesion.numero, atrasada=atrasada))
+        atrasadas = _atrasadas(ruta.parent, _m().n_paginas)
+        if atrasadas:
+            _m().tocadas, _m().guardada = set(atrasadas), True
+        return _js(dict(_m().estado(0), sesion=_Sesion.numero, atrasadas=atrasadas))
+
+
+def _atrasadas(carpeta: Path, total: int) -> list:
+    """Las páginas cuya imagen se quedó atrás de lo escrito."""
+    try:
+        return sorted(q for q in json.loads((carpeta / PENDIENTE).read_text() or "[]") if q < total) or list(range(total))
+    except FileNotFoundError:
+        return []
+    except ValueError:                 # marca de una versión anterior, sin lista
+        return list(range(total))
 
 
 def editor_estado(p: int) -> str:
@@ -528,34 +540,57 @@ def editor_restablecer(p) -> str:
         return _cambio(p, _m().restablecer(int(p)))
 
 
+def _texto_de(m) -> str:
+    """Lo que dice el documento. Los renglones de un mismo párrafo van seguidos: así se puede volver a usar en otro."""
+    if m.escena.modo != "texto":
+        return "\n".join(r.texto for q in m.escena.paginas for r in q.renglones)
+    return _Sesion.teclado.texto() if _Sesion.teclado is not None and _Sesion.teclado.m is m else Te.Teclado(m).texto()
+
+
+def _guardar_documento(m, ruta: Path) -> str:
+    _guardar_escena(m.escena, ruta)
+    carpeta = ruta.parent
+    for q in sorted(m.tocadas):
+        if q < len(m.escena.paginas):
+            _guardar_pagina(m.escena, q, carpeta)
+    rutas = []
+    for i in range(len(m.escena.paginas)):
+        r = carpeta / f"pagina_{i + 1}.jpg"
+        rutas.append(str(r) if r.is_file() else _guardar_pagina(m.escena, i, carpeta))
+    for r in carpeta.glob("pagina_*.jpg"):                     # hojas que ya no existen
+        if str(r) not in rutas:
+            r.unlink(missing_ok=True)
+    m.tocadas.clear()
+    m.guardada = True
+    (carpeta / PENDIENTE).unlink(missing_ok=True)
+    return _js(dict(json.loads(_resultado(m.escena, carpeta, rutas)), texto=_texto_de(m)))
+
+
 def editor_guardar() -> str:
     """Guarda la escena y vuelve a pintar solo las páginas que cambiaron. La sesión sigue abierta."""
     with _CANDADO:
-        m, ruta = _m(), _Sesion.ruta
-        _guardar_escena(m.escena, ruta)
-        carpeta = ruta.parent
-        for q in sorted(m.tocadas):
-            if q < len(m.escena.paginas):
-                _guardar_pagina(m.escena, q, carpeta)
-        rutas = []
-        for i in range(len(m.escena.paginas)):
-            r = carpeta / f"pagina_{i + 1}.jpg"
-            rutas.append(str(r) if r.is_file() else _guardar_pagina(m.escena, i, carpeta))
-        m.tocadas.clear()
-        m.guardada = True
-        (carpeta / PENDIENTE).unlink(missing_ok=True)
-        texto = "\n".join(r.texto for q in m.escena.paginas for r in q.renglones)
-        d = json.loads(_resultado(m.escena, carpeta, rutas))
-        return _js(dict(d, texto=texto))
+        return _guardar_documento(_m(), _Sesion.ruta)
 
 
-def editor_guardar_rapido() -> None:
+def editor_guardar_rapido() -> str:
     """Guarda lo escrito sin volver a pintar las páginas: tarda milisegundos y puede hacerse a cada pausa."""
     with _CANDADO:
         m, ruta = _m(), _Sesion.ruta
         if m.tocadas:
-            (ruta.parent / PENDIENTE).touch()
+            (ruta.parent / PENDIENTE).write_text(json.dumps(sorted(m.tocadas | set(_atrasadas(ruta.parent, m.n_paginas)))))
             _guardar_escena(m.escena, ruta)
+        return _texto_de(m)
+
+
+def repintar(escena: str) -> str:
+    """Pone al día las imágenes de un documento que se guardó mientras la app se cerraba. Vacío si no hacía falta."""
+    with _CANDADO:
+        ruta = Path(escena)
+        if not (ruta.parent / PENDIENTE).exists() or _Sesion.ruta == ruta:
+            return "{}"
+        m = Ed.ModeloEdicion(_cargar_escena(ruta))
+        m.tocadas = set(_atrasadas(ruta.parent, m.n_paginas))
+        return _guardar_documento(m, ruta)
 
 
 def editor_descartar() -> str:
@@ -563,6 +598,7 @@ def editor_descartar() -> str:
     with _CANDADO:
         m = _m()
         m.descartar()
+        _Sesion.teclado = None
         return editor_guardar() if m.guardada else _js({})
 
 
@@ -570,7 +606,72 @@ def editor_cerrar(sesion: int = 0) -> None:
     """Suelta la hoja abierta. Con número de sesión, no cierra una que se abrió después."""
     with _CANDADO:
         if not sesion or int(sesion) == _Sesion.numero:
-            _Sesion.modelo = _Sesion.ruta = None
+            _Sesion.modelo = _Sesion.ruta = _Sesion.teclado = None
+
+
+# ------------------------------------------------------------------ teclado integrado
+def documento_nuevo(config_json: str, carpeta: str) -> str:
+    """Un documento con una hoja en blanco, para escribirlo con el teclado."""
+    with _CANDADO:
+        esc = W.en_blanco(json.loads(config_json or "{}"))
+        destino = Path(carpeta)
+        _limpiar(destino)
+        _guardar_escena(esc, destino / "escena.npz")
+        return _resultado(esc, destino, [_guardar_pagina(esc, 0, destino)])
+
+
+def teclado_abrir(p: int = 0, x: float = -1.0, y: float = -1.0) -> str:
+    """Pone el cursor donde se tocó o, sin punto, después de lo último que se escribió."""
+    with _CANDADO:
+        m = _m()
+        if _Sesion.teclado is None or _Sesion.teclado.m is not m:
+            _Sesion.teclado = Te.Teclado(m)
+        t = _Sesion.teclado
+        return _js(dict(t.hacer([["final"]] if float(x) < 0 else [["tocar", int(p), float(x), float(y)]]), util=t.util()))
+
+
+def teclado_hacer(ordenes: str) -> str:
+    """ordenes: [[nombre, argumento...], ...]; ver Teclado.hacer."""
+    with _CANDADO:
+        return _js(_Sesion.teclado.hacer(json.loads(ordenes)))
+
+
+def teclado_copiar() -> str:
+    with _CANDADO:
+        return _Sesion.teclado.seleccionado()
+
+
+def teclado_cerrar() -> str:
+    """Se guarda el teclado: se van los renglones donde solo estuvo el cursor."""
+    with _CANDADO:
+        t = _Sesion.teclado
+        if t is None:
+            return _js({"vacio": False})
+        t.limpiar_vacios()
+        t.cursor = t.ancla = None
+        return _js({"vacio": not any(r.letras() for q in t.escena.paginas for r in q.renglones)})
+
+
+def teclas_json(tipografia_json: str, signos: str) -> str:
+    """Cómo se ve cada tecla con esa letra: {signo: {w, y0, y1, p: 1 si es prestado, t: [[x, y, ...], ...]}}, con la altura de una
+    mayúscula = 100 y la línea base en 0. Lo que esa tipografía no puede escribir no aparece."""
+    with _CANDADO:
+        g = P.abrir(json.loads(tipografia_json))
+        g.prestados = set()
+        a, sale = W.random.Random(3), {}
+        for ch in signos:
+            antes = len(g.prestados)
+            m = g.caracter(ch, a)
+            if m is None:
+                continue
+            k = 100.0 / g.cap
+            ts = [T.remuestrear(t, 5.0 / k)[:, :2] for t in m.trazos if len(t)]
+            x0 = min(float(t[:, 0].min()) for t in ts)
+            pts = [np.column_stack([(t[:, 0] - x0) * k, (t[:, 1] - m.base) * k]) for t in ts]
+            c = np.concatenate(pts)
+            sale[ch] = {"w": round(float(c[:, 0].max()), 1), "y0": round(float(c[:, 1].min()), 1), "y1": round(float(c[:, 1].max()), 1), "p": int(len(g.prestados) > antes),
+                        "t": [[round(float(v), 1) for v in t.ravel()] for t in pts]}
+        return _js(sale)
 
 
 # ------------------------------------------------------------------ Free Notes

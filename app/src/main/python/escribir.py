@@ -279,7 +279,7 @@ class Escritor:
         a = self.a
         util = float(a["ancho"]) - float(a["izq"]) - float(a["der"])
         sep, piso = float(a["interlineado"]), float(a["alto"]) - float(a["inf"])
-        paginas, estado = [], {"r": [], "y": float(a["primera"]), "sigue": False}
+        paginas, estado = [], {"r": [], "y": float(a["primera"]), "sigue": 0}
         self.truncado = False
 
         def cerrar():
@@ -293,7 +293,7 @@ class Escritor:
             if estado["y"] > piso:
                 cerrar()
 
-        def escribir(linea):
+        def escribir(linea, sigue=1):
             while linea and linea[-1] is None:
                 linea.pop()
             if linea:
@@ -301,10 +301,10 @@ class Escritor:
                 if r is not None:
                     r.sigue = estado["sigue"]
                     estado["r"].append(r)
-            estado["sigue"] = True             # hasta que termine el párrafo, lo que venga lo continúa
+            estado["sigue"] = sigue            # hasta que termine el párrafo, lo que venga lo continúa
         try:
             for parrafo in texto.split("\n"):
-                linea, ancho, estado["sigue"] = [], 0.0, False
+                linea, ancho, estado["sigue"] = [], 0.0, 0
                 for pal in parrafo.replace("\t", "    ").split(" "):
                     if pal == "":
                         if linea or ancho:
@@ -321,7 +321,7 @@ class Escritor:
                             linea, ancho = [], 0.0
                         corte = max(1, sum(1 for f in pz.fines if f <= util))
                         corte = min(corte, len(pal) - 1)
-                        escribir([self.palabra(pal[:corte])])
+                        escribir([self.palabra(pal[:corte])], E.PEGADO)
                         bajar()
                         pal = pal[corte:]
                         pz = self.palabra(pal)
@@ -397,6 +397,13 @@ def generar(texto: str, config: dict):
     esc = E.Escena(int(geo["ancho"]), int(geo["alto"]), c["fondo"], c["tinta"], c["semilla"], "texto", c)
     esc.paginas = [E.Pagina(r, semilla_de_pagina(c["semilla"], i)) for i, r in enumerate(paginas, 1)]
     return esc, e.avisos()
+
+
+def en_blanco(config: dict) -> E.Escena:
+    """La misma hoja y los mismos ajustes, todavía sin nada escrito."""
+    c = preparar(config)
+    geo = c["geometria"]
+    return E.Escena(int(geo["ancho"]), int(geo["alto"]), c["fondo"], c["tinta"], c["semilla"], "texto", c, [E.Pagina([], semilla_de_pagina(c["semilla"], 1))])
 
 
 def main():
