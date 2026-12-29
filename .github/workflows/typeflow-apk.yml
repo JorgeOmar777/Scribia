@@ -1,0 +1,48 @@
+name: Preparar APK TypeFlow 2
+
+on:
+  push:
+    branches: [rediseno-typeflow]
+    paths:
+      - ".github/workflows/typeflow-apk.yml"
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradle/**"
+      - "tools/**"
+      - "cloudflare-worker/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Compilar APK instalable en teléfono
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TYPEFLOW_WORKER_URL: ${{ vars.TYPEFLOW_WORKER_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.5.0"
+          cache-read-only: true
+      - name: Compilar APK para teléfonos Android
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Publicar APK como artefacto descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: TypeFlow-2-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
