@@ -392,6 +392,12 @@ _ES_ALTA = np.array([ch in "bdfhklABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?%&€$#/
 _SEGUROS = np.array([ch in "aemnrgqyABDEGHLMNQRTbdht2345679" for ch in CLASES])
 
 
+# mayúsculas que son la minúscula más grande: la red mira cada signo a la misma medida, así que quien las distingue es el tamaño
+_GEMELAS = [(CLASES.index(c), CLASES.index(c.upper())) for c in "cosvwxzuóú"]
+_MIN, _MAY = np.array([a for a, _ in _GEMELAS]), np.array([b for _, b in _GEMELAS])
+P_FORMA_GEMELA, P_TAMANO_GEMELA = 0.35, 1.8
+
+
 def encaje(arriba, abajo, ancho, altas=_ALTAS):
     """Qué tan natural es que cada signo mida eso y esté ahí: logaritmos, (n, signos)."""
     a, b, w = (np.asarray(v, np.float32).reshape(-1, 1) for v in (arriba, abajo, ancho))
@@ -681,7 +687,11 @@ class Lectura:
     def _notas(self, r, peso):
         """Qué tan bueno es cada signo para cada candidato. Cuentan más los candidatos que explican más tinta: si no, convendría
         leer todo como pocas letras enormes."""
-        s = np.maximum(r.red, -14.0) + peso * r.tamanos(self.altas)
+        forma, tam = np.maximum(r.red, -14.0), r.tamanos(self.altas)
+        a, b = forma[:, _MIN], forma[:, _MAY]
+        juntas, d = np.logaddexp(a, b), P_FORMA_GEMELA * (a - b) + P_TAMANO_GEMELA * peso * (tam[:, _MIN] - tam[:, _MAY])
+        forma[:, _MIN], forma[:, _MAY] = juntas - np.logaddexp(0, -d), juntas - np.logaddexp(0, d)
+        s = forma + peso * tam
         s[:, K_BASURA] = r.red[:, K_BASURA] - 3.2
         ancho = np.clip((r.cajas[:, 2] - r.cajas[:, 0]) / r.xh, 0.25, 2.2)
         varias = np.array([len(set(r.pieza[a:b])) for a, b in zip(r.desde, r.hasta)])

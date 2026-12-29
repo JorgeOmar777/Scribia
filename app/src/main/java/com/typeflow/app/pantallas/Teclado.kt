@@ -138,13 +138,13 @@ private val LARGAS = mapOf(
     "<" to "≤", ">" to "≥", "/" to "÷", "*" to "×"
 )
 private const val NUMEROS = "1234567890"
-private val NOMBRES = mapOf(
+private val DICHOS = mapOf(
     "." to "punto", "," to "coma", ";" to "punto y coma", ":" to "dos puntos", "¿" to "abre pregunta", "?" to "cierra pregunta", "¡" to "abre admiración", "!" to "cierra admiración",
     "(" to "abre paréntesis", ")" to "cierra paréntesis", "\"" to "comillas", "'" to "apóstrofo", "-" to "guion", "_" to "guion bajo", "/" to "diagonal", "@" to "arroba", "#" to "gato", "$" to "pesos",
     "&" to "et", "*" to "asterisco", "+" to "más", "=" to "igual", "%" to "por ciento", "°" to "grados", "€" to "euro", "…" to "puntos suspensivos"
 )
 
-private fun fila(signos: String) = signos.map { Tecla(it.toString(), otras = LARGAS[it.toString()].orEmpty(), nombre = NOMBRES[it.toString()] ?: it.toString()) }
+private fun fila(signos: String) = signos.map { Tecla(it.toString(), otras = LARGAS[it.toString()].orEmpty(), nombre = DICHOS[it.toString()] ?: it.toString()) }
 private val RETROCESO = Tecla("borrar", 1.5f, Que.Borrar, nombre = "Borrar")
 private val SALTO = Tecla("salto", 1.5f, Que.Salto, nombre = "Renglón nuevo")
 
@@ -258,6 +258,7 @@ private fun Teclas(s: SesionEditor, glifos: Map<String, Glifo>, nombreLetra: Str
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val d = LocalDensity.current
+        val anchura = constraints.maxWidth.toFloat()
         val filas = remember(e.hoja, numeros) { hojaDeTeclas(e.hoja, numeros) }
         // al cambiar de hoja el teclado conserva su altura: la vista no brinca
         val total = if (numeros) 5 else 4
@@ -350,7 +351,7 @@ private fun Teclas(s: SesionEditor, glifos: Map<String, Glifo>, nombreLetra: Str
             for (p in puestas) androidx.compose.runtime.key(p.t.id) {
                 Cara(p, e, mayus, glifos, nombreLetra) { soltar(p.t) }
             }
-            e.globo?.let { g -> if (g.de in puestas) GloboDeTecla(g, mayus, glifos, constraints.maxWidth.toFloat()) }
+            e.globo?.let { g -> if (g.de in puestas) GloboDeTecla(g, mayus, glifos, anchura) }
         }
     }
 }
