@@ -53,6 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -144,6 +145,8 @@ private class Arrastre {
     /** Pieza junto a la que quedaría y si va después de ella. */
     var junto by mutableStateOf<Pair<String, Boolean>?>(null)
     var inicio = Offset.Zero
+    /** Píxeles por cuadro que corre la lista cuando el dedo está cerca de una orilla. */
+    var corre by mutableFloatStateOf(0f)
 
     /** Dónde está en la ventana cada cosa que se ve y cada destino fijo (el camino de arriba, el árbol de carpetas). */
     val piezas = HashMap<String, Pair<Rect, Cosa>>()
@@ -151,7 +154,7 @@ private class Arrastre {
 
     val activo get() = cosas.isNotEmpty()
     fun lleva(c: Cosa) = moviendo && cosas.any { it.clave == c.clave }
-    fun soltar() { cosas = emptyList(); moviendo = false; sobre = -1L; junto = null }
+    fun soltar() { cosas = emptyList(); moviendo = false; sobre = -1L; junto = null; corre = 0f }
 }
 
 /** Todo lo guardado: carpetas, libretas, notas y documentos, que se acomodan arrastrándolos. */
@@ -227,6 +230,10 @@ internal fun PantallaBiblioteca() {
         if (sobre != llevar.sobre && sobre >= 0) vibrar.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         llevar.sobre = sobre
         llevar.junto = junto
+        val orilla = with(densidad) { 74.dp.toPx() }
+        val alto = rejilla.layoutInfo.viewportSize.height
+        val y = p.y - arribaDeLaRejilla(llevar)
+        llevar.corre = if (alto <= 0 || fijo != null) 0f else (if (y < orilla) y - orilla else if (y > alto - orilla) y - (alto - orilla) else 0f).coerceIn(-orilla, orilla) * 0.16f
     }
     fun soltar() {
         val cosas = llevar.cosas
@@ -260,15 +267,8 @@ internal fun PantallaBiblioteca() {
     val alApuntar by rememberUpdatedState(::apuntar)
     val alSoltar by rememberUpdatedState(::soltar)
     // cerca de la orilla, la lista corre sola para llegar a lo que no se ve
-    LaunchedEffect(llevar.moviendo) {
-        val orilla = with(densidad) { 74.dp.toPx() }
-        while (llevar.moviendo) {
-            withFrameNanos { }
-            val v = rejilla.layoutInfo.viewportSize.height
-            val y = llevar.dedo.y - arribaDeLaRejilla(llevar)
-            val d = if (y < orilla) y - orilla else if (y > v - orilla) y - (v - orilla) else 0f
-            if (d != 0f && v > 0) { rejilla.scrollBy(d.coerceIn(-orilla, orilla) * 0.16f); alApuntar() }
-        }
+    LaunchedEffect(llevar.corre != 0f) {
+        while (llevar.corre != 0f && rejilla.scrollBy(llevar.corre) != 0f) { withFrameNanos { }; alApuntar() }
     }
 
     var origen by remember { mutableStateOf(Offset.Zero) }

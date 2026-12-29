@@ -224,7 +224,7 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
             AnimatedVisibility(ofrecer && valor.text.isEmpty()) {
                 Row(Modifier.fillMaxWidth().background(Tf.c.lapizTinte).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Quedó algo sin terminar la última vez.", style = Tf.t.nota, color = Tf.c.texto, modifier = Modifier.weight(1f))
-                    BotonTexto("Recuperar", { poner(borrador.pendiente); ofrecer = false })
+                    BotonTexto("Recuperar", { poner(borrador.recuperar()); ofrecer = false })
                     BotonIcono(Iconos.Cerrar, "Descartar lo pendiente", { ofrecer = false; borrador.descartar() }, tinte = Tf.c.suave)
                 }
             }

@@ -74,13 +74,15 @@ class BibliotecaTest {
         fun abrir() = Borrador({ guardado }, { guardado = it })
         abrir().run { cambio(""); assertEquals("abrir y salir sin tocar nada conserva lo pendiente", "algo de la vez pasada", guardado) }
         abrir().run {
-            assertEquals("algo de la vez pasada", pendiente)
-            cambio(pendiente)                            // «Recuperar»
+            assertEquals("algo de la vez pasada", recuperar())
             cambio("algo")
             assertEquals("algo", guardado)
             cambio("")                                   // la persona lo borra todo
         }
         assertEquals("", guardado); assertEquals("", abrir().pendiente)
+        guardado = "otra vez"
+        abrir().run { recuperar(); cambio("") }          // recuperar y vaciar enseguida, antes de la primera pausa
+        assertEquals("", guardado)
         abrir().run { cambio("tarea"); terminar(); cambio("tarea") }
         assertEquals("lo que ya es un documento no queda como borrador", "", guardado)
         abrir().run { cambio("otra cosa") }

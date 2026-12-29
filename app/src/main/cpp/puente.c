@@ -22,27 +22,29 @@ static int abrir(JNIEnv *e, jobject mapa, AndroidBitmapInfo *info, void **px) {
 }
 
 /* Pinta trazos uno por uno sobre un mapa de bits. clip: x0, y0, x1, y1 dentro del mapa. */
-JNIEXPORT jboolean JNICALL FN(pintar)(JNIEnv *e, jobject yo, jobject mapa, jint x0, jint y0, jint x1, jint y1, jfloat k, jfloat tx, jfloat ty,
-                                      jfloatArray puntos, jintArray cuentas, jintArray semillas, jint n, jfloatArray perfil, jint papel) {
+JNIEXPORT jboolean JNICALL FN(pintar)(JNIEnv *e, jobject yo, jobject mapa, jint ox, jint oy, jint x0, jint y0, jint x1, jint y1, jfloat k, jfloat tx, jfloat ty,
+                                      jfloatArray puntos, jintArray cuentas, jintArray semillas, jfloatArray desde, jint n, jfloatArray perfil, jint papel) {
     AndroidBitmapInfo info;
     void *px;
     if (n <= 0) return JNI_TRUE;
-    if ((*e)->GetArrayLength(e, perfil) < TF_LARGO || (*e)->GetArrayLength(e, cuentas) < n || (*e)->GetArrayLength(e, semillas) < n) return JNI_FALSE;
+    if ((*e)->GetArrayLength(e, perfil) < TF_LARGO || (*e)->GetArrayLength(e, cuentas) < n || (*e)->GetArrayLength(e, semillas) < n ||
+        (*e)->GetArrayLength(e, desde) < n) return JNI_FALSE;
     float f[TF_LARGO];
     (*e)->GetFloatArrayRegion(e, perfil, 0, TF_LARGO, f);
     jint *c = (*e)->GetIntArrayElements(e, cuentas, NULL), *s = (*e)->GetIntArrayElements(e, semillas, NULL);
-    jfloat *p = (*e)->GetFloatArrayElements(e, puntos, NULL);
+    jfloat *p = (*e)->GetFloatArrayElements(e, puntos, NULL), *d = (*e)->GetFloatArrayElements(e, desde, NULL);
     jboolean ok = JNI_FALSE;
-    if (c && s && p) {
+    if (c && s && p && d) {
         long total = 0;
         for (int i = 0; i < n; i++) total += c[i];
         if (total * 4 <= (*e)->GetArrayLength(e, puntos) && abrir(e, mapa, &info, &px)) {
             int clip[4] = {x0, y0, x1, y1};
-            ok = tf_pintar_rgba((uint8_t *)px, (int)info.stride, (int)info.width, (int)info.height, clip, k, tx, ty, p, (const int32_t *)c, (const int32_t *)s, n, f, (uint32_t)papel) != 0;
+            ok = tf_pintar_rgba((uint8_t *)px, (int)info.stride, (int)info.width, (int)info.height, ox, oy, clip, k, tx, ty, p, (const int32_t *)c, (const int32_t *)s, d, n, f, (uint32_t)papel) != 0;
             AndroidBitmap_unlockPixels(e, mapa);
         }
     }
     if (p) (*e)->ReleaseFloatArrayElements(e, puntos, p, JNI_ABORT);
+    if (d) (*e)->ReleaseFloatArrayElements(e, desde, d, JNI_ABORT);
     if (c) (*e)->ReleaseIntArrayElements(e, cuentas, c, JNI_ABORT);
     if (s) (*e)->ReleaseIntArrayElements(e, semillas, s, JNI_ABORT);
     return ok;
@@ -67,20 +69,23 @@ JNIEXPORT void JNICALL FN(vivoPuntos)(JNIEnv *e, jobject yo, jlong v, jfloatArra
     (*e)->ReleaseFloatArrayElements(e, puntos, p, JNI_ABORT);
 }
 
-/* destino = fondo + trazo, solo donde cambió. Los dos mapas miden lo mismo que el trazo en vivo. */
-JNIEXPORT jboolean JNICALL FN(vivoComponer)(JNIEnv *e, jobject yo, jlong v, jobject fondo, jobject destino, jintArray caja) {
+/* Calcula lo que cambió; la zona por repintar queda en caja. */
+JNIEXPORT jboolean JNICALL FN(vivoPreparar)(JNIEnv *e, jobject yo, jlong v, jintArray caja) {
+    int c[4];
+    if (!v || !tf_vivo_preparar((TfVivo *)(intptr_t)v, c)) return JNI_FALSE;
+    (*e)->SetIntArrayRegion(e, caja, 0, 4, (const jint *)c);
+    return JNI_TRUE;
+}
+
+/* destino = fondo + trazo en el cuadro de la hoja que empieza en (x0, y0). Los dos mapas miden lo mismo. */
+JNIEXPORT void JNICALL FN(vivoMezclar)(JNIEnv *e, jobject yo, jlong v, jobject fondo, jobject destino, jint x0, jint y0) {
     AndroidBitmapInfo a, b;
     void *pa, *pb;
-    int c[4];
-    jboolean ok = JNI_FALSE;
-    if (!v || !abrir(e, fondo, &a, &pa)) return ok;
+    if (!v || !abrir(e, fondo, &a, &pa)) return;
     if (abrir(e, destino, &b, &pb)) {
-        if (a.width == b.width && a.height == b.height && tf_vivo_componer((TfVivo *)(intptr_t)v, (const uint8_t *)pa, (int)a.stride, (uint8_t *)pb, (int)b.stride, c)) {
-            (*e)->SetIntArrayRegion(e, caja, 0, 4, (const jint *)c);
-            ok = JNI_TRUE;
-        }
+        if (a.width == b.width && a.height == b.height)
+            tf_vivo_mezclar((TfVivo *)(intptr_t)v, (const uint8_t *)pa, (int)a.stride, (uint8_t *)pb, (int)b.stride, (int)b.width, (int)b.height, x0, y0);
         AndroidBitmap_unlockPixels(e, destino);
     }
     AndroidBitmap_unlockPixels(e, fondo);
-    return ok;
 }

@@ -259,8 +259,6 @@ def test_nucleo_nativo_pinta_lo_mismo_que_la_referencia():
 def _lib_nativa():
     lib = ctypes.CDLL(str(ROOT / "build/nativo/libtinta.so"))
     lib.tf_vivo_crear.restype = ctypes.c_void_p
-    for f in ("tf_vivo_soltar", "tf_vivo_empezar", "tf_vivo_puntos", "tf_vivo_componer"):
-        getattr(lib, f).argtypes = None
     return lib
 
 
@@ -282,8 +280,10 @@ def test_trazo_a_mano_igual_mientras_se_hace_y_despues():
     lib, F_, P = _lib_nativa(), ctypes.c_float, lambda a: a.ctypes.data_as(ctypes.c_void_p)
     rng = np.random.default_rng(8)
     W_, H_ = 620, 420
-    for ident in ("grafito:HB", "grafito:6B", "tinta:rojo"):
-        f = I.perfil_nativo(ident)
+    marcador = I.perfil_nativo("tinta:#FFE14D")
+    marcador[0], marcador[1], marcador[7] = 2, 14, 0.8
+    for ident, f in (("grafito:HB", None), ("grafito:6B", None), ("tinta:rojo", None), ("marcador", marcador)):
+        f = I.perfil_nativo(ident) if f is None else f
         for k, tx, ty in ((1.0, 0.0, 0.0), (0.8, 3.3, -7.6)):
             hoja = np.full((H_, W_, 4), 255, np.uint8)
             hoja[..., :3] = 251
@@ -296,15 +296,23 @@ def test_trazo_a_mano_igual_mientras_se_hace_y_despues():
                 for i in range(0, len(t), 5):
                     q = np.ascontiguousarray(t[i:i + 5])
                     lib.tf_vivo_puntos(v, P(q), ctypes.c_int(len(q)))
-                    lib.tf_vivo_componer(v, P(fondo), ctypes.c_int(W_ * 4), P(dest), ctypes.c_int(W_ * 4), P(caja))
+                    if lib.tf_vivo_preparar(v, P(caja)):
+                        # la hoja está repartida en cuadros y a cada uno le toca su parte
+                        for x0 in range(0, W_, 256):
+                            for y0 in range(0, H_, 256):
+                                a, b = np.ascontiguousarray(fondo[y0:y0 + 256, x0:x0 + 256]), np.ascontiguousarray(dest[y0:y0 + 256, x0:x0 + 256])
+                                lib.tf_vivo_mezclar(v, P(a), ctypes.c_int(a.shape[1] * 4), P(b), ctypes.c_int(a.shape[1] * 4), ctypes.c_int(a.shape[1]), ctypes.c_int(a.shape[0]),
+                                                    ctypes.c_int(x0), ctypes.c_int(y0))
+                                dest[y0:y0 + 256, x0:x0 + 256] = b
                 vivo = dest
             lib.tf_vivo_soltar(v)
             pts, n = np.ascontiguousarray(np.concatenate(trs)), np.array([len(t) for t in trs], np.int32)
             sem = (np.arange(len(trs)) * 13).astype(np.int32)
 
-            def pintar(m, clip):
-                assert lib.tf_pintar_rgba(P(m), ctypes.c_int(W_ * 4), ctypes.c_int(W_), ctypes.c_int(H_), P(np.array(clip, np.int32)), F_(k), F_(tx), F_(ty),
-                                          P(pts), P(n), P(sem), ctypes.c_int(len(n)), P(f), ctypes.c_uint32(77))
+            def pintar(m, clip, ox=0, oy=0):
+                h, w = m.shape[:2]
+                assert lib.tf_pintar_rgba(P(m), ctypes.c_int(w * 4), ctypes.c_int(w), ctypes.c_int(h), ctypes.c_int(ox), ctypes.c_int(oy), P(np.array(clip, np.int32)), F_(k), F_(tx), F_(ty),
+                                          P(pts), P(n), P(sem), None, ctypes.c_int(len(n)), P(f), ctypes.c_uint32(77))
             entera = hoja.copy()
             pintar(entera, (0, 0, W_, H_))
             assert (entera[..., :3].min(axis=2) < 200).sum() > 900
@@ -312,6 +320,9 @@ def test_trazo_a_mano_igual_mientras_se_hace_y_despues():
             zona = hoja.copy()
             pintar(zona, (150, 90, 330, 260))
             assert np.array_equal(zona[90:260, 150:330], entera[90:260, 150:330]) and np.array_equal(zona[:90], hoja[:90]), ident
+            pedazo = np.ascontiguousarray(hoja[100:356, 200:456])
+            pintar(pedazo, (0, 0, 256, 256), 200, 100)
+            assert np.array_equal(pedazo, entera[100:356, 200:456]), ident
 
 
 def test_color_elegido_por_la_persona():

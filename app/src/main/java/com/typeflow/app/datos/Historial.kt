@@ -95,6 +95,9 @@ internal class Borrador(private val leer: () -> String, private val guardar: (St
         if (texto != leer()) guardar(texto)
     }
 
+    /** La persona sigue con lo pendiente: desde aquí, vaciar el campo también vacía el borrador. */
+    fun recuperar(): String { tocado = true; return pendiente }
+
     /** La persona no quiere lo pendiente. */
     fun descartar() { tocado = true; guardar("") }
 

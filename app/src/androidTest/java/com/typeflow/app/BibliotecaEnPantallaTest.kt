@@ -193,12 +193,14 @@ class BibliotecaEnPantallaTest {
         regla.esperar("dice lo que se va") { regla.onAllNodes(hasText("2 documentos y 1 subcarpeta", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         regla.captura("a6_eliminar_carpeta")
         regla.pulsar(hasText("Eliminar") and hasAnyAncestor(isDialog()))
-        regla.esperar("fuera de la biblioteca") { trabajos().none { it.id in ids } && carpetas().none { it.id in ids } }
+        fun hojas() = trabajos().filter { it.id in ids.drop(2) }
+        fun dirs() = carpetas().filter { it.id in ids.take(2) }          // carpetas y trabajos se numeran aparte
+        regla.esperar("fuera de la biblioteca") { hojas().isEmpty() && dirs().isEmpty() }
         ir(Pantalla.Papelera)
         regla.esperar("en la papelera") { esta("eliminado_Temporal") && !esta("eliminado_Hoja en temporal") }
         regla.captura("a7_papelera", 700)
         regla.pulsar(hasContentDescription("Restaurar «Temporal»"))
-        regla.esperar("todo de vuelta") { trabajos().count { it.id in ids } == 2 && carpetas().count { it.id in ids } == 2 }
+        regla.esperar("todo de vuelta") { hojas().size == 2 && dirs().size == 2 }
         val (t, s, x, y) = ids
         assertEquals("cada cosa donde estaba", listOf(t, s, t), listOf(trabajos().first { it.id == x }.lugar, trabajos().first { it.id == y }.lugar, carpetas().first { it.id == s }.padre))
         assertTrue(nucleo.trabajos.escena(trabajos().first { it.id == y }).isFile)

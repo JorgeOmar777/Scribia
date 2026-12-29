@@ -199,12 +199,12 @@ private fun MuestraTinta(t: Tinta, nombre: String, elegida: Boolean, modifier: M
 }
 
 @Composable
-private fun Punto(color: Color, nombre: String, elegido: Boolean, modifier: Modifier = Modifier, favorito: Boolean = false, onLargo: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun Punto(color: Color, nombre: String, elegido: Boolean, modifier: Modifier = Modifier, favorito: Boolean = false, voz: String = "Color $nombre", onLargo: (() -> Unit)? = null, onClick: () -> Unit) {
     val c = Tf.c
     val t by animateDpAsState(if (elegido) 30.dp else 26.dp, spring(dampingRatio = 0.5f, stiffness = 600f), label = "punto")
     Column(
         modifier.width(68.dp).clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = onClick, onLongClick = onLargo, onLongClickLabel = if (onLargo != null) "Opciones de $nombre" else null, role = Role.RadioButton)
-            .semantics { contentDescription = "Color $nombre" + if (elegido) ", en uso" else "" }.padding(vertical = 6.dp),
+            .semantics { contentDescription = voz + if (elegido) ", en uso" else "" }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.size(38.dp).border(if (elegido) 2.5.dp else 0.dp, if (elegido) c.azul else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
@@ -334,14 +334,14 @@ internal fun FilaTintas(actual: String, onElegir: (String) -> Unit) {
         val (grafitos, liquidas) = tintas.partition { it.esGrafito }
         @Composable fun familia(nombre: String) = Text(nombre, style = Tf.t.pie, color = c.tenue, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 6.dp))
         familia("Digital")
-        liquidas.filter { it.id in RAPIDAS }.forEach { t -> Punto(Color(t.color), t.nombre, t.id == actual) { onElegir(t.id) } }
+        liquidas.filter { it.id in RAPIDAS }.forEach { t -> Punto(Color(t.color), t.nombre, t.id == actual, voz = nombreTinta(t, propios)) { onElegir(t.id) } }
         propios.filter { it.favorito }.forEach { p -> PuntoPropio(n, p, actual == "tinta:#${p.color}") { onElegir("tinta:#${p.color}") } }
-        liquidas.filter { it.id !in RAPIDAS }.forEach { t -> Punto(Color(t.color), t.nombre, t.id == actual) { onElegir(t.id) } }
+        liquidas.filter { it.id !in RAPIDAS }.forEach { t -> Punto(Color(t.color), t.nombre, t.id == actual, voz = nombreTinta(t, propios)) { onElegir(t.id) } }
         propios.filter { !it.favorito }.forEach { p -> PuntoPropio(n, p, actual == "tinta:#${p.color}") { onElegir("tinta:#${p.color}") } }
         PuntoNuevo { eligiendo = true }
         Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(40.dp).background(c.linea))
         familia("Real")
-        grafitos.forEach { t -> Punto(Color(t.color), if (t.id == "grafito:mecanico") "Mecánico" else t.nombre, t.id == actual) { onElegir(t.id) } }
+        grafitos.forEach { t -> Punto(Color(t.color), if (t.id == "grafito:mecanico") "Mecánico" else t.nombre, t.id == actual, voz = nombreTinta(t, propios)) { onElegir(t.id) } }
     }
     if (eligiendo) ElegirColor(actual.substringAfter("tinta:#", "").ifEmpty { "1D8F6E" }, { eligiendo = false }) { onElegir("tinta:#$it") }
 }

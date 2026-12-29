@@ -81,7 +81,7 @@ class DespuesDeCerrarTest {
 
     @Test
     fun sigueLaNotaYSePuedeContinuar() = runBlocking {
-        val t = nucleo.trabajos.todos.first().first { it.tipo == Tipo.NOTA }
+        val t = nucleo.trabajos.todos.first().first { it.tipo == Tipo.NOTA && it.texto.contains("Notas de la junta") }
         val e = EstadoHoja.de(Motor.json("editor_abrir", nucleo.trabajos.escena(t).absolutePath))
         assertEquals(5, e.renglones.size)
         assertEquals(2, e.paginas)

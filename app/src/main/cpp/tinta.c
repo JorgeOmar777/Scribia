@@ -170,7 +170,7 @@ static void a_mano(Mano *u, float *P, int W, int H, int gx, int gy, const float 
     for (int i = 0; i < n; i++, q += 4) {
         float x = q[0] * k + tx, y = q[1] * k + ty;
         if (!u->hay) {
-            tramo(P, W, H, gx, gy, x, y, x + 0.01f, y, q[2], q[2], q[3] * radio, q[3] * radio, s0, vt, borde, veta, bisel, caja);
+            tramo(P, W, H, gx, gy, x, y, x + 0.01f, y, q[2], q[2], q[3] * radio, q[3] * radio, u->s + s0, vt, borde, veta, bisel, caja);
             u->hay = 1;
         } else {
             float d = hypotf(x - u->x, y - u->y);
@@ -282,7 +282,7 @@ static void optica(float *d, float *t, int W, int H) {
 static int material(const float *P, int W, int H, int ox, int oy, const float *f, uint32_t semilla, float escala, float *cob, float *color) {
     size_t n = (size_t)W * H;
     const float *diente = papel[0], *fino = papel[1], *medio = papel[2], *amplio = papel[3];
-    if (f[TF_CLASE] < 0.5f) {                               /* tinta */
+    if (f[TF_CLASE] < 0.5f || f[TF_CLASE] > 1.5f) {         /* tinta y marcador */
         Lugar ld = lugar(semilla, ox, oy), lm = lugar(semilla + 2, ox, oy), la = lugar(semilla + 3, ox, oy);
         for (int y = 0; y < H; y++) {
             const float *p = P + (size_t)y * W, *d = fila_de(diente, ld, y), *m = fila_de(medio, lm, y), *a = fila_de(amplio, la, y);
@@ -362,7 +362,7 @@ static int material(const float *P, int W, int H, int ox, int oy, const float *f
 
 /* ------------------------------------------------------------------ funciones que usa el motor */
 
-static int margen(const float *f, float escala) { return f[TF_CLASE] > 0.5f && f[TF_POLVO] > 0 ? (int)(24 * maxi(1, (int)ceilf(escala))) : 2; }
+static int margen(const float *f, float escala) { return f[TF_CLASE] > 0.5f && f[TF_CLASE] < 1.5f && f[TF_POLVO] > 0 ? (int)(24 * maxi(1, (int)ceilf(escala))) : 2; }
 
 /* Junta varios trazos de la misma punta: donde se cruzan dos de lados distintos queda más material. */
 static float *contacto(const float *pts, const int32_t *cuenta, const int32_t *sem, const uint8_t *lado, int n, const float *f,
@@ -443,8 +443,28 @@ int tf_aplicar_f32(float *base, int W, int H, int ox, int oy, const float *pts, 
 
 static inline uint8_t byte_de(float v) { return (uint8_t)(v <= 0 ? 0 : v >= 254.5f ? 255 : v + 0.5f); }
 
-/* Mezcla el material sobre píxeles RGBA de 8 bits, opacos o con transparencia (alfa premultiplicado, como los de Android). */
-static void mezclar(uint8_t *px, int paso, int x0, int y0, int w, int h, const float *cob, const float *col) {
+/*
+ * Mezcla el material sobre píxeles RGBA de 8 bits, opacos o con transparencia (alfa premultiplicado, como los
+ * de Android). El marcador no tapa: tiñe lo que hay debajo, así que lo escrito se sigue leyendo.
+ */
+static void mezclar(uint8_t *px, int paso, int x0, int y0, int w, int h, const float *cob, const float *col, int tine) {
+    if (tine) {
+        for (int y = 0; y < h; y++) {
+            uint8_t *b = px + (size_t)(y0 + y) * paso + (size_t)x0 * 4;
+            const float *a = cob + (size_t)y * w, *k = col + (size_t)y * w * 3;
+            for (int x = 0; x < w; x++, b += 4) {
+                float c = a[x];
+                if (c <= 0.0015f) continue;
+                float al = b[3] / 255.0f;                       /* sobre transparente se comporta como una tinta aguada */
+                for (int j = 0; j < 3; j++) {
+                    float q = acota(k[x * 3 + j], 0, 255);
+                    b[j] = byte_de(b[j] * (1.0f - c + c * q / 255.0f) + (1.0f - al) * q * c * 0.55f);
+                }
+                b[3] = byte_de(b[3] + (1.0f - al) * 255.0f * c * 0.55f);
+            }
+        }
+        return;
+    }
     for (int y = 0; y < h; y++) {
         uint8_t *b = px + (size_t)(y0 + y) * paso + (size_t)x0 * 4;
         const float *a = cob + (size_t)y * w, *k = col + (size_t)y * w * 3;
@@ -460,12 +480,13 @@ static void mezclar(uint8_t *px, int paso, int x0, int y0, int w, int h, const f
 
 /*
  * Pinta trazos uno por uno sobre un mapa de bits RGBA, sin salirse de clip (x0, y0, x1, y1). (k, tx, ty)
- * llevan la hoja al mapa. El grano sigue a la hoja: se mide desde el entero más próximo a su esquina.
+ * llevan la hoja a una superficie, y el mapa es el pedazo de esa superficie que empieza en (ox, oy): pintar por
+ * pedazos da lo mismo que pintarla entera. El grano sigue a la hoja: se mide desde el entero más próximo a su esquina.
  */
-int tf_pintar_rgba(uint8_t *px, int paso, int W, int H, const int *clip, float k, float tx, float ty, const float *pts, const int32_t *cuenta,
-                   const int32_t *sem, int n, const float *f, uint32_t semilla) {
+int tf_pintar_rgba(uint8_t *px, int paso, int W, int H, int ox, int oy, const int *clip, float k, float tx, float ty, const float *pts, const int32_t *cuenta,
+                   const int32_t *sem, const float *desde, int n, const float *f, uint32_t semilla) {
     if (!hay_papel) return 0;
-    int cx0 = maxi(0, clip[0]), cy0 = maxi(0, clip[1]), cx1 = mini(W, clip[2]), cy1 = mini(H, clip[3]);
+    int cx0 = maxi(0, clip[0]) + ox, cy0 = maxi(0, clip[1]) + oy, cx1 = mini(W, clip[2]) + ox, cy1 = mini(H, clip[3]) + oy;
     if (cx0 >= cx1 || cy0 >= cy1) return 1;
     int gx = -(int)floorf(tx + 0.5f), gy = -(int)floorf(ty + 0.5f);
     int m = margen(f, k);
@@ -493,11 +514,12 @@ int tf_pintar_rgba(uint8_t *px, int paso, int W, int H, const int *clip, float k
         float *P = (float *)calloc(t, sizeof(float)), *cob = (float *)malloc(sizeof(float) * t), *col = (float *)malloc(sizeof(float) * t * 3);
         if (!P || !cob || !col) { free(P); free(cob); free(col); return 0; }
         Mano u = {0};
+        if (desde) u.s = desde[i] * k;             /* si es lo que quedó de un trazo más largo, sus rayitas siguen donde iban */
         a_mano(&u, P, w, h, x0, y0, p, cuenta[i], k, tx, ty, f[TF_RADIO] * k, sem[i], borde, f[TF_VETA], f[TF_BISEL], NULL);
         if (material(P, w, h, x0 + gx, y0 + gy, f, semilla, k < 1 ? 1 : k, cob, col)) {
             int vx0 = maxi(cx0, x0), vy0 = maxi(cy0, y0), vx1 = mini(cx1, x1), vy1 = mini(cy1, y1);
             for (int y = vy0; y < vy1; y++)
-                mezclar(px, paso, vx0, y, vx1 - vx0, 1, cob + (size_t)(y - y0) * w + (vx0 - x0), col + ((size_t)(y - y0) * w + (vx0 - x0)) * 3);
+                mezclar(px, paso, vx0 - ox, y - oy, vx1 - vx0, 1, cob + (size_t)(y - y0) * w + (vx0 - x0), col + ((size_t)(y - y0) * w + (vx0 - x0)) * 3, f[TF_CLASE] > 1.5f);
         }
         free(P); free(cob); free(col);
     }
@@ -516,6 +538,9 @@ struct TfVivo {
     Mano u;
     int caja[4];                        /* lo tocado desde la última vez que se compuso */
     int total[4];
+    float *cob, *col;                   /* material de la zona calculada en tf_vivo_preparar */
+    size_t cabe;
+    int e[4], r[4];                     /* esa zona con el aire del polvo, y la parte que hay que repintar */
 };
 
 static void sin_caja(int *c, int W, int H) { c[0] = W; c[1] = H; c[2] = 0; c[3] = 0; }
@@ -530,7 +555,7 @@ TfVivo *tf_vivo_crear(int W, int H) {
     sin_caja(v->total, W, H);
     return v;
 }
-void tf_vivo_soltar(TfVivo *v) { if (v) { free(v->P); free(v); } }
+void tf_vivo_soltar(TfVivo *v) { if (v) { free(v->P); free(v->cob); free(v->col); free(v); } }
 
 void tf_vivo_empezar(TfVivo *v, float k, float tx, float ty, const float *f, uint32_t papel_, int semilla) {
     for (int j = 0; j < 2; j++) { v->total[j] = mini(v->total[j], v->caja[j]); v->total[j + 2] = maxi(v->total[j + 2], v->caja[j + 2]); }
@@ -548,26 +573,46 @@ void tf_vivo_puntos(TfVivo *v, const float *p, int n) {
     a_mano(&v->u, v->P, v->W, v->H, 0, 0, p, n, v->k, v->tx, v->ty, v->perfil[TF_RADIO] * v->k, v->semilla, v->borde, v->perfil[TF_VETA], v->perfil[TF_BISEL], v->caja);
 }
 
-/* Vuelve a componer lo que cambió: destino = fondo + trazo. En caja deja la zona repintada; devuelve 0 si no hubo nada. */
-int tf_vivo_componer(TfVivo *v, const uint8_t *fondo, int paso_f, uint8_t *dest, int paso_d, int *caja) {
-    int r[4], m = margen(v->perfil, v->k), e[4];
-    if (!hay_papel || !recorte(v->caja, v->W, v->H, m, r)) return 0;
+/* Calcula el material de lo que cambió desde la última vez. En caja deja la zona por repintar; devuelve 0 si no hubo nada. */
+int tf_vivo_preparar(TfVivo *v, int *caja) {
+    int m = margen(v->perfil, v->k), *e = v->e;
+    if (!hay_papel || !recorte(v->caja, v->W, v->H, m, v->r)) return 0;
     for (int j = 0; j < 2; j++) { v->total[j] = mini(v->total[j], v->caja[j]); v->total[j + 2] = maxi(v->total[j + 2], v->caja[j + 2]); }
     sin_caja(v->caja, v->W, v->H);
     /* el desenfoque del polvo necesita ver lo que hay alrededor de la zona que se repinta */
-    e[0] = maxi(0, r[0] - m); e[1] = maxi(0, r[1] - m); e[2] = mini(v->W, r[2] + m); e[3] = mini(v->H, r[3] + m);
+    e[0] = maxi(0, v->r[0] - m); e[1] = maxi(0, v->r[1] - m); e[2] = mini(v->W, v->r[2] + m); e[3] = mini(v->H, v->r[3] + m);
     int w = e[2] - e[0], h = e[3] - e[1];
-    float *q = trozo(v->P, v->W, e), *cob = (float *)malloc(sizeof(float) * (size_t)w * h), *col = (float *)malloc(sizeof(float) * (size_t)w * h * 3);
-    int gx = -(int)floorf(v->tx + 0.5f), gy = -(int)floorf(v->ty + 0.5f), ok = 0;
-    if (q && cob && col && material(q, w, h, e[0] + gx, e[1] + gy, v->perfil, v->papel, v->k < 1 ? 1 : v->k, cob, col)) {
-        for (int y = r[1]; y < r[3]; y++) {
-            memcpy(dest + (size_t)y * paso_d + (size_t)r[0] * 4, fondo + (size_t)y * paso_f + (size_t)r[0] * 4, (size_t)(r[2] - r[0]) * 4);
-            size_t o = (size_t)(y - e[1]) * w + (r[0] - e[0]);
-            mezclar(dest, paso_d, r[0], y, r[2] - r[0], 1, cob + o, col + o * 3);
-        }
-        memcpy(caja, r, sizeof(r));
-        ok = 1;
+    size_t n = (size_t)w * h;
+    if (n > v->cabe) {
+        free(v->cob); free(v->col);
+        v->cob = (float *)malloc(sizeof(float) * n);
+        v->col = (float *)malloc(sizeof(float) * n * 3);
+        v->cabe = v->cob && v->col ? n : 0;
+        if (!v->cabe) { free(v->cob); free(v->col); v->cob = v->col = NULL; return 0; }
     }
-    free(q); free(cob); free(col);
+    float *q = trozo(v->P, v->W, e);
+    int gx = -(int)floorf(v->tx + 0.5f), gy = -(int)floorf(v->ty + 0.5f);
+    int ok = q && material(q, w, h, e[0] + gx, e[1] + gy, v->perfil, v->papel, v->k < 1 ? 1 : v->k, v->cob, v->col);
+    free(q);
+    if (ok) memcpy(caja, v->r, sizeof(v->r));
     return ok;
+}
+
+/*
+ * Pone lo preparado en un cuadro de w x h cuya esquina está en (x0, y0) de la hoja: destino = fondo + trazo. Cada
+ * renglón se arma aparte y se copia entero: la pantalla puede estar leyendo el cuadro en ese momento.
+ */
+void tf_vivo_mezclar(TfVivo *v, const uint8_t *fondo, int paso_f, uint8_t *dest, int paso_d, int w, int h, int x0, int y0) {
+    int a0 = maxi(v->r[0], x0), b0 = maxi(v->r[1], y0), a1 = mini(v->r[2], x0 + w), b1 = mini(v->r[3], y0 + h), ew = v->e[2] - v->e[0];
+    if (a0 >= a1 || !v->cob) return;
+    size_t largo = (size_t)(a1 - a0) * 4;
+    uint8_t *fila = (uint8_t *)malloc(largo);
+    if (!fila) return;
+    for (int y = b0; y < b1; y++) {
+        memcpy(fila, fondo + (size_t)(y - y0) * paso_f + (size_t)(a0 - x0) * 4, largo);
+        size_t o = (size_t)(y - v->e[1]) * ew + (a0 - v->e[0]);
+        mezclar(fila, 0, 0, 0, a1 - a0, 1, v->cob + o, v->col + o * 3, v->perfil[TF_CLASE] > 1.5f);
+        memcpy(dest + (size_t)(y - y0) * paso_d + (size_t)(a0 - x0) * 4, fila, largo);
+    }
+    free(fila);
 }
