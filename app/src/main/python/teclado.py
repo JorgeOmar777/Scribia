@@ -935,7 +935,7 @@ class Teclado:
                 self._sucia(q, (0, 0, self.escena.ancho, self.escena.alto))
             marcas = self._marcas()
             del self.escena.paginas[p]
-            self.m.tocadas = {q for q in self.m.tocadas if q < len(self.escena.paginas)}
+            self.m.tocadas.hasta(len(self.escena.paginas))
             self._reponer(marcas)
 
     def _insertar(self, ant, nuevo):

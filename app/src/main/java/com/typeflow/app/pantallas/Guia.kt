@@ -116,7 +116,7 @@ import java.io.File
 import kotlin.math.roundToInt
 
 /** Lo que enseña la guía: en cada paso se prueba la función de verdad. */
-private enum class Paso(val titulo: String, val texto: String) {
+private enum class PasoDeGuia(val titulo: String, val texto: String) {
     Letra("Lo que escribes sale a mano", "Cambia de letra o de herramienta y mira cómo queda. Así se verán tus documentos en cualquier hoja: rayada, cuadriculada o la foto de tu propio cuaderno."),
     Teclado("Tecleas y aparece en la hoja", "El teclado de TypeFlow escribe con la letra que elijas mientras tecleas. Pruébalo con tu nombre."),
     Tipografia("Enséñale tu letra", "Dibuja una «a» como la haces siempre. Con unas cuantas versiones de cada signo, o con fotos de tu cuaderno, la app escribe todo como tú."),
@@ -137,8 +137,8 @@ internal fun PantallaGuia(desdeAjustes: Boolean) {
     val quieto = LocalSinAnimacion.current
     var i by rememberSaveable { mutableIntStateOf(0) }
     var hacia by remember { mutableIntStateOf(1) }
-    val paso = Paso.entries[i]
-    val ultimo = i == Paso.entries.lastIndex
+    val paso = PasoDeGuia.entries[i]
+    val ultimo = i == PasoDeGuia.entries.lastIndex
     fun terminar(a: Pantalla? = null) {
         n.ajustes.guardarDato(GUIA_VISTA, "vista")
         if (a != null) nav.reemplazar(a) else nav.atras()
@@ -149,8 +149,8 @@ internal fun PantallaGuia(desdeAjustes: Boolean) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             // cada paso es un renglón que se va llenando
-            Row(Modifier.weight(1f).widthIn(max = 320.dp).semantics { contentDescription = "Paso ${i + 1} de ${Paso.entries.size}" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Paso.entries.forEachIndexed { k, _ ->
+            Row(Modifier.weight(1f).widthIn(max = 320.dp).semantics { contentDescription = "Paso ${i + 1} de ${PasoDeGuia.entries.size}" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PasoDeGuia.entries.forEachIndexed { k, _ ->
                     val t = animateFloatAsState(if (k <= i) 1f else 0f, tween(if (quieto) 0 else 260), label = "paso")
                     Box(Modifier.weight(1f).height(8.dp)) { RayaDeLapiz(Modifier.fillMaxSize(), Tf.c.linea); RayaDeLapiz(Modifier.fillMaxSize()) { t.value } }
                 }
@@ -167,17 +167,18 @@ internal fun PantallaGuia(desdeAjustes: Boolean) {
         ) { p ->
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val alLado = maxWidth > maxHeight && maxWidth >= 600.dp
+                val alto = maxHeight * 0.56f
                 val prueba: @Composable (Modifier) -> Unit = { m -> Box(m, contentAlignment = Alignment.Center) { Box(Modifier.widthIn(max = 520.dp)) { Prueba(p, n) } } }
                 val palabras: @Composable (Modifier) -> Unit = { m ->
                     Column(m.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(p.titulo, style = Tf.t.titular, color = Tf.c.texto, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
                         Text(p.texto, style = Tf.t.cuerpo, color = Tf.c.suave, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp).widthIn(max = 460.dp))
-                        if (p == Paso.Guardado && !desdeAjustes) BotonTexto("Crear mi letra ahora", { terminar(Pantalla.NuevaTipografia) }, Modifier.padding(top = 6.dp))
+                        if (p == PasoDeGuia.Guardado && !desdeAjustes) BotonTexto("Crear mi letra ahora", { terminar(Pantalla.NuevaTipografia) }, Modifier.padding(top = 6.dp))
                     }
                 }
                 if (alLado) Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) { prueba(Modifier.weight(1.15f).fillMaxHeight().verticalScroll(rememberScrollState())); palabras(Modifier.weight(1f)) }
                 else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    prueba(Modifier.fillMaxWidth().heightIn(min = maxHeight * 0.56f))
+                    prueba(Modifier.fillMaxWidth().heightIn(min = alto))
                     palabras(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp))
                 }
             }
@@ -190,12 +191,12 @@ internal fun PantallaGuia(desdeAjustes: Boolean) {
 }
 
 @Composable
-private fun Prueba(p: Paso, n: Nucleo) = when (p) {
-    Paso.Letra -> PruebaLetra(n)
-    Paso.Teclado -> PruebaTeclado(n)
-    Paso.Tipografia -> PruebaTipografia(n)
-    Paso.Notas -> PruebaNotas(n)
-    Paso.Guardado -> PruebaGuardado(n)
+private fun Prueba(p: PasoDeGuia, n: Nucleo) = when (p) {
+    PasoDeGuia.Letra -> PruebaLetra(n)
+    PasoDeGuia.Teclado -> PruebaTeclado(n)
+    PasoDeGuia.Tipografia -> PruebaTipografia(n)
+    PasoDeGuia.Notas -> PruebaNotas(n)
+    PasoDeGuia.Guardado -> PruebaGuardado(n)
 }
 
 // ---------------------------------------------------------------- 1: letra y herramienta

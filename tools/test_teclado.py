@@ -297,6 +297,81 @@ def test_guardado_rapido_y_recuperacion():
     shutil.rmtree(c)
 
 
+def test_guardar_solo_lo_que_cambio():
+    """Al guardar mientras se escribe solo se prepara la página que cambió: lo que queda en el archivo es siempre lo que hay en la hoja."""
+    c = Path(tempfile.mkdtemp())
+    for sem in range(6 if LARGO else 2):
+        a = random.Random(300 + sem)
+        t = nuevo(("Un párrafo que ocupa varios renglones para que el documento tenga más de una hoja y se pueda ver qué pasa. " * 7 + "\n") * 5, [JORGE, IAN][sem % 2])
+        t.al_final()
+        preparadas = []
+        for n in range(220 if LARGO else 120):
+            op, L = a.random(), len(t.texto())
+            if op < 0.5:
+                t.escribir(a.choice(LETRAS))
+            elif op < 0.6:
+                t.escribir(a.choice(PEGADOS))
+            elif op < 0.7:
+                t.borrar()
+            elif op < 0.8:
+                t.poner(t._de_lugar(a.randrange(L + 1)), a.random() < 0.5)
+                t.ancla = None if t.ancla == t.cursor else t.ancla
+            elif op < 0.86:
+                t.aplicar(todo=a.random() < 0.2, tinta=a.choice(["tinta:rojo", None]))
+            elif op < 0.9:
+                t.saltar(True)
+            elif op < 0.93:
+                t.saltar(False)
+            elif op < 0.95 and L:
+                t.elegir("pagina")
+                t.borrar()
+            else:
+                m, ruta = t.m, c / "x.npz"
+                listas = m.paginas_listas()
+                preparadas.append(m.n_paginas - len(listas))
+                m.listas = E.guardar_escena(t.escena, ruta, listas)
+                m.tocadas.por_escribir.clear()
+                otra = E.cargar_escena(ruta)
+                assert len(otra.paginas) == len(t.escena.paginas)
+                for x, y in zip(otra.paginas, t.escena.paginas):
+                    assert E.hoja_a_bytes(x) == E.hoja_a_bytes(y), (sem, n, "el archivo no dice lo mismo que la hoja")
+        assert min(preparadas[1:], default=0) <= 1
+    shutil.rmtree(c)
+
+
+def test_abre_lo_que_guardaron_las_versiones_anteriores():
+    c = Path(tempfile.mkdtemp())
+    e, _ = W.generar("Un documento de antes\ncon dos renglones", {"tipografia": IAN, "fondo": "cuadros", "tinta": "grafito:2B", "semilla": 3})
+    # todas las páginas juntas en un .npz, como se hacía
+    pts, cuentas, paginas = [], [], []
+    for pag in e.paginas:
+        rr = []
+        for r in pag.renglones:
+            pp = []
+            for p in r.palabras:
+                ll = []
+                for x in p.letras:
+                    ts = [q for q in x.trazos if len(q)]
+                    pts += ts
+                    cuentas += [len(q) for q in ts]
+                    ll.append({"c": x.ch, "n": len(ts), "s": int(x.sem), **({"t": x.tinta} if x.tinta else {}), **({"k": x.clase} if x.clase != "letra" else {}), **({"e": round(x.esc, 4)} if x.esc != 1.0 else {})})
+                pp.append({"t": p.texto, "l": ll, "s": int(p.sem)})
+            rr.append({"t": r.texto, "b": round(r.base, 2), "x": round(r.x, 2), "z": round(r.cuerpo, 4), "k": r.clase, "dx": 0, "dy": 0, "p": pp})
+        paginas.append({"semilla": int(pag.semilla), "renglones": rr})
+    meta = {"version": E.VERSION, "ancho": e.ancho, "alto": e.alto, "fondo": e.fondo, "tinta": e.tinta, "semilla": int(e.semilla), "modo": e.modo, "config": e.config, "paginas": paginas}
+    xy, pg = E.T.empacar(np.concatenate(pts))
+    np.savez_compressed(c / "escena.npz", meta=np.frombuffer(json.dumps(meta).encode(), np.uint8), xy=xy, pg=pg, n=np.asarray(cuentas, np.int32))
+    v = E.cargar_escena(c / "escena.npz")
+    E.guardar_escena(v, c / "nueva.npz")
+    w = E.cargar_escena(c / "nueva.npz")
+    for a, b in zip(v.paginas, w.paginas):
+        assert E.hoja_a_bytes(a) == E.hoja_a_bytes(b)
+        for x, y in zip(a.renglones[0].letras(), b.renglones[0].letras()):
+            assert all(np.array_equal(p, q) for p, q in zip(x.trazos, y.trazos))
+    assert K.Teclado(Ed.ModeloEdicion(v)).texto().startswith("Un documento de antes")
+    shutil.rmtree(c)
+
+
 def test_regenerar_desde_el_editor():
     c = Path(tempfile.mkdtemp())
     r = json.loads(A.generar("texto", "Hola mundo de prueba\nsegundo renglón", json.dumps({"tipografia": JORGE, "fondo": "rayas", "tinta": "tinta:negro"}), str(c)))

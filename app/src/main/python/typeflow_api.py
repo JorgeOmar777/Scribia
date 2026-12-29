@@ -116,18 +116,31 @@ def _rutas(o, de: str, a: str):
     return a + o[len(de):] if isinstance(o, str) and o.startswith(de) else o
 
 
-def _guardar_escena(esc, ruta: Path):
+def _guardar_escena(esc, ruta: Path, listas=None):
     """Guarda la escena con sus rutas internas como «@/...»: la carpeta puede copiarse o cambiar de sitio."""
     fondo, conf, aqui = esc.fondo, esc.config, str(ruta.parent) + "/"
     esc.fondo, esc.config = _rutas(fondo, aqui, "@/"), _rutas(conf, aqui, "@/")
     try:
-        E.guardar_escena(esc, ruta)
+        return E.guardar_escena(esc, ruta, listas)
     finally:
         esc.fondo, esc.config = fondo, conf
 
 
-def _cargar_escena(ruta):
-    esc, aqui = E.cargar_escena(ruta), str(Path(ruta).parent) + "/"
+def _guardar_modelo(m, ruta: Path):
+    """El documento abierto en el editor: solo se vuelven a preparar las páginas que cambiaron."""
+    m.listas = _guardar_escena(m.escena, ruta, m.paginas_listas())
+    m.tocadas.por_escribir.clear()
+
+
+def _abrir_modelo(ruta: Path):
+    listas: dict = {}
+    m = Ed.ModeloEdicion(_cargar_escena(ruta, listas))
+    m.listas = listas
+    return m
+
+
+def _cargar_escena(ruta, listas=None):
+    esc, aqui = E.cargar_escena(ruta, listas), str(Path(ruta).parent) + "/"
     esc.fondo, esc.config = _rutas(esc.fondo, "@/", aqui), _rutas(esc.config, "@/", aqui)
     return esc
 
@@ -434,12 +447,13 @@ def editor_abrir(escena: str) -> str:
         ruta = Path(escena)
         if not ruta.is_file():
             raise FileNotFoundError("No se encontró el documento editable de esta hoja.")
-        _Sesion.modelo, _Sesion.ruta, _Sesion.teclado = Ed.ModeloEdicion(_cargar_escena(ruta)), ruta, None
+        _Sesion.modelo, _Sesion.ruta, _Sesion.teclado = _abrir_modelo(ruta), ruta, None
         _Sesion.numero += 1
         # la última vez se guardó lo escrito, pero la app se cerró antes de volver a pintar las páginas
         atrasadas = _atrasadas(ruta.parent, _m().n_paginas)
         if atrasadas:
-            _m().tocadas, _m().guardada = set(atrasadas), True
+            set.update(_m().tocadas, atrasadas)             # el archivo sí está al día; las imágenes no
+            _m().guardada = True
         return _js(dict(_m().estado(0), sesion=_Sesion.numero, atrasadas=atrasadas))
 
 
@@ -608,7 +622,7 @@ def _texto_de(m) -> str:
 
 
 def _guardar_documento(m, ruta: Path) -> str:
-    _guardar_escena(m.escena, ruta)
+    _guardar_modelo(m, ruta)
     carpeta = ruta.parent
     for q in sorted(m.tocadas):
         if q < len(m.escena.paginas):
@@ -638,7 +652,7 @@ def editor_guardar_rapido() -> str:
         m, ruta = _m(), _Sesion.ruta
         if m.tocadas:
             (ruta.parent / PENDIENTE).write_text(json.dumps(sorted(m.tocadas | set(_atrasadas(ruta.parent, m.n_paginas)))))
-            _guardar_escena(m.escena, ruta)
+            _guardar_modelo(m, ruta)
         return _texto_de(m)
 
 
@@ -648,8 +662,8 @@ def repintar(escena: str) -> str:
         ruta = Path(escena)
         if not (ruta.parent / PENDIENTE).exists() or _Sesion.ruta == ruta:
             return "{}"
-        m = Ed.ModeloEdicion(_cargar_escena(ruta))
-        m.tocadas = set(_atrasadas(ruta.parent, m.n_paginas))
+        m = _abrir_modelo(ruta)
+        set.update(m.tocadas, _atrasadas(ruta.parent, m.n_paginas))
         return _guardar_documento(m, ruta)
 
 

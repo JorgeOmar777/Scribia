@@ -29,13 +29,31 @@ CELDA = 3                  # px de la rejilla con la que se detectan renglones e
 COINCIDENCIAS = 5
 
 
+class HojasTocadas(set):
+    """Las hojas cuya imagen se quedó atrás de lo escrito. `por_escribir`: las que además cambiaron desde que se guardó el archivo."""
+
+    def __init__(self):
+        super().__init__()
+        self.por_escribir: set = set()
+
+    def add(self, p):
+        super().add(p)
+        self.por_escribir.add(p)
+
+    def hasta(self, n):
+        """El documento ahora tiene n hojas: las demás ya no existen."""
+        self.intersection_update(range(n))
+        self.por_escribir.intersection_update(range(n))
+
+
 class ModeloEdicion:
     def __init__(self, escena: E.Escena, glifos=None):
         self.escena = escena
         self.proy = F.proyeccion(escena.fondo)
         self.inicial = [p.copia() for p in escena.paginas]
         self.hojas_al_abrir = len(self.inicial)
-        self.tocadas: set = set()
+        self.tocadas = HojasTocadas()
+        self.listas: dict = {}             # las páginas como están en el archivo, para no volver a prepararlas
         self.guardada = False              # ya se escribió al menos una vez en esta sesión
         self._deshacer: list = []
         self._rehacer: list = []
@@ -136,7 +154,7 @@ class ModeloEdicion:
             paginas[p] = antes
             self.tocadas.add(p)
         del paginas[paso.total:]
-        self.tocadas = {p for p in self.tocadas if p < len(paginas)}
+        self.tocadas.hasta(len(paginas))
         destino.append(vuelta)
         return paso.cursor
 
@@ -173,7 +191,15 @@ class ModeloEdicion:
         self.escena.paginas[:] = [p.copia() for p in self.inicial]
         self._deshacer.clear()
         self._rehacer.clear()
-        self.tocadas = set(range(self.n_paginas)) if self.guardada else set()
+        self.tocadas.hasta(0)
+        for p in range(self.n_paginas):
+            self.tocadas.add(p)
+        if not self.guardada:              # el archivo y las imágenes ya son los de siempre
+            self.tocadas.clear()
+
+    def paginas_listas(self) -> dict:
+        """Las que no hace falta volver a preparar para guardar."""
+        return {p: b for p, b in self.listas.items() if p not in self.tocadas.por_escribir and p < self.n_paginas}
 
     # ------------------------------------------------------------------ mover
     def _delta(self, c, dx, dy):
