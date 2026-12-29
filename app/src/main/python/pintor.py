@@ -94,6 +94,31 @@ def _por_franjas(fondo, luz, lista, base, semilla, m) -> np.ndarray:
     return out
 
 
+def de_cerca(escena: E.Escena, p: int, zona, ancho: int) -> np.ndarray:
+    """Un pedazo de la hoja (x0, y0, x1, y1 en fracciones de su tamaño) pintado a `ancho` puntos: la escritura se vuelve a trazar
+    a esa medida, así que de cerca sigue nítida. El papel sale del que ya está hecho; no se vuelve a fabricar la hoja completa."""
+    pag = escena.paginas[p]
+    fondo, luz = F.imagen_base(escena.fondo, pag.semilla, 1.0)
+    H, W = fondo.shape[:2]
+    x0, y0, x1, y1 = (float(np.clip(v, 0, 1)) for v in zona)
+    k = float(np.clip(ancho / max((x1 - x0) * W, 1.0), 0.25, 5.0))
+    m = int(np.ceil(MARGEN * max(1.0, k)))
+    a0, b0 = int(np.floor(x0 * W)), int(np.floor(y0 * H))                     # en puntos de la hoja
+    a1, b1 = max(a0 + 1, int(np.ceil(x1 * W))), max(b0 + 1, int(np.ceil(y1 * H)))
+    X0, Y0, w, h = int(round(a0 * k)), int(round(b0 * k)), max(1, int(round((a1 - a0) * k))), max(1, int(round((b1 - b0) * k)))
+    # con un borde de más, para que las orillas del pedazo no se noten
+    r = 3
+    c0, d0, c1, d1 = max(0, a0 - r), max(0, b0 - r), min(W, a1 + r), min(H, b1 + r)
+    caja = (a0 - c0, b0 - d0, a1 - c0, b1 - d0)
+    papel = np.asarray(Image.fromarray(fondo[d0:d1, c0:c1]).resize((w, h), Image.Resampling.BICUBIC, box=caja), np.float32).copy()
+    sombra = None if luz is None else np.asarray(Image.fromarray(luz[d0:d1, c0:c1]).resize((w, h), Image.Resampling.BILINEAR, box=caja), np.float32)
+    proy = F.proyeccion(escena.fondo, k)
+    lista, base = grupos(pag, escena.tinta, proy, (X0 - m, Y0 - m, X0 + w + m, Y0 + h + m))
+    if lista:
+        I.aplicar(papel, lista, (X0, Y0), pag.semilla, base, sombra)
+    return np.clip(papel + 0.5, 0, 255).astype(np.uint8)
+
+
 def imagen(escena: E.Escena, p: int, escala: float = 1.0) -> Image.Image:
     return Image.fromarray(pintar(escena, p, escala))
 

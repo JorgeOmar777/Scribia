@@ -839,6 +839,24 @@ def test_vistas_para_la_pantalla():
         assert v.size == (720, 300) and np.asarray(v.convert("L")).min() < 140
 
 
+def test_de_cerca_es_la_misma_hoja_y_mas_nitida():
+    """Un pedazo pintado a otra medida: a tamaño natural es idéntico a la página, y de cerca tiene más detalle que ampliar la imagen."""
+    for fondo, tinta in (("rayas", "grafito:2B"), ("cuadros", "tinta:azul")):
+        r = json.loads(A.generar("texto", TEXTO, json.dumps({"tipografia": JORGE, "fondo": fondo, "tinta": tinta, "semilla": 9}), str(TMP / f"cerca_{fondo}")))
+        e = E.cargar_escena(r["escena"])
+        base = pintor.pintar(e, 0)
+        H0, W0 = base.shape[:2]
+        assert np.array_equal(pintor.de_cerca(e, 0, (0, 0, 1, 1), W0), base)
+        z = (0.12, 0.05, 0.42, 0.13)
+        a = np.asarray(Image.open(io.BytesIO(A.pagina_de_cerca(r["escena"], 0, *z, 1200))).convert("L"), np.float32)
+        assert abs(a.shape[1] - 1200) <= 3
+        b = base[int(z[1] * H0):int(np.ceil(z[3] * H0)), int(z[0] * W0):int(np.ceil(z[2] * W0))]
+        b = np.asarray(Image.fromarray(b).resize((a.shape[1], a.shape[0]), Image.Resampling.BICUBIC).convert("L"), np.float32)
+        assert np.abs(a - b).mean() < 4, "es otra hoja"
+        filo = lambda q: float(np.abs(np.diff(q, axis=1)).max(axis=1).mean())
+        assert filo(a) > 1.1 * filo(b), (filo(a), filo(b))
+
+
 def test_presentacion_trazo_por_trazo():
     """El camino de la punta pasa por toda la tinta de la frase, y por nada más."""
     for tip, texto, tinta, calculo in ((JORGE, "Esta es mi letra", "grafito:2B", False), (IAN, "x^2 + 3x = 10", "tinta:azul", True)):

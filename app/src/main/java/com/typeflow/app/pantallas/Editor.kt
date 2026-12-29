@@ -337,7 +337,7 @@ private fun HojaEditable(s: SesionEditor, insertando: Boolean, modifier: Modifie
     val azul = Color(0xFF2F63AE).toArgb()
     Box(modifier.background(Tf.c.hundido)) {
         AndroidView(
-            factory = { ctx -> LienzoEditor(ctx).also { v -> v.contentDescription = "Hoja editable"; v.colorMarco = azul; v.seguirDesde(s.encuadre); s.vista = v } },
+            factory = { ctx -> LienzoEditor(ctx).also { v -> v.contentDescription = "Hoja editable"; v.colorMarco = azul; v.alQuedarQuieta = { r, ancho -> s.deCerca(r, ancho) }; v.seguirDesde(s.encuadre); s.vista = v } },
             modifier = Modifier.fillMaxSize().testTag("hoja"),
             update = { v ->
                 v.ponerHoja(im)

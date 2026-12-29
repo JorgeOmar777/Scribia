@@ -219,6 +219,25 @@ def pagina_pixeles(escena: str, pagina: int, escala: float = 1.0, papel: bool = 
         return np.asarray(a.shape[1::-1], "<i4").tobytes() + b
 
 
+_Vista: dict = {}
+
+
+def pagina_de_cerca(escena: str, p: int, x0: float, y0: float, x1: float, y1: float, ancho: int) -> bytes:
+    """JPEG de un pedazo de una página ya guardada (en fracciones de su tamaño), a la medida de la pantalla: al acercarse no se ve borrosa."""
+    with _CANDADO:
+        ruta = Path(escena)
+        clave = (str(ruta), ruta.stat().st_mtime_ns)
+        if _Vista.get("clave") != clave:
+            _Vista.update(clave=clave, escena=_cargar_escena(ruta))
+        return _jpeg(Image.fromarray(pintor.de_cerca(_Vista["escena"], int(p), (x0, y0, x1, y1), int(ancho))), 94)
+
+
+def editor_de_cerca(p: int, x0: float, y0: float, x1: float, y1: float, ancho: int) -> bytes:
+    """Lo mismo, de la hoja abierta en el editor."""
+    with _CANDADO:
+        return _jpeg(Image.fromarray(pintor.de_cerca(_m().escena, int(p), (x0, y0, x1, y1), int(ancho))), 94)
+
+
 def resumen_escena_json(escena: str) -> str:
     """Datos con los que se hizo un documento guardado."""
     esc = _cargar_escena(escena)

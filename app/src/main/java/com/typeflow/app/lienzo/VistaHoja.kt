@@ -43,9 +43,29 @@ internal abstract class VistaHoja(context: Context) : View(context) {
         if (b === hoja) return
         val nueva = b != null && (hoja == null || hoja!!.width != b.width || hoja!!.height != b.height)
         hoja = b
+        olvidarDeCerca()
         if (nueva) { val v = heredada; if (v == null) ajustar() else if (width > 0) { heredada = null; aPantalla.set(v); limitar() } }
         invalidate()
     }
+
+    // ------------------------------------------------------------ de cerca
+    /** Un pedazo de la hoja vuelto a pintar a la medida a la que se está viendo, y qué parte es. */
+    private var cerca: Bitmap? = null
+    private var dondeCerca = RectF()
+    /** La hoja está acercada y lleva un momento quieta: qué parte se ve, en fracciones de la hoja, y a cuántos puntos de ancho. */
+    var alQuedarQuieta: ((RectF, Int) -> Unit)? = null
+    private val quieta = Runnable {
+        val h = hoja ?: return@Runnable
+        if (escala < 1.12f || width == 0) return@Runnable
+        val r = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        aHoja.mapRect(r)
+        r.set((r.left / h.width).coerceIn(0f, 1f), (r.top / h.height).coerceIn(0f, 1f), (r.right / h.width).coerceIn(0f, 1f), (r.bottom / h.height).coerceIn(0f, 1f))
+        if (r.width() > 0 && r.height() > 0) alQuedarQuieta?.invoke(r, (r.width() * h.width * escala).toInt().coerceIn(64, 2400))
+    }
+    fun ponerDeCerca(b: Bitmap, r: RectF) { cerca = b; dondeCerca = RectF(r); invalidate() }
+    /** Algo cambió en la hoja: lo que se había pintado de cerca ya no vale. */
+    fun olvidarDeCerca() { cerca = null; pedirDeCerca(); invalidate() }
+    private fun pedirDeCerca() { if (alQuedarQuieta == null) return; removeCallbacks(quieta); postDelayed(quieta, 280) }
 
     private var heredada: Matrix? = null
     /** Cómo se está viendo la hoja, para que otra vista siga desde el mismo lugar. */
@@ -162,6 +182,7 @@ internal abstract class VistaHoja(context: Context) : View(context) {
         aPantalla.postTranslate(dx, dy)
         escala = aPantalla.mapRadius(1f)
         aPantalla.invert(aHoja)
+        pedirDeCerca()
         invalidate()
     }
 
@@ -173,12 +194,19 @@ internal abstract class VistaHoja(context: Context) : View(context) {
         if (v != null) { heredada = null; aPantalla.set(v); limitar() } else if (w != ow || escala == 1f) ajustar() else limitar()
     }
 
-    override fun onDetachedFromWindow() { detener(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { detener(); removeCallbacks(quieta); super.onDetachedFromWindow() }
 
     override fun onDraw(canvas: Canvas) {
         // dentro de Compose una vista no se recorta sola: ampliada, la hoja taparía la barra de arriba
         canvas.clipRect(0, 0, width, height)
-        hoja?.let { canvas.drawBitmap(it, aPantalla, pinturaHoja) }
+        val h = hoja ?: return
+        canvas.drawBitmap(h, aPantalla, pinturaHoja)
+        cerca?.let {
+            val s = canvas.save()
+            canvas.concat(aPantalla)
+            canvas.drawBitmap(it, null, RectF(dondeCerca.left * h.width, dondeCerca.top * h.height, dondeCerca.right * h.width, dondeCerca.bottom * h.height), pinturaHoja)
+            canvas.restoreToCount(s)
+        }
     }
 
     protected fun empezarPellizco(e: MotionEvent) {

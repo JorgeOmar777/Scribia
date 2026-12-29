@@ -32,10 +32,11 @@ def trazo(puntos, presion=NAN, grosor=1.0) -> np.ndarray:
 
 def longitudes(t: np.ndarray) -> np.ndarray:
     """Distancia recorrida hasta cada punto (la primera es 0)."""
-    if len(t) < 2:
-        return np.zeros(len(t), np.float32)
-    d = np.hypot(np.diff(t[:, 0]), np.diff(t[:, 1]))
-    return np.concatenate([[0.0], np.cumsum(d)]).astype(np.float32)
+    s = np.zeros(len(t), np.float32)
+    if len(t) > 1:
+        d = t[1:, :2] - t[:-1, :2]
+        s[1:] = np.cumsum(np.hypot(d[:, 0], d[:, 1]), dtype=np.float64 if t.dtype == np.float64 else None)
+    return s
 
 
 def largo(t: np.ndarray) -> float:
@@ -50,13 +51,23 @@ def remuestrear(t: np.ndarray, paso: float, minimo: int = 2) -> np.ndarray:
     if len(t) == 1:
         return np.repeat(t, 2, axis=0) + np.array([[0, 0, 0, 0], [0.01, 0, 0, 0]], np.float32)
     s = longitudes(t)
-    ok = np.concatenate([[True], np.diff(s) > 1e-5])
-    t, s = t[ok], s[ok]
+    ok = np.ones(len(s), bool)
+    ok[1:] = s[1:] - s[:-1] > 1e-5
+    if not ok.all():
+        t, s = t[ok], s[ok]
     if len(t) == 1:
         return np.repeat(t, 2, axis=0) + np.array([[0, 0, 0, 0], [0.01, 0, 0, 0]], np.float32)
     n = max(minimo, int(math.ceil(s[-1] / paso)) + 1)
-    u = np.linspace(0.0, s[-1], n)
-    return np.stack([np.interp(u, s, t[:, k]) for k in range(4)], axis=1).astype(np.float32)
+    fin = float(s[-1])
+    u = np.arange(n) * (fin / (n - 1))
+    u[-1] = fin
+    r = np.empty((n, 4), np.float32)
+    for k in range(4):
+        r[:, k] = np.interp(u, s, t[:, k])
+    return r
+
+
+_NUCLEOS: dict = {}                    # pesos del promedio, que casi siempre son los mismos
 
 
 def suavizar(t: np.ndarray, sigma_puntos: float) -> np.ndarray:
@@ -65,8 +76,12 @@ def suavizar(t: np.ndarray, sigma_puntos: float) -> np.ndarray:
     if n < 5 or sigma_puntos <= 0.05:
         return t
     r = max(1, int(math.ceil(3 * sigma_puntos)))
-    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma_puntos) ** 2)
-    k /= k.sum()
+    k = _NUCLEOS.get(sigma_puntos)
+    if k is None:
+        k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma_puntos) ** 2)
+        k /= k.sum()
+        if len(_NUCLEOS) < 64:
+            _NUCLEOS[sigma_puntos] = k
     out = t.copy()
     for c in (0, 1):
         v = t[:, c].astype(np.float64)
@@ -149,10 +164,14 @@ def curva_por(puntos, paso: float, cerrado: bool = False) -> np.ndarray:
 # ------------------------------------------------------------------ forma compacta para guardar
 def empacar(a: np.ndarray):
     """(n, 4) -> posiciones en 1/64 px (int32) y presión/grosor en un byte cada uno."""
-    xy = np.round(a[:, :2].astype(np.float64) * 64).astype(np.int32)
-    p = np.clip(np.round(np.nan_to_num(a[:, 2], nan=0.7) * 200), 0, 255)
-    g = np.clip(np.round(a[:, 3] * 100), 0, 255)
-    return xy, np.column_stack([p, g]).astype(np.uint8)
+    xy = np.rint(a[:, :2].astype(np.float64) * 64).astype(np.int32)
+    p = a[:, 2]
+    if np.isnan(p).any():
+        p = np.nan_to_num(p, nan=0.7)
+    pg = np.empty((len(a), 2), np.uint8)
+    pg[:, 0] = np.minimum(np.maximum(np.rint(p * 200), 0), 255)
+    pg[:, 1] = np.minimum(np.maximum(np.rint(a[:, 3] * 100), 0), 255)
+    return xy, pg
 
 
 def desempacar(xy: np.ndarray, pg: np.ndarray) -> np.ndarray:
@@ -173,11 +192,19 @@ def _ruido_suave(n: int, celda: float, rng) -> np.ndarray:
     """Ruido de media 0 y desviación ~1 que cambia despacio (un valor nuevo cada `celda` puntos)."""
     m = max(2, int(math.ceil(n / max(celda, 1.0))) + 2)
     v = rng.normal(0.0, 1.0, m)
-    x = np.linspace(0.0, m - 1.001, n) if n > 1 else np.zeros(1)
+    x = np.arange(n) * ((m - 1.001) / (n - 1)) if n > 1 else np.zeros(1)
     i = x.astype(int)
     f = x - i
     f = f * f * (3 - 2 * f)
     return v[i] * (1 - f) + v[np.minimum(i + 1, m - 1)] * f
+
+
+def _pendiente(a):
+    """Cuánto cambia de un punto a otro (como np.gradient, sin su costo en arreglos chicos)."""
+    g = np.empty(len(a), np.float64 if a.dtype != np.float32 else np.float32)
+    g[0], g[-1] = a[1] - a[0], a[-1] - a[-2]
+    g[1:-1] = (a[2:] - a[:-2]) / 2
+    return g
 
 
 def presion_natural(t: np.ndarray, rng, paso: float, base: float = 0.72, vida: float = 1.0,
@@ -198,30 +225,38 @@ def presion_natural(t: np.ndarray, rng, paso: float, base: float = 0.72, vida: f
     lento = _ruido_suave(n, 34.0 / paso, rng) * 0.075 * vida
     medio = _ruido_suave(n, 9.0 / paso, rng) * 0.035 * vida
     medida = np.isfinite(dada)
-    if medida.mean() > 0.6 and float(np.nanstd(dada)) > 0.015:
+    if medida.any() and medida.mean() > 0.6 and float(np.nanstd(dada)) > 0.015:
         ref = float(np.nanmedian(dada)) or 0.5
         p = base * np.power(np.clip(np.where(medida, dada, ref) / ref, 0.05, 3.0), 0.8)
         p = p + 0.5 * lento + 0.6 * medio
     else:
         p = np.full(n, base * (1.0 + rng.normal(0.0, 0.055) * vida), np.float64)
         if n > 2:
-            dx, dy = np.gradient(t[:, 0]), np.gradient(t[:, 1])
+            dx, dy = _pendiente(t[:, 0]), _pendiente(t[:, 1])
             m = np.hypot(dx, dy) + 1e-6
             seno = dy / m
             p += np.where(seno > 0, 0.085, 0.11) * seno          # baja: aprieta; sube: afloja
-            giro = np.abs(np.gradient(np.unwrap(np.arctan2(dy, dx)))) / max(paso, 0.2)
-            p += np.clip(giro * 0.35, 0.0, 0.09)                   # se frena en las vueltas
+            d = np.arctan2(dy, dx)
+            d = d[1:] - d[:-1]                                     # cuánto gira entre punto y punto, por el lado corto
+            lejos = np.abs(d) >= math.pi
+            if lejos.any():
+                w = np.mod(d[lejos] + math.pi, 2 * math.pi) - math.pi
+                d[lejos] = np.where((w == -math.pi) & (d[lejos] > 0), math.pi, w)
+            giro = np.empty(n, d.dtype)
+            giro[0], giro[-1] = d[0], d[-1]
+            giro[1:-1] = (d[1:] + d[:-1]) / 2
+            p += np.minimum(np.abs(giro) / max(paso, 0.2) * 0.35, 0.09)      # se frena en las vueltas
         p += lento + medio
     if total > 0:
         # apoyo inicial y levantada; en un trazo corto casi no da tiempo de aflojar
         largo_rel = min(1.0, total / 42.0)
         if not continua_antes:
-            p *= 0.84 + 0.16 * np.clip(s / 3.0, 0, 1)
+            p *= 0.84 + 0.16 * np.minimum(s / 3.0, 1)
             p += 0.07 * np.exp(-((s - 1.6) / 1.8) ** 2)
         if not continua_despues:
             cola = min(9.0, 0.28 * total)
             if cola > 0.5:
                 baja = 0.12 + 0.28 * largo_rel
-                p *= (1 - baja) + baja * np.clip((total - s) / cola, 0, 1) ** 0.7
-    out[:, 2] = np.clip(p, 0.12, 1.25)
+                p *= (1 - baja) + baja * np.minimum(np.maximum((total - s) / cola, 0), 1) ** 0.7
+    out[:, 2] = np.minimum(np.maximum(p, 0.12), 1.25)
     return out

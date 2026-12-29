@@ -121,15 +121,18 @@ class Escritor:
         """Cuánto aire deja un carácter a su izquierda y a su derecha, por franjas de altura (px de la hoja)."""
         h, tope = self.cap / 10, 0.45 * self.cap
         p = np.concatenate([t[:, :2] for t in ts])
-        b = np.clip(((p[:, 1] + 1.2 * self.cap) / h).astype(int), 0, 17)
+        b = np.minimum(np.maximum(((p[:, 1] + 1.2 * self.cap) / h).astype(int), 0), 17)
         lados = []
         for v in (p[:, 0], adv - p[:, 0]):
             q = np.full(18, tope)
             np.minimum.at(q, b, v)
+            q, salto = q.tolist(), 1.1 * h
             for i in range(1, 18):                 # una franja vacía junto a una con tinta no es un hueco de verdad
-                q[i] = min(q[i], q[i - 1] + 1.1 * h)
+                if q[i] > q[i - 1] + salto:
+                    q[i] = q[i - 1] + salto
             for i in range(16, -1, -1):
-                q[i] = min(q[i], q[i + 1] + 1.1 * h)
+                if q[i] > q[i + 1] + salto:
+                    q[i] = q[i + 1] + salto
             lados.append(np.maximum(q, 0))
         return lados
 

@@ -238,6 +238,18 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
 
     fun irA(p: Int) = lanzar { ir(p) }
 
+    private var mirando: Job? = null
+    /** Lo que se ve muy de cerca se vuelve a pintar a esa medida cuando la hoja se queda quieta. */
+    fun deCerca(r: android.graphics.RectF, ancho: Int) {
+        mirando?.cancel()
+        mirando = alcance.launch {
+            val p = estado?.pagina ?: return@launch
+            val v = vista ?: return@launch
+            val b = runCatching { candado.withLock { Motor.imagen("editor_de_cerca", p, r.left.toDouble(), r.top.toDouble(), r.right.toDouble(), r.bottom.toDouble(), ancho) } }.getOrNull() ?: return@launch
+            if (estado?.pagina == p && vista === v) v.ponerDeCerca(b, r)
+        }
+    }
+
     fun cambiarNivel(v: String) {
         if (v == nivel) return
         val s = sel
@@ -283,7 +295,7 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
         Zona.deJson(o)?.let { z -> repintar(e.pagina, z) }
         estado = e
         elegir(queda(o, e)?.takeIf { e.existe(it) })
-        vista?.invalidate()
+        vista?.olvidarDeCerca()
         if (e.cambios) cambio()
         val faltan = o.optJSONArray("faltan").textos()
         if (faltan.isNotEmpty()) avisar("Tu letra no tiene: ${faltan.joinToString(" ")}")
