@@ -50,15 +50,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.typeflow.app.LocalNucleo
 import com.typeflow.app.Nucleo
+import com.typeflow.app.datos.Biblioteca
 import com.typeflow.app.datos.Fondo
 import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Trabajo
+import com.typeflow.app.datos.Trabajos
 import com.typeflow.app.lienzo.LienzoTinta
 import com.typeflow.app.lienzo.Trazo
 import com.typeflow.app.motor.Motor
 import com.typeflow.app.motor.Zona
 import com.typeflow.app.motor.mensajeDe
 import com.typeflow.app.motor.textos
+import com.typeflow.app.ui.Avisador
 import com.typeflow.app.ui.Barra
 import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.BotonLapiz
@@ -143,6 +146,8 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     private var numero = 0
     private var pausa: Job? = null
     private var cambios = false
+    private var vacia = false
+    private var tuvoAlgo = false
     private var ancho = 0
     private var alto = 0
 
@@ -150,6 +155,8 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
         val o = Motor.json("editor_abrir", n.trabajos.escena(nota).absolutePath)
         numero = o.optInt("sesion")
         paginas = o.getInt("paginas")
+        vacia = Motor.usar { it.callAttr("nota_vacia").toBoolean() }
+        tuvoAlgo = !vacia
         if (o.optBoolean("atrasada")) { atrasadas += 0 until paginas; cambios = true }
         mostrar(o)
     }
@@ -265,22 +272,25 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
             if (!cambios) return
             val r = Motor.json("editor_guardar")
             n.trabajos.editado(nota.id, r, contar = false)
+            vacia = r.optBoolean("vacia")
+            if (!vacia) tuvoAlgo = true
             cambios = false
             atrasadas.clear()
         }
     }
 
-    /** Borra la nota. Espera a que termine lo que esté en curso, para que nada vuelva a escribir en su carpeta. */
-    suspend fun eliminar() {
-        pausa?.cancel()
-        candado.withLock {
-            cambios = false
-            runCatching { Motor.usar { it.callAttr("editor_cerrar", numero) } }
-            n.trabajos.eliminar(nota.id)
+    /** Al salir se guarda, y una hoja en la que no quedó nada no deja una nota vacía en la biblioteca. */
+    fun salir(sigueAbierta: Boolean, avisar: Avisador) {
+        val s = numero
+        n.alcance.launch {
+            runCatching { guardar() }
+            runCatching { Motor.usar { it.callAttr("editor_cerrar", s) } }
+            if (!vacia || sigueAbierta) return@launch
+            val t = n.trabajos.uno(nota.id)?.takeIf { it.borrado == 0L && it.titulo == Trabajos.SIN_TITULO && !it.esLibreta } ?: return@launch
+            // si nunca tuvo nada no hay qué recuperar; si lo tuvo, pasa por la papelera
+            if (tuvoAlgo) n.eliminarConAviso(t, avisar) else n.trabajos.eliminar(t.id)
         }
     }
-
-    fun salir() { val s = numero; n.alcance.launch { runCatching { guardar() }; runCatching { Motor.usar { it.callAttr("editor_cerrar", s) } } } }
 
     private fun lanzar(bloque: suspend () -> Unit) { alcance.launch { candado.withLock { seguro(null, bloque) } } }
 
@@ -308,7 +318,8 @@ internal fun PantallaNota(id: Long) {
     val avisar = LocalAvisar.current
     val s = remember(id) { SesionNota(n, t, alcance, avisar) }
     LaunchedEffect(s) { alcance.launch { s.abrir() } }
-    DisposableEffect(s) { onDispose { s.salir() } }
+    DisposableEffect(s) { onDispose { s.salir(nav.pila.any { it.pantalla == Pantalla.Nota && it.dato == id.toString() }, avisar) } }
+    LaunchedEffect(id) { n.trabajos.abierto(id) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { n.alcance.launch { runCatching { s.guardar() } } }
     Cuaderno(s)
 }
@@ -367,7 +378,7 @@ private fun Cuaderno(s: SesionNota) {
                     v.modo = when (util) { Util.Lapiz -> LienzoTinta.Modo.Escribir; Util.Goma -> LienzoTinta.Modo.Borrar; Util.Mano -> LienzoTinta.Modo.Mover; Util.Texto -> LienzoTinta.Modo.Tocar }
                     v.tinta = t.color
                     v.grafito = t.esGrafito
-                    v.radio = RADIOS.getOrElse(tinta) { 2.4f } * grosor
+                    v.radio = t.radio * grosor
                     v.radioGoma = 30f
                     v.soloLapiz = soloLapiz
                     v.trazos = enCamino
@@ -422,11 +433,5 @@ private fun Cuaderno(s: SesionNota) {
     exportar?.let { t -> PanelExportar(t, s.pagina) { exportar = null } }
     if (renombrar) DialogoTexto("Renombrar nota", titulo?.titulo ?: "", "Título", "Renombrar", { v -> renombrar = false; alcance.launch { n.trabajos.renombrar(s.nota.id, v) } }, { renombrar = false })
     if (quitar) DialogoConfirmar(if (s.paginas > 1) "¿Quitar esta hoja?" else "¿Vaciar esta hoja?", if (s.paginas > 1) "Se borra todo lo que tiene y no se puede deshacer." else "Se borra todo lo escrito. Puedes deshacerlo.", if (s.paginas > 1) "Quitar" else "Vaciar", { quitar = false; s.quitarHoja() }, { quitar = false })
-    if (eliminar) DialogoConfirmar("¿Eliminar esta nota?", "Se borran sus ${s.paginas} hojas. Lo que hayas exportado se conserva.", "Eliminar", { eliminar = false; nav.atras(); n.alcance.launch { s.eliminar() } }, { eliminar = false })
+    if (eliminar) DialogoConfirmar("¿Eliminar esta nota?", "Podrás recuperarla desde la papelera durante ${Biblioteca.DIAS} días.", "Eliminar", { eliminar = false; nav.atras(); n.eliminarConAviso(titulo ?: s.nota, avisar) }, { eliminar = false })
 }
-
-/** Medio ancho de cada punta en píxeles de la hoja; el mismo que usa el motor al pintar. */
-private val RADIOS = mapOf(
-    "grafito:HB" to 2.7f, "grafito:B" to 2.9f, "grafito:2B" to 3.25f, "grafito:4B" to 4f, "grafito:mecanico" to 2.2f,
-    "tinta:negro" to 2.4f, "tinta:azul" to 2.4f, "tinta:rojo" to 2.4f
-)

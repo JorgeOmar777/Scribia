@@ -54,9 +54,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.typeflow.app.LocalNucleo
 import com.typeflow.app.Nucleo
+import com.typeflow.app.datos.Cosa
 import com.typeflow.app.datos.Perfil
 import com.typeflow.app.datos.RefTipografia
-import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Trabajo
 import com.typeflow.app.motor.Motor
 import com.typeflow.app.ui.Barra
@@ -66,7 +66,6 @@ import com.typeflow.app.ui.Grupo
 import com.typeflow.app.ui.Iconos
 import com.typeflow.app.ui.LocalNavegador
 import com.typeflow.app.ui.LocalSinAnimacion
-import com.typeflow.app.ui.MarcoHoja
 import com.typeflow.app.ui.Mensaje
 import com.typeflow.app.ui.Pantalla
 import com.typeflow.app.ui.Papel
@@ -86,6 +85,7 @@ internal fun PantallaInicio() {
     val nav = LocalNavegador.current
     val n = LocalNucleo.current
     val trabajos by n.trabajos.todos.collectAsState(emptyList())
+    val recientes = remember(trabajos) { trabajos.sortedByDescending { maxOf(it.abierto, it.modificado) }.take(8) }
     val escaneos by n.escaneos.todos.collectAsState(emptyList())
     val perfiles by n.tipografias.todas.collectAsState()
     val simbolos by n.tipografias.simbolos.collectAsState()
@@ -115,7 +115,7 @@ internal fun PantallaInicio() {
         Column(m) {
             Seccion("Guardado", Modifier.padding(top = 22.dp, bottom = 6.dp))
             Grupo {
-                Fila("Mis trabajos", { nav.ir(Pantalla.Trabajos) }, icono = Iconos.Trabajos, dato = trabajos.size.toString())
+                Fila("Biblioteca", { nav.ir(Pantalla.Trabajos) }, icono = Iconos.Trabajos, dato = trabajos.size.toString())
                 Raya()
                 Fila("Escaneos recientes", { nav.ir(Pantalla.Escaneos) }, icono = Iconos.Escaneo, dato = escaneos.size.toString())
                 Raya()
@@ -142,7 +142,7 @@ internal fun PantallaInicio() {
                     Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp)
                 ) {
-                    items(trabajos.take(8), key = { it.id }) { t -> HojaReciente(t, n) { nav.ir(if (t.tipo == Tipo.NOTA) Pantalla.Nota else Pantalla.Documento, t.id.toString()) } }
+                    items(recientes, key = { it.id }) { t -> HojaReciente(t, n, Modifier.animateItem()) { nav.abrir(t) } }
                 }
             }
             if (ancha) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) { miLetra(Modifier.weight(1f)); guardado(Modifier.weight(1f)) }
@@ -249,9 +249,9 @@ private fun CuatroCaminos(caminos: List<Camino>, porFila: Int) {
 }
 
 @Composable
-private fun HojaReciente(t: Trabajo, n: Nucleo, onClick: () -> Unit) {
-    Column(Modifier.width(112.dp).clip(com.typeflow.app.ui.Hoja).clickable(onClick = onClick)) {
-        MarcoHoja(Modifier.width(112.dp).height(145.dp)) { ArchivoImagen(n.trabajos.miniatura(t), t.modificado, t.titulo, Modifier.fillMaxSize(), ContentScale.Crop) }
+private fun HojaReciente(t: Trabajo, n: Nucleo, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.width(112.dp).clip(com.typeflow.app.ui.Hoja).clickable(onClick = onClick)) {
+        Dibujado(Cosa.DeTrabajo(t), n, Modifier.width(112.dp).height(145.dp), 0)
         Text(t.titulo, style = Tf.t.etiqueta, color = Tf.c.texto, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
         Text(cuando(t.modificado), style = Tf.t.pie, color = Tf.c.suave, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
     }

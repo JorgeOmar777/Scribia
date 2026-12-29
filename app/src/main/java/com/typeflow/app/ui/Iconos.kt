@@ -81,4 +81,21 @@ internal object Iconos {
     val PaginaNueva by lazy { icono("pagina_nueva", "M18 11 V7.5 L14.5 4 H6 V20 H11", "M17 14.4 V21", "M13.7 17.7 H20.3") }
     val Mover by lazy { icono("mover", "M12 4 V20", "M4 12 H20", "M9.6 6.4 L12 4 L14.4 6.4", "M9.6 17.6 L12 20 L14.4 17.6", "M6.4 9.6 L4 12 L6.4 14.4", "M17.6 9.6 L20 12 L17.6 14.4") }
     val Precision by lazy { icono("precision", "M12 3.5 V8", "M12 16 V20.5", "M3.5 12 H8", "M16 12 H20.5", "M12 10.4 A1.6 1.6 0 1 0 12 13.6 A1.6 1.6 0 1 0 12 10.4 Z") }
+
+    // ------------------------------------------------------------ biblioteca
+    val Carpeta by lazy { icono("carpeta", "M3.6 18.6 V6.4 C3.6 5.8 4 5.4 4.6 5.4 H9.2 L11.4 7.8 H19.4 C20 7.8 20.4 8.2 20.4 8.8 V18.6 Z", "M3.6 11 H20.4") }
+    val CarpetaNueva by lazy { icono("carpeta_nueva", "M3.6 18.6 V6.4 C3.6 5.8 4 5.4 4.6 5.4 H9.2 L11.4 7.8 H19.4 C20 7.8 20.4 8.2 20.4 8.8 V18.6 Z", "M12 10.8 V16", "M9.4 13.4 H14.6") }
+    val Libreta by lazy { icono("libreta", "M6 3.8 H18.6 V20.2 H6 Z", "M9.2 3.8 V20.2", "M4.2 7.4 H7.4", "M4.2 12 H7.4", "M4.2 16.6 H7.4", "M12 8 H15.8") }
+    val Cuadricula by lazy { icono("cuadricula", "M4.6 4.6 H10.4 V10.4 H4.6 Z", "M13.6 4.6 H19.4 V10.4 H13.6 Z", "M4.6 13.6 H10.4 V19.4 H4.6 Z", "M13.6 13.6 H19.4 V19.4 H13.6 Z") }
+    val Lista by lazy { icono("lista", "M4.4 6.4 H6.4", "M9.6 6.4 H19.6", "M4.4 12 H6.4", "M9.6 12 H19.6", "M4.4 17.6 H6.4", "M9.6 17.6 H19.6") }
+    private const val PUNTAS = "M12 4 L14.4 9.2 L20 9.9 L15.9 13.8 L17 19.4 L12 16.6 L7 19.4 L8.1 13.8 L4 9.9 L9.6 9.2 Z"
+    val Estrella by lazy { icono("estrella", PUNTAS) }
+    val EstrellaLlena by lazy { icono("estrella_llena", PUNTAS, relleno = PUNTAS) }
+    val Reciente by lazy { icono("reciente", "M12 4.4 A7.6 7.6 0 1 0 12 19.6 A7.6 7.6 0 1 0 12 4.4 Z", "M12 8 V12.4 L15 14.2") }
+    val Paleta by lazy { icono("paleta", "M12 4 C7.2 4 3.8 7.4 3.8 11.8 C3.8 16.4 7.4 20 11.6 20 C13.4 20 13.4 18.4 12.8 17.4 C12.2 16.2 13 15 14.4 15 H16.8 C19 15 20.2 13.4 20.2 11.4 C20.2 7 16.6 4 12 4 Z", relleno = "M8 10.4 a1.2 1.2 0 1 0 0.01 0 Z M11.4 6.8 a1.2 1.2 0 1 0 0.01 0 Z M15.8 8.4 a1.2 1.2 0 1 0 0.01 0 Z") }
+    val TodoElegido by lazy { icono("todo_elegido", "M4.4 4.4 H19.6 V19.6 H4.4 Z", "M8 12.2 L11 15.2 L16.2 9") }
+    val Restaurar by lazy { icono("restaurar", "M5 7.2 H19", "M7 7.2 L7.8 19.5 H16.2 L17 7.2", "M12 16.4 V10.4", "M9.6 12.6 L12 10.2 L14.4 12.6") }
+    val Microfono by lazy { icono("microfono", "M12 4 A2.8 2.8 0 0 0 9.2 6.8 V11.6 A2.8 2.8 0 0 0 14.8 11.6 V6.8 A2.8 2.8 0 0 0 12 4 Z", "M6.2 11.4 A5.8 5.8 0 0 0 17.8 11.4", "M12 17.2 V20.2") }
+    /** Hueco del mismo tamaño, para alinear opciones que no llevan icono. */
+    val Vacio by lazy { ImageVector.Builder("vacio", 24.dp, 24.dp, 24f, 24f).build() }
 }

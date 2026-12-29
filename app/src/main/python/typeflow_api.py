@@ -22,6 +22,7 @@ import fondos as F
 import guias as G
 import layout as L
 import matematicas as M
+import nativo as N
 import perfiles as P
 import pintor
 import tinta as I
@@ -36,16 +37,26 @@ def _js(o) -> str:
     return json.dumps(o, ensure_ascii=False, separators=(",", ":"))
 
 
+def conectar(direcciones) -> None:
+    """La app entrega aquí las funciones del núcleo nativo que ya tiene cargadas."""
+    N.conectar(direcciones)
+
+
 # ------------------------------------------------------------------ catálogos
 def catalogos_json() -> str:
     """Tipografías incluidas, lápices, tintas y diseños de hoja."""
     return _js({
         "motor": VERSION_MOTOR,
         "tipografias": P.listar_incluidas(),
-        "grafitos": [{"id": "grafito:" + k, "nombre": v["nombre"], "tono": list(v["tono"]), "ancho": v["ancho"]} for k, v in I.GRAFITOS.items()],
-        "tintas": [{"id": "tinta:" + k, "nombre": v["nombre"], "color": list(v["color"])} for k, v in I.TINTAS.items()],
+        # «perfil»: la punta tal como la recibe el núcleo nativo, para los lienzos que pintan sin pasar por aquí
+        "grafitos": [{"id": "grafito:" + k, "nombre": v["nombre"], "color": list(v["tono"]), "perfil": _perfil("grafito:" + k)} for k, v in I.GRAFITOS.items()],
+        "tintas": [{"id": "tinta:" + k, "nombre": v["nombre"], "color": list(v["color"]), "perfil": _perfil("tinta:" + k)} for k, v in I.TINTAS.items()],
         "fondos": F.catalogo(),
     })
+
+
+def _perfil(ident: str) -> list:
+    return [round(float(v), 5) for v in I.perfil_nativo(ident)]
 
 
 def diagnostico_json() -> str:
@@ -57,7 +68,6 @@ def calentar() -> str:
     """Prepara lo que se usa siempre (papel, tipografía inicial) para que la primera hoja no tarde."""
     t = time.monotonic()
     I._papel()
-    T._vetas()
     return _js({"ms": int((time.monotonic() - t) * 1000)})
 
 
@@ -185,11 +195,7 @@ def resumen_escena_json(escena: str) -> str:
 # ------------------------------------------------------------------ vistas previas (sin papel)
 def _png_transparente(trs, sems, lados, ident, forma, origen=(0, 0)) -> bytes:
     """Escritura suelta sobre transparente, para tarjetas y vistas en vivo."""
-    perfil = I.datos(ident)
-    graf = ident.startswith("grafito:")
-    P_ = T.rasterizar(trs, forma, origen, I.radio_px(ident), borde=perfil["borde"], veta=perfil.get("veta", 0), bisel=perfil.get("bisel", 0),
-                      semillas=sems, lados=lados)
-    cob, color = (I.deposito_grafito if graf else I.deposito_tinta)(P_, perfil, origen, 5)
+    cob, color = I.material(trs, sems, lados, ident, forma, origen, 5)
     out = np.empty(forma + (4,), np.uint8)
     out[..., :3] = np.clip(color, 0, 255)
     out[..., 3] = np.clip(cob * 255, 0, 255)
@@ -399,10 +405,7 @@ def editor_silueta(p: int, nivel: str, r: int, w: int, l: int) -> bytes:
             for k, t in enumerate(x.trazos):
                 g[0].append(m.proy.trazo(t, base)); g[1].append(x.sem + 101 * k); g[2].append(k % 2)
         for ident, (trs, sems, lados) in por.items():
-            perfil = I.datos(ident)
-            P_ = T.rasterizar(trs, out.shape[:2], (z[0], z[1]), I.radio_px(ident, base), borde=perfil["borde"], semillas=sems, lados=lados)
-            f = I.deposito_grafito if ident.startswith("grafito:") else I.deposito_tinta
-            cob, color = f(P_, perfil, (z[0], z[1]), m.escena.paginas[int(p)].semilla, base)
+            cob, color = I.material(trs, sems, lados, ident, out.shape[:2], (z[0], z[1]), m.escena.paginas[int(p)].semilla, base)
             out[..., :3] = out[..., :3] * (1 - cob[..., None]) + color * cob[..., None]
             out[..., 3] = np.maximum(out[..., 3], cob * 255)
         a = np.maximum(out[..., 3:4] / 255.0, 1e-3)
@@ -517,7 +520,7 @@ def editor_guardar() -> str:
         (carpeta / PENDIENTE).unlink(missing_ok=True)
         texto = "\n".join(r.texto for q in m.escena.paginas for r in q.renglones)
         d = json.loads(_resultado(m.escena, carpeta, rutas))
-        return _js(dict(d, texto=texto))
+        return _js(dict(d, texto=texto, vacia=nota_vacia()))
 
 
 def editor_guardar_rapido() -> None:
@@ -545,6 +548,11 @@ def editor_cerrar(sesion: int = 0) -> None:
 
 
 # ------------------------------------------------------------------ Free Notes
+def nota_vacia() -> bool:
+    """Si en la nota abierta no hay nada escrito en ninguna hoja."""
+    return not any(x.trazos for q in _m().escena.paginas for r in q.renglones for x in r.letras())
+
+
 def nota_crear(carpeta: str, config_json: str) -> str:
     """Cuaderno nuevo: una hoja vacía con el fondo elegido, en el mismo formato que los documentos."""
     with _CANDADO:

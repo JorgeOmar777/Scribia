@@ -4,9 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -36,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +49,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -319,25 +314,6 @@ private fun RowScope.Herramienta(icono: ImageVector, nombre: String, activa: Boo
     ) {
         Icon(icono, null, Modifier.size(23.dp), tint = color)
         Text(nombre, style = Tf.t.pie, color = color, modifier = Modifier.padding(top = 4.dp), maxLines = 1)
-    }
-}
-
-@Composable
-private fun FilaTintas(actual: String, onElegir: (String) -> Unit) {
-    val n = LocalNucleo.current
-    val tintas by n.tintas.collectAsState()
-    val c = Tf.c
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        val (grafitos, liquidas) = tintas.partition { it.esGrafito }
-        (liquidas + grafitos).forEach { t ->
-            Column(
-                Modifier.width(66.dp).clip(RoundedCornerShape(10.dp)).clickable { onElegir(t.id) }.semantics { contentDescription = nombreTinta(t) + if (t.id == actual) ", en uso" else "" }.padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(Modifier.size(34.dp).border(if (t.id == actual) 2.5.dp else 1.dp, if (t.id == actual) c.azul else c.linea, CircleShape).padding(5.dp).clip(CircleShape).background(Color(t.color)))
-                Text(if (t.id == "grafito:mecanico") "Mecánico" else t.nombre, style = Tf.t.pie, color = c.suave, modifier = Modifier.padding(top = 4.dp), maxLines = 1)
-            }
-        }
     }
 }
 

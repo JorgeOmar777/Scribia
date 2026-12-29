@@ -40,6 +40,7 @@ class PantallasTest {
         val molde = nucleo.tipografias.todas.value.first { it.nombre == "Mi molde" }
         regla.captura("01_inicio", 1500)
         ver("02_trabajos", Pantalla.Trabajos)
+        ver("02b_papelera", Pantalla.Papelera)
         ver("03_crear", Pantalla.Crear)
         ver("04_mi_letra", Pantalla.MiLetra)
         ver("05_ajustes", Pantalla.Ajustes)

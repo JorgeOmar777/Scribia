@@ -123,8 +123,19 @@ internal class Ajustes(context: Context) {
         else { p.edit().putString("recuadro", s).apply(); _recuadro.value = d }
     }
 
-    fun borrador(tipo: String): String = p.getString("borrador_$tipo", "")!!
-    fun guardarBorrador(tipo: String, texto: String) = p.edit().putString("borrador_$tipo", texto).apply()
+    /** Lo que se escribió y todavía no es un documento. Cada origen («texto», «calculo», «escaneo:12»...) tiene el suyo. */
+    fun borrador(clave: String) = Borrador(
+        { p.getString("borrador_$clave", "")!! },
+        { t -> p.edit().apply { if (t.isEmpty()) remove("borrador_$clave") else putString("borrador_$clave", t) }.apply() }
+    )
+
+    // ------------------------------------------------------------ biblioteca
+    var ordenBiblioteca: Orden
+        get() = runCatching { Orden.valueOf(p.getString("orden", null)!!) }.getOrDefault(Orden.Modificado)
+        set(v) = p.edit().putString("orden", v.name).apply()
+    var enLista: Boolean
+        get() = p.getBoolean("en_lista", false)
+        set(v) = p.edit().putBoolean("en_lista", v).apply()
 
     var practicarGuia: Boolean
         get() = p.getBoolean("guia", true)

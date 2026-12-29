@@ -32,12 +32,13 @@ internal class Generador(private val alcance: CoroutineScope, private val trabaj
     fun aviso(id: Long): String? = avisos[id]
     fun olvidarAviso(id: Long) { avisos.remove(id) }
 
-    fun iniciar(tipo: String, texto: String, estilo: Estilo) {
+    /** [lugar]: carpeta de la biblioteca donde queda. */
+    fun iniciar(tipo: String, texto: String, estilo: Estilo, lugar: Long = 0) {
         if (tarea?.isActive == true) return
         _estado.value = Estado.Escribiendo(0, 0)
         tarea = alcance.launch {
             _estado.value = try {
-                val (t, a) = trabajos.generar(tipo, texto, estilo, AvancePorPaginas { p, n -> _estado.value = Estado.Escribiendo(p, n) })
+                val (t, a) = trabajos.generar(tipo, texto, estilo, AvancePorPaginas { p, n -> _estado.value = Estado.Escribiendo(p, n) }, lugar)
                 val perfil = tipografias.buscar(estilo.tipografia.id)
                 a.resumen(perfil?.respaldo ?: estilo.tipografia.id, perfil?.esCursiva == true)?.let { avisos[t.id] = it }
                 Estado.Listo(t.id)

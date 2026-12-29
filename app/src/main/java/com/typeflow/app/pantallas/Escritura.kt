@@ -3,8 +3,6 @@ package com.typeflow.app.pantallas
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -46,7 +43,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.typeflow.app.LocalNucleo
 import com.typeflow.app.Nucleo
-import com.typeflow.app.Tinta
 import com.typeflow.app.datos.Estilo
 import com.typeflow.app.datos.Fondo
 import com.typeflow.app.datos.Formato
@@ -68,11 +64,9 @@ import com.typeflow.app.ui.LocalNavegador
 import com.typeflow.app.ui.MarcoHoja
 import com.typeflow.app.ui.Mensaje
 import com.typeflow.app.ui.Pantalla
-import com.typeflow.app.ui.Pieza
 import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Seccion
 import com.typeflow.app.ui.Segmentos
-import com.typeflow.app.ui.Subtitulo
 import com.typeflow.app.ui.Tf
 import kotlinx.coroutines.delay
 import java.io.File
@@ -93,7 +87,7 @@ internal fun PantallaEscritura(calculo: Boolean) {
         Raya()
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Bloque("Tipografía") { ListaTipografias(dentro = true) }
-            Bloque("Lápiz y tinta", lleno = true) { SelectorTinta(estilo.tinta, { t -> n.ajustes.cambiarEstilo { it.copy(tinta = t) } }) }
+            Bloque("Con qué se escribe", lleno = true) { SelectorTinta(estilo.tinta, { t -> n.ajustes.cambiarEstilo { it.copy(tinta = t) } }) }
             Bloque("Hoja", lleno = true, accion = "Mis fondos", onAccion = { nav.ir(Pantalla.Fondos) }) { SelectorHoja(estilo.fondo, { f -> n.ajustes.cambiarEstilo { it.copy(fondo = f) } }) }
             Bloque("Tamaño y espacio") { AjustesTamano(estilo) { n.ajustes.elegirEstilo(it) } }
             Bloque("Márgenes") { AjustesMargenes(estilo) { n.ajustes.elegirEstilo(it) } }
@@ -143,36 +137,6 @@ internal fun VistaDelEstilo(estilo: Estilo, calculo: Boolean, modifier: Modifier
             val tarda by produceState(false) { delay(400); value = true }
             if (tarda) Cargando(Modifier.align(Alignment.Center))
         }
-    }
-}
-
-// ---------------------------------------------------------------- lápiz y tinta
-/** Grafito y tintas en dos grupos distintos: son materiales, no tonos de un mismo color. */
-@Composable
-internal fun SelectorTinta(elegida: String, onElegir: (String) -> Unit, borde: Int = 20) {
-    val n = LocalNucleo.current
-    val tintas by n.tintas.collectAsState()
-    val (grafitos, liquidas) = tintas.partition { it.esGrafito }
-    Column {
-        listOf("Lápiz de grafito" to grafitos, "Tinta" to liquidas).forEachIndexed { i, (nombre, lista) ->
-            Subtitulo(nombre, Modifier.padding(start = borde.dp, top = if (i > 0) 14.dp else 0.dp, bottom = 7.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = borde.dp)) {
-                items(lista, key = { it.id }) { t -> MuestraTinta(t, t.id == elegida) { onElegir(t.id) } }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MuestraTinta(t: Tinta, elegida: Boolean, onClick: () -> Unit) {
-    val n = LocalNucleo.current
-    val c = Tf.c
-    Column(
-        Modifier.width(112.dp).clip(Pieza).background(c.superficie).border(if (elegida) 2.dp else 1.dp, if (elegida) c.azul else c.linea, Pieza)
-            .selectable(selected = elegida, role = Role.RadioButton, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Dibujo(t.id, null, Modifier.fillMaxWidth().height(56.dp).background(c.papel).padding(vertical = 4.dp)) { n.imagenGuardada("tinta|${t.id}") { Motor.imagen("muestra_tinta", t.id, 300, 130) } }
-        Text(t.nombre, style = Tf.t.etiqueta, color = c.texto, maxLines = 1, modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp))
     }
 }
 

@@ -38,6 +38,7 @@ internal class Trabajos(
     private val fondos: Fondos,
     private val ajustes: Ajustes
 ) {
+    /** Los que no están en la papelera, del modificado más recientemente al más viejo. */
     val todos: Flow<List<Trabajo>> = dao.todos()
     private val base get() = File(raiz, "trabajos")
 
@@ -49,13 +50,13 @@ internal class Trabajos(
     fun paginas(t: Trabajo): List<File> = (1..t.paginas).map { File(carpeta(t), "pagina_$it.jpg") }
 
     /** Genera un documento y lo deja guardado. */
-    suspend fun generar(tipo: String, texto: String, estilo: Estilo, avance: Avance?): Pair<Trabajo, Avisos> {
+    suspend fun generar(tipo: String, texto: String, estilo: Estilo, avance: Avance?, lugar: Long = 0): Pair<Trabajo, Avisos> {
         val nombre = UUID.randomUUID().toString().take(12)
         val c = File(base, nombre)
         try {
             val conf = configuracion(estilo, c, congelar = true)
             val r = Motor.json("generar", tipo, texto, conf.toString(), c.absolutePath, avance)
-            val t = registro(tipo, texto, estilo, r, nombre)
+            val t = registro(tipo, texto, estilo, r, nombre).copy(lugar = lugar)
             return t.copy(id = dao.agregar(t)) to Avisos.deJson(r.optJSONObject("avisos"))
         } catch (e: Throwable) {
             withContext(Dispatchers.IO) { c.deleteRecursively() }
@@ -63,12 +64,13 @@ internal class Trabajos(
         }
     }
 
-    suspend fun crearNota(estilo: Estilo): Trabajo {
+    /** Nota nueva. Con [portada] es una libreta. */
+    suspend fun crearNota(estilo: Estilo, lugar: Long = 0, titulo: String = "", portada: String = ""): Trabajo {
         val nombre = UUID.randomUUID().toString().take(12)
         val c = File(base, nombre)
         try {
             val r = Motor.json("nota_crear", c.absolutePath, configuracion(estilo, c, congelar = true).toString())
-            val t = registro(Tipo.NOTA, "", estilo, r, nombre).copy(titulo = "Nota sin título")
+            val t = registro(Tipo.NOTA, "", estilo, r, nombre).copy(titulo = titulo.ifEmpty { SIN_TITULO }, lugar = lugar, portada = portada)
             return t.copy(id = dao.agregar(t))
         } catch (e: Throwable) {
             withContext(Dispatchers.IO) { c.deleteRecursively() }
@@ -84,7 +86,7 @@ internal class Trabajos(
             tipografia = nombreTipografia(estilo.tipografia), perfil = tipografias.buscar(estilo.tipografia.id)?.estilo ?: Perfil.MOLDE,
             fondo = fondos.buscar(estilo.fondo)?.nombre ?: "Rayado", tinta = r.getString("tinta"),
             margenes = conf.optJSONObject("geometria")?.toString() ?: "{}", mate = conf.optJSONObject("mate")?.toString() ?: "{}",
-            config = conf.toString(), paginas = r.getJSONArray("paginas").length(), carpeta = carpeta, creado = ahora, modificado = ahora
+            config = conf.toString(), paginas = r.getJSONArray("paginas").length(), carpeta = carpeta, creado = ahora, modificado = ahora, abierto = ahora
         )
     }
 
@@ -97,7 +99,7 @@ internal class Trabajos(
                 texto = if (t.tipo == Tipo.NOTA) texto.trim() else texto, tinta = r.optString("tinta", t.tinta),
                 config = r.optJSONObject("config")?.toString() ?: t.config, paginas = r.getJSONArray("paginas").length(),
                 modificado = System.currentTimeMillis(), ediciones = t.ediciones + if (contar) 1 else 0,
-                titulo = if (t.titulo == "Nota sin título" && texto.isNotBlank()) tituloDe(texto, t.titulo) else t.titulo
+                titulo = if (t.titulo == SIN_TITULO && texto.isNotBlank()) tituloDe(texto, t.titulo) else t.titulo
             )
         )
     }
@@ -107,18 +109,33 @@ internal class Trabajos(
         dao.actualizar(t.copy(titulo = titulo.trim().ifEmpty { t.titulo }))
     }
 
+    /** Color de la portada; vacío para que vuelva a ser una nota suelta. */
+    suspend fun portada(id: Long, color: String) {
+        dao.uno(id)?.let { dao.actualizar(it.copy(portada = color)) }
+    }
+
     suspend fun cambiarFondo(id: Long, nombre: String) {
         dao.uno(id)?.let { dao.actualizar(it.copy(fondo = nombre)) }
     }
 
-    suspend fun duplicar(id: Long): Long? = withContext(Dispatchers.IO) {
+    /** Anota que se abrió, para Recientes. */
+    suspend fun abierto(id: Long) = dao.abierto(id, System.currentTimeMillis())
+
+    /** Copia completa e independiente. [lugar] nulo la deja junto al original. */
+    suspend fun duplicar(id: Long, lugar: Long? = null, mismoNombre: Boolean = false): Long? = withContext(Dispatchers.IO) {
         val t = dao.uno(id) ?: return@withContext null
         val nombre = UUID.randomUUID().toString().take(12)
         carpeta(t).copyRecursively(File(base, nombre), overwrite = true)
         val ahora = System.currentTimeMillis()
-        dao.agregar(t.copy(id = 0, titulo = t.titulo + " (copia)", carpeta = nombre, creado = ahora, modificado = ahora))
+        dao.agregar(
+            t.copy(
+                id = 0, titulo = if (mismoNombre) t.titulo else t.titulo + " (copia)", carpeta = nombre, creado = ahora, modificado = ahora, abierto = ahora,
+                lugar = lugar ?: t.lugar, favorito = false, orden = 0
+            )
+        )
     }
 
+    /** Borra para siempre el registro y sus archivos. Desde la interfaz siempre se pasa antes por la papelera (ver Biblioteca). */
     suspend fun eliminar(id: Long) = withContext(Dispatchers.IO) {
         val t = dao.uno(id) ?: return@withContext
         dao.eliminar(id)
@@ -180,5 +197,6 @@ internal class Trabajos(
 
     companion object {
         const val PX_MM = 1700.0 / 215.9
+        const val SIN_TITULO = "Nota sin título"
     }
 }

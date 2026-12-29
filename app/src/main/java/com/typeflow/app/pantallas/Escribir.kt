@@ -83,9 +83,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.typeflow.app.LocalNucleo
-import com.typeflow.app.Tinta
 import com.typeflow.app.datos.Estilo
+import com.typeflow.app.datos.Historial
 import com.typeflow.app.datos.Tipo
 import com.typeflow.app.motor.Generador
 import com.typeflow.app.motor.Motor
@@ -115,10 +117,11 @@ import kotlin.math.sin
 
 /**
  * Nuevo texto o nuevo cálculo. El campo siempre abre vacío; si quedó algo sin generar de la vez pasada
- * se ofrece recuperarlo, pero no se escribe solo. [origen] es «escaneo:ID» o «trabajo:ID».
+ * se ofrece recuperarlo, pero no se escribe solo. [origen] es «escaneo:ID» o «trabajo:ID», y [lugar] la
+ * carpeta de la biblioteca donde quedará el documento.
  */
 @Composable
-internal fun PantallaEscribir(calculo: Boolean, origen: String) {
+internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0) {
     val tipo = if (calculo) Tipo.CALCULO else Tipo.TEXTO
     val n = LocalNucleo.current
     val nav = LocalNavegador.current
@@ -129,11 +132,11 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String) {
     val estado by n.generador.estado.collectAsState()
     var valor by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     var cargado by rememberSaveable { mutableStateOf(origen.isEmpty()) }
-    val pendiente = rememberSaveable { if (origen.isEmpty()) n.ajustes.borrador(tipo) else "" }
-    var ofrecer by rememberSaveable { mutableStateOf(pendiente.isNotBlank()) }
+    val borrador = remember { n.ajustes.borrador(origen.ifEmpty { tipo }) }
+    var ofrecer by rememberSaveable { mutableStateOf(borrador.pendiente.isNotBlank()) }
+    val pasos = remember { Historial("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var pedido by rememberSaveable { mutableStateOf(false) }
-    var generado by remember { mutableStateOf(false) }
     var traido by rememberSaveable { mutableStateOf("") }
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
     val foco = remember { FocusRequester() }
@@ -147,21 +150,26 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String) {
             origen.startsWith("escaneo:") -> n.escaneos.uno(id)?.texto
             else -> n.trabajos.uno(id)?.texto
         }
-        if (t != null) { valor = TextFieldValue(t, TextRange(t.length)); traido = t }
+        if (t != null) { valor = TextFieldValue(t, TextRange(t.length)); traido = t; pasos.ajustar(t) }
         cargado = true
     }
-    // lo que se teclea queda guardado con cada pausa y al salir; lo que vino de otro lugar y no se tocó, no hace falta
+    // el borrador es siempre lo que se ve, también cuando se borra todo; lo que vino de otro lugar y no se tocó no hace falta guardarlo
     val texto by rememberUpdatedState(valor.text)
-    fun guardarBorrador() { if (!generado && texto.isNotEmpty() && texto != traido) n.ajustes.guardarBorrador(tipo, texto) }
-    LaunchedEffect(valor.text) { delay(500); guardarBorrador() }
+    fun guardarBorrador() { if (cargado) borrador.cambio(if (texto == traido) "" else texto) }
+    LaunchedEffect(valor.text) {
+        pasos.cambiar(valor.text, Historial.grupoDe(pasos.actual, valor.text))
+        delay(500)
+        guardarBorrador()
+    }
     DisposableEffect(Unit) { onDispose { guardarBorrador() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { guardarBorrador() }
+    fun poner(t: String) { valor = TextFieldValue(t, TextRange(t.length)) }
     LaunchedEffect(estado) {
         if (!pedido) return@LaunchedEffect
         when (val e = estado) {
             is Generador.Estado.Listo -> {
                 pedido = false
-                generado = true
-                n.ajustes.guardarBorrador(tipo, "")
+                borrador.terminar()
                 n.generador.atendido()
                 nav.reemplazar(Pantalla.Documento, e.id.toString())
             }
@@ -187,19 +195,24 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String) {
         teclado?.hide()
         error = null
         pedido = true
-        n.generador.iniciar(tipo, valor.text, estilo)
+        guardarBorrador()
+        n.generador.iniciar(tipo, valor.text, estilo, lugar)
     }
 
     val libre = estado !is Generador.Estado.Escribiendo
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding()) {
             Barra(if (calculo) "Nuevo cálculo" else "Nuevo texto", { nav.atras() }) {
+                if (pasos.puedeDeshacer || pasos.puedeRehacer) {
+                    BotonIcono(Iconos.Deshacer, "Deshacer", { poner(pasos.deshacer()) }, habilitado = pasos.puedeDeshacer)
+                    BotonIcono(Iconos.Rehacer, "Rehacer", { poner(pasos.rehacer()) }, habilitado = pasos.puedeRehacer)
+                }
                 // con el teclado abierto la acción principal sube a la barra: lo de abajo es todo para escribir
                 if (conTeclado) BotonLapiz("Escribir", ::generar, Modifier.testTag("generar").semantics { contentDescription = "Escribir a mano" }, Iconos.Lapiz, libre, compacto = true)
                 else BotonIcono(Iconos.Camara, "Escanear", { nav.ir(Pantalla.Escanear, tipo) })
                 val opciones = buildList {
                     add(OpcionMenu("Pegar", Iconos.Copiar) { pegar() })
-                    if (valor.text.isNotEmpty()) add(OpcionMenu("Vaciar el campo", Iconos.Eliminar) { valor = TextFieldValue(""); n.ajustes.guardarBorrador(tipo, "") })
+                    if (valor.text.isNotEmpty()) add(OpcionMenu("Vaciar el campo", Iconos.Eliminar) { valor = TextFieldValue("") })
                     if (calculo) add(OpcionMenu("Copiar reglas para otra IA", Iconos.Info) {
                         val reglas = context.assets.open("calculation_rules.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Reglas de transcripción matemática", reglas))
@@ -211,8 +224,8 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String) {
             AnimatedVisibility(ofrecer && valor.text.isEmpty()) {
                 Row(Modifier.fillMaxWidth().background(Tf.c.lapizTinte).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Quedó algo sin terminar la última vez.", style = Tf.t.nota, color = Tf.c.texto, modifier = Modifier.weight(1f))
-                    BotonTexto("Recuperar", { valor = TextFieldValue(pendiente, TextRange(pendiente.length)); ofrecer = false })
-                    BotonIcono(Iconos.Cerrar, "Descartar lo pendiente", { ofrecer = false; n.ajustes.guardarBorrador(tipo, "") }, tinte = Tf.c.suave)
+                    BotonTexto("Recuperar", { poner(borrador.pendiente); ofrecer = false })
+                    BotonIcono(Iconos.Cerrar, "Descartar lo pendiente", { ofrecer = false; borrador.descartar() }, tinte = Tf.c.suave)
                 }
             }
             error?.let { Mensaje(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), error = true) { error = null } }
@@ -258,7 +271,7 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String) {
     }
     when (panel) {
         "tipografia" -> Panel("Tipografía", { panel = null }) { ListaTipografias(dentro = true) { panel = null } }
-        "tinta" -> Panel("Lápiz y tinta", { panel = null }) { SelectorTinta(estilo.tinta, { t -> n.ajustes.cambiarEstilo { it.copy(tinta = t) }; panel = null }, borde = 0) }
+        "tinta" -> Panel("Con qué se escribe", { panel = null }) { SelectorTinta(estilo.tinta, { t -> n.ajustes.cambiarEstilo { it.copy(tinta = t) } }, borde = 0) }
         "hoja" -> Panel("Hoja", { panel = null }) { SelectorHoja(estilo.fondo, { f -> n.ajustes.cambiarEstilo { it.copy(fondo = f) }; panel = null }, borde = 0) }
     }
 }
@@ -278,14 +291,6 @@ private fun FilaEstilo(e: Estilo, onAbrir: (String) -> Unit) {
         Pastilla(Iconos.Fondo, fondos.firstOrNull { it.id == e.fondo }?.nombre ?: "Rayado", "Cambiar hoja") { onAbrir("hoja") }
         Pastilla(Iconos.Ajustes, "Más ajustes", "Ajustes de escritura") { onAbrir("todo") }
     }
-}
-
-internal fun nombreTinta(t: Tinta) = when {
-    t.id == "tinta:negro" -> "Tinta negra"
-    t.id == "tinta:rojo" -> "Tinta roja"
-    !t.esGrafito -> "Tinta ${t.nombre.lowercase()}"
-    t.nombre.startsWith("Lápiz") -> t.nombre
-    else -> "Lápiz ${t.nombre}"
 }
 
 @Composable

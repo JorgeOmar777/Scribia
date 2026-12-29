@@ -8,6 +8,7 @@ import com.chaquo.python.PyException
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import com.typeflow.app.lienzo.Nativo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -38,7 +39,8 @@ internal object Motor {
 
     private fun api(): PyObject = modulo ?: run {
         if (!Python.isStarted()) Python.start(AndroidPlatform(contexto))
-        Python.getInstance().getModule("typeflow_api").also { modulo = it }
+        // el motor pinta con el mismo núcleo nativo que los lienzos: aquí recibe sus funciones
+        Python.getInstance().getModule("typeflow_api").also { it.callAttr("conectar", Nativo.direcciones()); modulo = it }
     }
 
     suspend fun <T> usar(bloque: (PyObject) -> T): T = withContext(hilo) { bloque(api()) }

@@ -3,9 +3,12 @@ package com.typeflow.app
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.util.LruCache
 import com.typeflow.app.datos.Ajustes
 import com.typeflow.app.datos.Base
+import com.typeflow.app.datos.Biblioteca
+import com.typeflow.app.datos.Colores
 import com.typeflow.app.datos.Escaneos
 import com.typeflow.app.datos.Exportar
 import com.typeflow.app.datos.Fondo
@@ -38,9 +41,19 @@ class TypeflowApp : Application() {
     }
 }
 
-/** Herramienta de escritura disponible: un lápiz de grafito o una tinta. */
-internal data class Tinta(val id: String, val nombre: String, val color: Int) {
+/**
+ * Herramienta de escritura: un lápiz de grafito o una tinta. [perfil] son los quince números con los que el
+ * núcleo nativo describe la punta; está vacío hasta que el motor termina de arrancar.
+ */
+internal class Tinta(val id: String, val nombre: String, val color: Int, val perfil: FloatArray = FloatArray(0)) {
     val esGrafito get() = id.startsWith("grafito:")
+    /** Medio ancho de la huella con grosor 1, en píxeles de la hoja. */
+    val radio get() = perfil.getOrElse(1) { 2.6f }
+
+    /** La misma punta con otro color; solo tiene sentido en las tintas. */
+    fun conColor(id: String, nombre: String, color: Int) = Tinta(id, nombre, color, if (perfil.isEmpty()) perfil else perfil.copyOf().also {
+        it[2] = Color.red(color).toFloat(); it[3] = Color.green(color).toFloat(); it[4] = Color.blue(color).toFloat()
+    })
 }
 
 /** Todo lo que vive mientras la app está abierta: datos, motor y catálogos. */
@@ -56,6 +69,8 @@ internal class Nucleo(app: Application) {
     val fondos = Fondos(raiz)
     val escaneos = Escaneos(base.escaneos())
     val trabajos = Trabajos(raiz, base.trabajos(), tipografias, fondos, ajustes)
+    val biblioteca = Biblioteca(base, trabajos, File(raiz, "audios"))
+    val colores = Colores(base.colores(), alcance)
     val exportar = Exportar(app, trabajos)
     val generador = Generador(alcance, trabajos, tipografias)
     val escaner = Escaner(alcance, escaneos)
@@ -91,20 +106,25 @@ internal class Nucleo(app: Application) {
                 _incluidas.value = (0 until t.length()).map { t.getString(it) }
                 _tintas.value = leerTintas(c)
             }.onFailure { _error.value = "No arrancó el motor de escritura. Cierra la app y vuelve a abrirla; si sigue igual, reinstálala." }
+            runCatching { biblioteca.caducar() }
             trabajos.limpiar()
         }
     }
 
-    private fun leerTintas(c: JSONObject): List<Tinta> = listOf("grafitos" to "tono", "tintas" to "color").flatMap { (lista, color) ->
+    private fun leerTintas(c: JSONObject): List<Tinta> = listOf("grafitos", "tintas").flatMap { lista ->
         val a = c.getJSONArray(lista)
         (0 until a.length()).map { i ->
             val o = a.getJSONObject(i)
-            val k = o.getJSONArray(color)
-            Tinta(o.getString("id"), o.getString("nombre"), android.graphics.Color.rgb(k.getInt(0), k.getInt(1), k.getInt(2)))
+            val k = o.getJSONArray("color")
+            val p = o.getJSONArray("perfil")
+            Tinta(o.getString("id"), o.getString("nombre"), Color.rgb(k.getInt(0), k.getInt(1), k.getInt(2)), FloatArray(p.length()) { j -> p.getDouble(j).toFloat() })
         }
     }
 
-    fun tinta(id: String): Tinta = _tintas.value.firstOrNull { it.id == id } ?: _tintas.value.first()
+    /** La herramienta de un identificador, también si es un color elegido por la persona («tinta:#1D8F6E»). */
+    fun tinta(id: String): Tinta = _tintas.value.firstOrNull { it.id == id }
+        ?: id.substringAfter("tinta:#", "").toIntOrNull(16)?.let { rgb -> _tintas.value.first { it.id == "tinta:azul" }.conColor(id, id.substringAfter(':'), rgb or 0xFF000000.toInt()) }
+        ?: _tintas.value.first { it.id == "grafito:HB" }
 
     /** Imagen guardada en memoria, o pintada por el motor la primera vez. */
     suspend fun imagen(clave: String, pintar: suspend () -> Bitmap?): Bitmap? =
@@ -158,12 +178,11 @@ internal class Nucleo(app: Application) {
     }
 
     companion object {
-        /** Mientras el motor arranca, el selector ya muestra las opciones. */
+        /** Mientras el motor arranca, los selectores ya muestran las opciones. */
         private val TINTAS = listOf(
-            Tinta("grafito:HB", "HB", 0xFF505155.toInt()), Tinta("grafito:B", "B", 0xFF434448.toInt()),
-            Tinta("grafito:2B", "2B", 0xFF36373B.toInt()), Tinta("grafito:4B", "4B", 0xFF28292C.toInt()),
-            Tinta("grafito:mecanico", "Lápiz mecánico", 0xFF4A4B4F.toInt()), Tinta("tinta:negro", "Negro", 0xFF1B1B1F.toInt()),
-            Tinta("tinta:azul", "Azul", 0xFF1D3498.toInt()), Tinta("tinta:rojo", "Rojo", 0xFFC12028.toInt())
-        )
+            "2H" to 0xFF747579, "H" to 0xFF626367, "HB" to 0xFF505155, "B" to 0xFF434448, "2B" to 0xFF36373B, "3B" to 0xFF2F3033, "4B" to 0xFF28292C, "5B" to 0xFF222326, "6B" to 0xFF1C1D20
+        ).map { (k, c) -> Tinta("grafito:$k", k, c.toInt()) } + Tinta("grafito:mecanico", "Lápiz mecánico", 0xFF4A4B4F.toInt()) + listOf(
+            Triple("negro", "Negro", 0xFF1B1B1F), Triple("azul", "Azul", 0xFF1D3498), Triple("rojo", "Rojo", 0xFFC12028)
+        ).map { (k, nombre, c) -> Tinta("tinta:$k", nombre, c.toInt()) }
     }
 }

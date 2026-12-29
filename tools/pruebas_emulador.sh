@@ -25,6 +25,7 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 adb logcat -c
 
 correr -e class $PKG.RecorridoTest -e gemini "${GEMINI:-no}"
+correr -e class $PKG.BibliotecaEnPantallaTest
 adb logcat -d -v brief | grep -E "Typeflow|AndroidRuntime|FATAL|python.stderr" > registro.txt || true
 
 # matar la app de golpe y reiniciar el teléfono: lo guardado tiene que seguir ahí

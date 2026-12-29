@@ -43,6 +43,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // El núcleo que pinta grafito y tinta; lo comparten el motor en Python y los lienzos en Kotlin.
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
+
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 

@@ -32,9 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,7 +39,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -53,6 +49,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.typeflow.app.pantallas.PantallaAjustes
+import com.typeflow.app.pantallas.PantallaBiblioteca
 import com.typeflow.app.pantallas.PantallaCaptura
 import com.typeflow.app.pantallas.PantallaCrear
 import com.typeflow.app.pantallas.PantallaDocumento
@@ -71,17 +68,19 @@ import com.typeflow.app.pantallas.PantallaMiLetra
 import com.typeflow.app.pantallas.PantallaNota
 import com.typeflow.app.pantallas.PantallaNotas
 import com.typeflow.app.pantallas.PantallaNuevaTipografia
+import com.typeflow.app.pantallas.PantallaPapelera
 import com.typeflow.app.pantallas.PantallaPerfil
 import com.typeflow.app.pantallas.PantallaPracticarLetras
 import com.typeflow.app.pantallas.PantallaPracticarMate
 import com.typeflow.app.pantallas.PantallaTipografias
-import com.typeflow.app.pantallas.PantallaTrabajos
 import com.typeflow.app.pantallas.PantallaVerEscaneo
+import com.typeflow.app.ui.Avisador
 import com.typeflow.app.ui.Destino
 import com.typeflow.app.ui.Iconos
 import com.typeflow.app.ui.LocalAvisar
 import com.typeflow.app.ui.LocalNavegador
 import com.typeflow.app.ui.LocalSinAnimacion
+import com.typeflow.app.ui.LugarDeAvisos
 import com.typeflow.app.ui.Navegador
 import com.typeflow.app.ui.Pantalla
 import com.typeflow.app.ui.RayaDeLapiz
@@ -89,7 +88,6 @@ import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.TemaTypeflow
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.recordarNavegador
-import kotlinx.coroutines.launch
 
 internal val LocalNucleo = staticCompositionLocalOf<Nucleo> { error("Sin núcleo") }
 
@@ -113,11 +111,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Aplicacion(nav: Navegador) {
-    val avisos = remember { SnackbarHostState() }
-    val alcance = rememberCoroutineScope()
-    val avisar: (String) -> Unit = remember {
-        { texto -> alcance.launch { avisos.currentSnackbarData?.dismiss(); avisos.showSnackbar(texto) } }
-    }
+    val avisar = remember { Avisador() }
     val guardado = rememberSaveableStateHolder()
     val quieto = LocalSinAnimacion.current
     val ancha = LocalConfiguration.current.screenWidthDp >= 720
@@ -151,9 +145,7 @@ private fun Aplicacion(nav: Navegador) {
                     ) { d ->
                         guardado.SaveableStateProvider(d.clave) { Box(Modifier.fillMaxSize().background(Tf.c.fondo)) { Contenido(d) } }
                     }
-                    SnackbarHost(avisos, Modifier.align(Alignment.BottomCenter).then(if (conBarra) Modifier.padding(bottom = 8.dp) else Modifier.navigationBarsPadding().padding(bottom = 80.dp))) { data ->
-                        Snackbar(data, containerColor = Tf.c.texto, contentColor = Tf.c.superficie, shape = RoundedCornerShape(12.dp))
-                    }
+                    LugarDeAvisos(avisar, Modifier.align(Alignment.BottomCenter).then(if (conBarra) Modifier.padding(bottom = 10.dp) else Modifier.navigationBarsPadding().padding(bottom = 78.dp)))
                 }
                 if (!ancha && conBarra) BarraInferior(nav)
             }
@@ -165,12 +157,12 @@ private fun Aplicacion(nav: Navegador) {
 private fun Contenido(d: Destino) {
     when (d.pantalla) {
         Pantalla.Inicio -> PantallaInicio()
-        Pantalla.Trabajos -> PantallaTrabajos()
+        Pantalla.Trabajos -> PantallaBiblioteca()
         Pantalla.Crear -> PantallaCrear()
         Pantalla.MiLetra -> PantallaMiLetra()
         Pantalla.Ajustes -> PantallaAjustes()
-        Pantalla.CrearTexto -> PantallaEscribir(calculo = false, origen = d.dato)
-        Pantalla.CrearCalculo -> PantallaEscribir(calculo = true, origen = d.dato)
+        Pantalla.CrearTexto -> PantallaEscribir(calculo = false, origen = d.dato, lugar = d.extra.toLongOrNull() ?: 0)
+        Pantalla.CrearCalculo -> PantallaEscribir(calculo = true, origen = d.dato, lugar = d.extra.toLongOrNull() ?: 0)
         Pantalla.Escritura -> PantallaEscritura(calculo = d.dato == "calculo")
         Pantalla.Documento -> PantallaDocumento(d.dato.toLong())
         Pantalla.Editor -> PantallaEditor(d.dato.toLong(), d.extra.toIntOrNull() ?: 0)
@@ -189,6 +181,7 @@ private fun Contenido(d: Destino) {
         Pantalla.FondoFoto -> PantallaFondoFoto(d.dato)
         Pantalla.Notas -> PantallaNotas()
         Pantalla.Nota -> PantallaNota(d.dato.toLong())
+        Pantalla.Papelera -> PantallaPapelera()
         Pantalla.Licencias -> PantallaLicencias()
     }
 }
@@ -196,7 +189,7 @@ private fun Contenido(d: Destino) {
 private data class Pestana(val pantalla: Pantalla, val nombre: String, val icono: ImageVector)
 
 private val pestanas = listOf(
-    Pestana(Pantalla.Inicio, "Inicio", Iconos.Inicio), Pestana(Pantalla.Trabajos, "Trabajos", Iconos.Trabajos),
+    Pestana(Pantalla.Inicio, "Inicio", Iconos.Inicio), Pestana(Pantalla.Trabajos, "Biblioteca", Iconos.Trabajos),
     Pestana(Pantalla.Crear, "Crear", Iconos.Crear), Pestana(Pantalla.MiLetra, "Mi letra", Iconos.Tipografia),
     Pestana(Pantalla.Ajustes, "Ajustes", Iconos.Ajustes)
 )

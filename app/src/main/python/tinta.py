@@ -1,51 +1,68 @@
-"""Grafito y tintas: convierte el mapa de presión de la punta en material sobre el papel.
+"""Grafito y tintas: qué puntas hay y cómo escribe cada una sobre el papel.
 
-Grafito. El papel no es liso: tiene crestas y valles del tamaño de uno o dos píxeles. Con poca
+Grafito («Real»). El papel no es liso: tiene crestas y valles del tamaño de uno o dos píxeles. Con poca
 presión la mina solo roza las crestas y quedan huecos blancos; al apretar, el grafito baja a los
 valles y el trazo se cierra. Por eso el grano no es una textura pegada encima de una línea gris: sale
 de comparar, píxel por píxel, la presión con la altura del papel. Encima van los grumos del
-depósito, el polvo que se corre alrededor y un brillo muy leve donde el material quedó pulido.
+depósito, el polvo que se corre alrededor y un brillo muy leve donde el material quedó pulido. Los
+grados van de 2H a 6B: cada uno es más ancho, oscuro y blando que el anterior.
 
-Tintas (negro, azul, rojo). Son otro material: cubren parejo, con borde firme y pequeñas
-variaciones de carga. No comparten parámetros con el grafito.
+Tinta («Digital»). Es otro material: cubre parejo, con borde firme y pequeñas variaciones de carga. No
+comparte parámetros con el grafito y acepta cualquier color.
 
-Los identificadores son «grafito:HB», «grafito:B», «grafito:2B», «grafito:4B», «grafito:mecanico»,
-«tinta:negro», «tinta:azul» y «tinta:rojo».
+Identificadores: «grafito:2H» … «grafito:6B», «grafito:mecanico», «tinta:negro», «tinta:azul»… y
+«tinta:#1D8F6E» para un color elegido por la persona.
+
+Quien pinta es el núcleo nativo (cpp/tinta.c); aquí se le describe la punta y se le entregan los trazos.
 """
 from __future__ import annotations
 
-import numpy as np
-from PIL import Image, ImageFilter
+import re
 
-import trazos as T
+import numpy as np
+
+import nativo as N
 
 PX_POR_MM = 1700 / 215.9      # la hoja mide 1700 px de ancho y representa una carta (215.9 mm)
 LADO = 1024                    # tamaño de la loseta de papel
 
 # ancho: mm de la huella.  tono: color del grafito puro.  carga: cuánto cubre el depósito.
 # cierre: con cuánta presión se llenan los valles.  suave: paso gradual entre cresta y valle.
-# borde: forma de la punta.  veta/bisel: ver trazos.rasterizar.  polvo: grafito corrido alrededor.
+# borde: forma de la punta.  veta/bisel: rayitas y punta inclinada.  polvo: grafito corrido alrededor.
 # grumo: irregularidad del depósito.  brillo: reflejo donde se pulió.  presion: fuerza media de la mano.
-GRAFITOS = {
-    "HB": dict(nombre="HB", ancho=0.58, tono=(80, 81, 85), carga=1.90, cierre=1.98, suave=1.00, borde=2.3,
-               veta=0.12, bisel=0.14, polvo=0.022, grumo=0.15, brillo=0.55, presion=0.72),
-    "B": dict(nombre="B", ancho=0.63, tono=(67, 68, 72), carga=2.10, cierre=2.02, suave=0.98, borde=2.2,
-              veta=0.13, bisel=0.15, polvo=0.030, grumo=0.17, brillo=0.65, presion=0.72),
-    "2B": dict(nombre="2B", ancho=0.70, tono=(54, 55, 59), carga=2.35, cierre=2.06, suave=0.96, borde=2.1,
-               veta=0.14, bisel=0.17, polvo=0.042, grumo=0.19, brillo=0.80, presion=0.72),
-    "4B": dict(nombre="4B", ancho=0.86, tono=(40, 41, 44), carga=2.75, cierre=2.08, suave=0.92, borde=1.9,
-               veta=0.16, bisel=0.20, polvo=0.062, grumo=0.23, brillo=1.00, presion=0.72),
-    "mecanico": dict(nombre="Lápiz mecánico", ancho=0.47, tono=(74, 75, 79), carga=2.15, cierre=2.15, suave=0.92,
-                     borde=3.4, veta=0.06, bisel=0.04, polvo=0.010, grumo=0.10, brillo=0.45, presion=0.74),
+_COLUMNAS = ("ancho", "tono", "carga", "cierre", "suave", "borde", "veta", "bisel", "polvo", "grumo", "brillo")
+_GRADOS = {
+    "2H": (0.47, (116, 117, 121), 1.18, 1.70, 1.07, 2.6, 0.09, 0.09, 0.006, 0.11, 0.25),
+    "H":  (0.52, (98, 99, 103), 1.52, 1.86, 1.03, 2.45, 0.105, 0.115, 0.013, 0.13, 0.40),
+    "HB": (0.58, (80, 81, 85), 1.90, 1.98, 1.00, 2.3, 0.12, 0.14, 0.022, 0.15, 0.55),
+    "B":  (0.63, (67, 68, 72), 2.10, 2.02, 0.98, 2.2, 0.13, 0.15, 0.030, 0.17, 0.65),
+    "2B": (0.70, (54, 55, 59), 2.35, 2.06, 0.96, 2.1, 0.14, 0.17, 0.042, 0.19, 0.80),
+    "3B": (0.78, (47, 48, 51), 2.55, 2.07, 0.94, 2.0, 0.15, 0.185, 0.052, 0.21, 0.90),
+    "4B": (0.86, (40, 41, 44), 2.75, 2.08, 0.92, 1.9, 0.16, 0.20, 0.062, 0.23, 1.00),
+    "5B": (0.97, (34, 35, 38), 2.95, 2.10, 0.89, 1.8, 0.175, 0.215, 0.074, 0.25, 1.06),
+    "6B": (1.10, (28, 29, 32), 3.20, 2.12, 0.86, 1.7, 0.19, 0.23, 0.088, 0.275, 1.12),
 }
+GRAFITOS = {k: dict(zip(_COLUMNAS, v), nombre=k, presion=0.72) for k, v in _GRADOS.items()}
+GRAFITOS["mecanico"] = dict(nombre="Lápiz mecánico", ancho=0.47, tono=(74, 75, 79), carga=2.15, cierre=2.15, suave=0.92,
+                            borde=3.4, veta=0.06, bisel=0.04, polvo=0.010, grumo=0.10, brillo=0.45, presion=0.74)
 
 # color: tinta plena.  cubre: opacidad.  borde: qué tan marcado es el canto.  carga: variación a lo largo.
+_TINTA = dict(ancho=0.52, cubre=0.92, borde=5.0, carga=0.09)
 TINTAS = {
-    "negro": dict(nombre="Negro", ancho=0.52, color=(27, 27, 31), cubre=0.95, borde=5.0, carga=0.07),
-    "azul": dict(nombre="Azul", ancho=0.52, color=(29, 52, 152), cubre=0.92, borde=5.0, carga=0.10),
-    "rojo": dict(nombre="Rojo", ancho=0.52, color=(193, 32, 40), cubre=0.91, borde=5.0, carga=0.10),
+    "negro": dict(_TINTA, nombre="Negro", color=(27, 27, 31), cubre=0.95, carga=0.07),
+    "azul": dict(_TINTA, nombre="Azul", color=(29, 52, 152), carga=0.10),
+    "rojo": dict(_TINTA, nombre="Rojo", color=(193, 32, 40), cubre=0.91, carga=0.10),
+    "verde": dict(_TINTA, nombre="Verde", color=(24, 116, 74)),
+    "turquesa": dict(_TINTA, nombre="Turquesa", color=(0, 124, 140)),
+    "celeste": dict(_TINTA, nombre="Celeste", color=(38, 132, 204)),
+    "morado": dict(_TINTA, nombre="Morado", color=(104, 58, 160)),
+    "rosa": dict(_TINTA, nombre="Rosa", color=(206, 52, 122)),
+    "naranja": dict(_TINTA, nombre="Naranja", color=(222, 104, 22)),
+    "cafe": dict(_TINTA, nombre="Café", color=(112, 70, 44)),
+    "gris": dict(_TINTA, nombre="Gris", color=(98, 104, 114)),
 }
 PREDETERMINADA = "grafito:HB"
+_HEX = re.compile(r"#[0-9A-F]{6}")
 
 
 def normalizar_id(ident) -> str:
@@ -58,8 +75,11 @@ def normalizar_id(ident) -> str:
     clase, _, nombre = v.partition(":")
     if clase == "grafito" and nombre in GRAFITOS:
         return v
-    if clase == "tinta" and nombre in TINTAS:
-        return v
+    if clase == "tinta":
+        if nombre in TINTAS:
+            return v
+        if _HEX.fullmatch(nombre.upper()):
+            return "tinta:" + nombre.upper()
     raise ValueError(f"Tinta desconocida: {ident!r}")
 
 
@@ -69,7 +89,11 @@ def es_grafito(ident: str) -> bool:
 
 def datos(ident: str) -> dict:
     clase, nombre = normalizar_id(ident).split(":")
-    return GRAFITOS[nombre] if clase == "grafito" else TINTAS[nombre]
+    if clase == "grafito":
+        return GRAFITOS[nombre]
+    if nombre[0] == "#":
+        return dict(_TINTA, nombre=nombre, color=tuple(int(nombre[i:i + 2], 16) for i in (1, 3, 5)))
+    return TINTAS[nombre]
 
 
 def presion_base(ident: str) -> float:
@@ -79,6 +103,14 @@ def presion_base(ident: str) -> float:
 def radio_px(ident: str, escala: float = 1.0) -> float:
     """Medio ancho de la huella en píxeles de la hoja."""
     return 0.5 * datos(ident)["ancho"] * PX_POR_MM * 1.18 * escala
+
+
+def perfil_nativo(ident: str, escala: float = 1.0) -> np.ndarray:
+    """La punta descrita con números, en el orden que espera cpp/tinta.h."""
+    f, g = datos(ident), es_grafito(ident)
+    return np.array([1.0 if g else 0.0, radio_px(ident, escala), *f["tono" if g else "color"], f["carga"], f["borde"], f.get("cubre", 1.0),
+                     f.get("cierre", 1.0), f.get("suave", 1.0), f.get("veta", 0.0), f.get("bisel", 0.0), f.get("polvo", 0.0), f.get("grumo", 0.0),
+                     f.get("brillo", 0.0)], np.float32)
 
 
 # ------------------------------------------------------------------ el papel
@@ -97,18 +129,39 @@ def _filtrado(rng, sx, sy=None):
     return v / (v.std() + 1e-9)
 
 
+_VETAS = None
+
+
+def _vetas():
+    """Ruido alargado: rayitas que dejan las asperezas de la punta a lo largo del recorrido."""
+    global _VETAS
+    if _VETAS is None:
+        rng = np.random.default_rng(90210)
+        v = rng.normal(0, 1, (256, 64))
+        v = np.repeat(v, 1, axis=0)
+        # se interpola a lo largo del recorrido (eje 1) para que cada rayita dure varios píxeles
+        x = np.arange(256) / 4.0
+        i = x.astype(int)
+        f = (x - i)
+        f = f * f * (3 - 2 * f)
+        w = v[:, i % 64] * (1 - f) + v[:, (i + 1) % 64] * f
+        _VETAS = np.clip(w, -2.2, 2.2).astype(np.float32)
+    return _VETAS
+
+
 def _papel():
-    """Capas de la loseta: diente (altura 0..1 repartida parejo), fino, medio y amplio."""
+    """Capas de la loseta: diente (altura 0..1 repartida parejo), fino, medio y amplio. Al crearlas se le dan al núcleo."""
     if not _PAPEL:
         rng = np.random.default_rng(20261228)
         alto = (0.80 * _filtrado(rng, 0.45) + 0.62 * _filtrado(rng, 0.85) + 0.30 * _filtrado(rng, 1.7)
                 + 0.16 * _filtrado(rng, 3.0, 0.7) + 0.14 * _filtrado(rng, 0.7, 2.8))
         orden = np.empty(LADO * LADO, np.float32)
         orden[np.argsort(alto, axis=None)] = np.linspace(0, 1, LADO * LADO, dtype=np.float32)
-        _PAPEL["diente"] = orden.reshape(LADO, LADO)
-        _PAPEL["fino"] = _filtrado(rng, 0.55)
-        _PAPEL["medio"] = _filtrado(rng, 4.5)
-        _PAPEL["amplio"] = _filtrado(rng, 26.0)
+        capas = {"diente": orden.reshape(LADO, LADO), "fino": _filtrado(rng, 0.55), "medio": _filtrado(rng, 4.5), "amplio": _filtrado(rng, 26.0)}
+        capas = {k: np.ascontiguousarray(v, np.float32) for k, v in capas.items()}
+        if not N.funcion("tf_papel")(*(N.flotantes(capas[k]) for k in ("diente", "fino", "medio", "amplio")), N.flotantes(np.ascontiguousarray(_vetas(), np.float32))):
+            raise MemoryError("No hay memoria para preparar el papel.")
+        _PAPEL.update(capas)
     return _PAPEL
 
 
@@ -126,78 +179,19 @@ def zona_papel(capa: str, forma, origen, semilla: int) -> np.ndarray:
     return v[np.ix_(filas, cols)]
 
 
-def _desenfocar(m: np.ndarray, sigma: float) -> np.ndarray:
-    im = Image.fromarray(np.clip(m * 200, 0, 255).astype(np.uint8))
-    return np.asarray(im.filter(ImageFilter.GaussianBlur(float(sigma))), np.float32) / 200.0
-
-
-def _correr(a: np.ndarray, dx: int, dy: int) -> np.ndarray:
-    """Desplaza una imagen sin que un borde aparezca en el contrario."""
-    b = np.pad(a, ((max(dy, 0), max(-dy, 0)), (max(dx, 0), max(-dx, 0))), mode="edge")
-    return b[max(-dy, 0):max(-dy, 0) + a.shape[0], max(-dx, 0):max(-dx, 0) + a.shape[1]]
-
-
-def _optica(d: np.ndarray) -> np.ndarray:
-    """Un lente nunca separa del todo dos píxeles vecinos: mezcla leve de cada punto con los de al lado."""
-    a, b = 0.82, 0.09
-    v = a * d
-    v[1:] += b * d[:-1]
-    v[:-1] += b * d[1:]
-    h = a * v
-    h[:, 1:] += b * v[:, :-1]
-    h[:, :-1] += b * v[:, 1:]
-    return h
-
-
-# ------------------------------------------------------------------ materiales
-def deposito_grafito(P: np.ndarray, perfil: dict, origen, semilla: int, escala: float = 1.0):
-    """(cobertura 0..1, color por píxel en 0..255) del grafito que deja el mapa de presión P."""
-    forma = P.shape
-    diente = zona_papel("diente", forma, origen, semilla)
-    fino = zona_papel("fino", forma, origen, semilla + 1)
-    medio = zona_papel("medio", forma, origen, semilla + 2)
-    amplio = zona_papel("amplio", forma, origen, semilla + 3)
-
-    p = P * (1.0 + 0.055 * amplio + 0.050 * medio)
-    # cuánto del relieve alcanza a tocar la mina: poca presión = solo crestas
-    alcance = perfil["cierre"] * np.power(np.clip(p, 0, 1.4), 0.92)
-    toca = np.clip((diente - (1.0 - alcance)) / perfil["suave"], 0.0, 1.0)
-    d = toca * (0.34 + 0.76 * np.clip(p, 0, 1.25)) * np.clip(1.0 + perfil["grumo"] * fino, 0.35, 1.7)
-    d *= P > 0.004
-    d = _optica(d)
-
-    if perfil["polvo"] > 0:
-        # grafito corrido por la mano: un velo casi invisible, algo más hacia la derecha y abajo
-        halo = _desenfocar(P, 2.6 * escala)
-        halo2 = _desenfocar(P, 7.0 * escala)
-        halo2 = _correr(halo2, int(round(2 * escala)), int(round(escala)))
-        velo = perfil["polvo"] * (0.85 * halo + 1.1 * halo2) * (0.45 + 0.85 * diente) * np.clip(1 + 0.45 * medio, 0.2, 2)
-        d = np.maximum(d, velo) + 0.35 * np.minimum(d, velo)
-
-    cobertura = 1.0 - np.exp(-perfil["carga"] * d)
-    # el depósito pulido refleja un poco; la luz entra por arriba a la izquierda
-    pulido = np.clip((d - 0.66) / 0.42, 0.0, 1.0)
-    relieve = diente - zona_papel("diente", forma, (origen[0] - 1, origen[1] - 1), semilla)
-    claro = perfil["brillo"] * pulido * (8.0 + 9.0 * np.clip(medio * 0.6 + 0.4 * amplio, -0.8, 1.6) + 6.0 * np.clip(fino, 0, 2.5))
-    luz = claro + 11.0 * relieve * cobertura + 5.5 * fino - 4.0 * medio
-    tono = np.asarray(perfil["tono"], np.float32)
-    color = tono[None, None, :] + luz[..., None] * np.array([1.0, 1.0, 1.03], np.float32)
-    return cobertura, color
-
-
-def deposito_tinta(P: np.ndarray, perfil: dict, origen, semilla: int, escala: float = 1.0):
-    """(cobertura, color) de una tinta de bolígrafo: canto firme, carga que varía poco."""
-    forma = P.shape
-    diente = zona_papel("diente", forma, origen, semilla)
-    medio = zona_papel("medio", forma, origen, semilla + 2)
-    amplio = zona_papel("amplio", forma, origen, semilla + 3)
-    nucleo = np.clip((P - 0.10 - 0.05 * (diente - 0.5)) / 0.22, 0.0, 1.0)
-    nucleo = nucleo * nucleo * (3 - 2 * nucleo)
-    carga = 1.0 - perfil["carga"] * np.clip(0.75 - P, 0, 0.6) - 0.030 * medio - 0.025 * amplio
-    cobertura = np.clip(nucleo * perfil["cubre"] * carga, 0.0, 1.0)
-    acumulada = np.clip((P - 0.86) / 0.3, 0, 1)          # donde la punta se apoya, un poco más oscura
-    color = np.asarray(perfil["color"], np.float32)[None, None, :] * (1.0 - 0.16 * acumulada[..., None])
-    return cobertura, color + 2.0 * medio[..., None]
+# ------------------------------------------------------------------ escribir
+def material(trazos, semillas, lados, ident: str, forma, origen=(0, 0), semilla: int = 1, escala: float = 1.0):
+    """(cobertura 0..1, color 0..255 por píxel) de unos trazos sueltos, sin papel debajo."""
+    _papel()
+    H, W = int(forma[0]), int(forma[1])
+    cob, color = np.zeros((H, W), np.float32), np.zeros((H, W, 3), np.float32)
+    if trazos:
+        pts, n, s, l = N.juntar(trazos, semillas, lados)
+        f = perfil_nativo(ident, escala)
+        if not N.funcion("tf_material")(N.flotantes(pts), n.ctypes.data_as(N._I), s.ctypes.data_as(N._I), l.ctypes.data_as(N._B), len(n), N.flotantes(f), W, H,
+                                        int(origen[0]), int(origen[1]), int(semilla) & 0xFFFFFFFF, float(escala), N.flotantes(cob), N.flotantes(color)):
+            raise MemoryError("No hay memoria para pintar la hoja.")
+    return cob, color
 
 
 def aplicar(base: np.ndarray, grupos, origen=(0, 0), semilla: int = 1, escala: float = 1.0, luz=None) -> np.ndarray:
@@ -206,27 +200,18 @@ def aplicar(base: np.ndarray, grupos, origen=(0, 0), semilla: int = 1, escala: f
     grupos: lista de (identificador de tinta, trazos, semillas, lados). `luz`: iluminación relativa de
     una fotografía (1 = plena); la escritura se oscurece igual que el papel que tiene debajo.
     """
+    _papel()
     H, W = base.shape[:2]
+    assert base.dtype == np.float32 and base.flags.c_contiguous
+    if luz is not None:
+        luz = np.ascontiguousarray(luz, np.float32)
     for ident, trs, sems, *resto in grupos:
         if not trs:
             continue
-        ident = normalizar_id(ident)
-        perfil = datos(ident)
-        grafito = ident.startswith("grafito:")
-        r = radio_px(ident, escala)
-        P = T.rasterizar(trs, (H, W), origen, r, borde=perfil["borde"], veta=perfil.get("veta", 0.0),
-                         bisel=perfil.get("bisel", 0.0), semillas=sems, lados=resto[0] if resto else None)
-        ys = np.flatnonzero(P.any(axis=1))
-        if len(ys) == 0:
-            continue
-        xs = np.flatnonzero(P.any(axis=0))
-        m = int(24 * escala) if grafito else 1
-        y0, y1 = max(0, ys[0] - m), min(H, ys[-1] + 1 + m)
-        x0, x1 = max(0, xs[0] - m), min(W, xs[-1] + 1 + m)
-        f = deposito_grafito if grafito else deposito_tinta
-        cob, color = f(P[y0:y1, x0:x1], perfil, (origen[0] + x0, origen[1] + y0), semilla, escala)
-        if luz is not None:
-            color = color * luz[y0:y1, x0:x1, None]
-        zona = base[y0:y1, x0:x1]
-        base[y0:y1, x0:x1] = zona + (color - zona) * cob[..., None]
+        pts, n, s, l = N.juntar(trs, sems, resto[0] if resto else None)
+        f = perfil_nativo(ident, escala)
+        if not N.funcion("tf_aplicar_f32")(N.flotantes(base), W, H, int(origen[0]), int(origen[1]), N.flotantes(pts), n.ctypes.data_as(N._I), s.ctypes.data_as(N._I),
+                                           l.ctypes.data_as(N._B), len(n), N.flotantes(f), int(semilla) & 0xFFFFFFFF, float(escala),
+                                           None if luz is None else N.flotantes(luz)):
+            raise MemoryError("No hay memoria para pintar la hoja.")
     return base

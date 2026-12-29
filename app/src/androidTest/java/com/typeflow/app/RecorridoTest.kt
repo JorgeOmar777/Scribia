@@ -499,7 +499,8 @@ class RecorridoTest {
         regla.esperar("tres trazos") { renglones() == 3 }
         pulsarIcono("Lápiz, tinta y grosor")
         captura("71_nota_lapices", 1200)
-        regla.onNodeWithText("Azul").performScrollTo().performClick()
+        pulsar("Digital")
+        pulsar("Azul")
         pulsarIcono("Lápiz, tinta y grosor")
         regla.pausa(400)
         nota.performTouchInput { down(Offset(width * .3f, height * .6f)); for (i in 1..30) moveTo(Offset(width * (.3f + i * .012f), height * .6f + 40f * kotlin.math.cos(i / 4f)), 8); up() }
@@ -575,11 +576,13 @@ class RecorridoTest {
     fun h1_trabajosYAjustes() {
         ir(Pantalla.Trabajos)
         captura("90_trabajos", 1500)
+        pulsarIcono("Buscar")
+        regla.esperar("campo de búsqueda") { regla.onAllNodes(hasTestTag("buscar")).fetchSemanticsNodes().isNotEmpty() }
         regla.onNodeWithTag("buscar").performTextInput("murciélago")
         regla.esperar("búsqueda") { regla.onAllNodesWithText("Tarea de biología").fetchSemanticsNodes().isEmpty() }
         ir(Pantalla.Escritura, "texto")
         captura("91_ajustes_de_escritura", 3000)
-        regla.onNodeWithText("Lápiz de grafito").performScrollTo()
+        regla.onNodeWithText("Con qué se escribe").performScrollTo()
         captura("92_lapices_y_tintas", 900)
         regla.onNodeWithText("Márgenes").performScrollTo()
         captura("93_medidas")

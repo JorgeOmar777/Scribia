@@ -377,7 +377,7 @@ internal fun Campo(
 }
 
 @Composable
-internal fun DialogoTexto(titulo: String, inicial: String, ayuda: String, aceptar: String, onAceptar: (String) -> Unit, onCerrar: () -> Unit, permitirVacio: Boolean = false, variasLineas: Boolean = false, nota: String? = null) {
+internal fun DialogoTexto(titulo: String, inicial: String, ayuda: String, aceptar: String, onAceptar: (String) -> Unit, onCerrar: () -> Unit, permitirVacio: Boolean = false, variasLineas: Boolean = false, nota: String? = null, extra: @Composable () -> Unit = {}) {
     val c = Tf.c
     var v by remember { mutableStateOf(TextFieldValue(inicial, TextRange(0, inicial.length))) }
     val foco = remember { FocusRequester() }
@@ -392,6 +392,7 @@ internal fun DialogoTexto(titulo: String, inicial: String, ayuda: String, acepta
                     modifier = Modifier.fillMaxWidth().focusRequester(foco).clip(RoundedCornerShape(10.dp)).background(c.hundido).padding(14.dp).heightIn(max = 220.dp)
                 )
                 if (nota != null) Text(nota, style = Tf.t.nota, color = c.suave)
+                extra()
             }
         },
         confirmButton = { BotonTexto(aceptar, { onAceptar(v.text) }, habilitado = permitirVacio || v.text.isNotBlank()) },

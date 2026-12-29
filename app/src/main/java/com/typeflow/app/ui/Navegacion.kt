@@ -12,7 +12,7 @@ internal enum class Pantalla {
     Inicio, Trabajos, Crear, MiLetra, Ajustes,
     CrearTexto, CrearCalculo, Escritura, Documento, Editor, Escanear, Escaneos, VerEscaneo,
     Tipografias, NuevaTipografia, Perfil, PracticarLetras, PracticarMate, Captura, FormatoRespuesta,
-    Fondos, FondoDigital, FondoFoto, Notas, Nota, Licencias;
+    Fondos, FondoDigital, FondoFoto, Notas, Nota, Papelera, Licencias;
 
     companion object {
         val PESTANAS = listOf(Inicio, Trabajos, Crear, MiLetra, Ajustes)
@@ -83,4 +83,4 @@ internal fun recordarNavegador(): Navegador = rememberSaveable(
 internal val LocalNavegador = staticCompositionLocalOf<Navegador> { error("Sin navegador") }
 
 /** Avisos breves que aparecen abajo y se van solos. */
-internal val LocalAvisar = staticCompositionLocalOf<(String) -> Unit> { {} }
+internal val LocalAvisar = staticCompositionLocalOf { Avisador() }

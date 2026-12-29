@@ -31,6 +31,7 @@ jobs:
         run: |
           python -m pip install -q numpy==1.26.2 Pillow==11.0.0
           python -m compileall -q app/src/main/python
+          tools/compilar_nativo.sh
           python tools/test_python_core.py
 
   android:
@@ -49,8 +50,8 @@ jobs:
         with:
           gradle-version: "9.5.0"
           cache-read-only: false
-      - name: Compilar Kotlin
-        run: gradle --no-daemon -q :app:compileDebugKotlin
+      - name: Compilar Kotlin y el núcleo nativo
+        run: gradle --no-daemon -q :app:compileDebugKotlin :app:externalNativeBuildDebug
       - name: Pruebas locales
         run: gradle --no-daemon :app:testDebugUnitTest
 

@@ -8,6 +8,7 @@ No hay simulaciones del motor: cada prueba genera, edita, guarda y vuelve a abri
 """
 from __future__ import annotations
 
+import ctypes
 import io
 import json
 import string
@@ -34,6 +35,7 @@ import matematicas as M             # noqa: E402
 import perfiles as P                # noqa: E402
 import persona_sintetica as S       # noqa: E402
 import pintor                       # noqa: E402
+import referencia_tinta as R        # noqa: E402
 import tinta as I                   # noqa: E402
 import trazos as T                  # noqa: E402
 import typeflow_api as A            # noqa: E402
@@ -222,7 +224,7 @@ def _franja(ident, tip=JORGE, fondo="blanca"):
     a = pintor.pintar(esc, 0).astype(np.float32)
     lum = a.mean(axis=2)
     trs = [t for x in recorridos(esc) for t in x.trazos]
-    Pm = T.rasterizar(trs, lum.shape, (0, 0), I.radio_px(ident))
+    Pm = R.rasterizar(trs, lum.shape, (0, 0), I.radio_px(ident))
     return a, lum, Pm
 
 
@@ -232,10 +234,97 @@ def test_grafito_perfiles_distintos():
         a, lum, Pm = _franja("grafito:" + k)
         centro = lum[Pm > 0.5]
         med[k] = dict(tono=float(centro.mean()), grano=float(centro.std()), area=int((lum < 200).sum()))
-    assert med["HB"]["tono"] > med["B"]["tono"] > med["2B"]["tono"] > med["4B"]["tono"], med
-    assert med["mecanico"]["area"] < med["HB"]["area"] < med["2B"]["area"] < med["4B"]["area"], med
+    orden = ["2H", "H", "HB", "B", "2B", "3B", "4B", "5B", "6B"]
+    assert set(orden) <= set(I.GRAFITOS)
+    for a, b in zip(orden, orden[1:]):               # cada grado es más oscuro y más ancho que el anterior
+        assert med[a]["tono"] > med[b]["tono"] + 1.5 and med[a]["area"] < med[b]["area"], (a, b, med)
+    assert med["2H"]["tono"] > med["6B"]["tono"] + 70, med
+    assert med["mecanico"]["area"] < med["HB"]["area"], med
     assert all(v["grano"] > 9 for v in med.values()), med
-    assert med["4B"]["tono"] > 45, med               # nunca negro puro: es grafito
+    assert med["6B"]["tono"] > 38, med               # nunca negro puro: es grafito
+
+
+def test_nucleo_nativo_pinta_lo_mismo_que_la_referencia():
+    esc, _ = W.generar("Grafito, tinta y papel: 0123.\nOtro renglón con g, j, p, q.", {"tipografia": JORGE, "fondo": "blanca", "semilla": 21})
+    trs, sems, lados = A._trazos_de(esc.paginas[0].renglones)
+    for ident in ("grafito:2H", "grafito:HB", "grafito:6B", "grafito:mecanico", "tinta:azul", "tinta:#1D8F6E"):
+        a = np.full((420, 1300, 3), 250, np.float32)
+        b = a.copy()
+        I.aplicar(a, [(ident, trs, sems, lados)], (90, 120), 33, 1.0)
+        R.aplicar(b, [(ident, trs, sems, lados)], (90, 120), 33, 1.0)
+        z = b.min(axis=2) < 235
+        assert z.sum() > 4000 and float(np.abs(a - b)[z].mean()) < 0.8, (ident, z.sum(), float(np.abs(a - b)[z].mean()))
+
+
+def _lib_nativa():
+    lib = ctypes.CDLL(str(ROOT / "build/nativo/libtinta.so"))
+    lib.tf_vivo_crear.restype = ctypes.c_void_p
+    for f in ("tf_vivo_soltar", "tf_vivo_empezar", "tf_vivo_puntos", "tf_vivo_componer"):
+        getattr(lib, f).argtypes = None
+    return lib
+
+
+def _a_mano(rng, n=5):
+    """Trazos como los que entrega la pantalla: puntos cada pocos píxeles, con presión y grosor."""
+    out = []
+    for _ in range(n):
+        m = int(rng.integers(12, 60))
+        x = 60 + rng.random() * 380 + np.cumsum(rng.normal(3, 3, m))
+        y = 60 + rng.random() * 200 + np.cumsum(rng.normal(0, 4, m))
+        p = np.clip(0.6 + np.cumsum(rng.normal(0, 0.05, m)), 0.1, 1.2)
+        out.append(np.column_stack([x, y, p, np.full(m, 1.0 + rng.random())]).astype(np.float32))
+    return out
+
+
+def test_trazo_a_mano_igual_mientras_se_hace_y_despues():
+    """Lo que se ve al escribir es exactamente lo que queda; y una ventana ampliada coincide con la hoja completa."""
+    I._papel()
+    lib, F_, P = _lib_nativa(), ctypes.c_float, lambda a: a.ctypes.data_as(ctypes.c_void_p)
+    rng = np.random.default_rng(8)
+    W_, H_ = 620, 420
+    for ident in ("grafito:HB", "grafito:6B", "tinta:rojo"):
+        f = I.perfil_nativo(ident)
+        for k, tx, ty in ((1.0, 0.0, 0.0), (0.8, 3.3, -7.6)):
+            hoja = np.full((H_, W_, 4), 255, np.uint8)
+            hoja[..., :3] = 251
+            vivo = hoja.copy()
+            v = ctypes.c_void_p(lib.tf_vivo_crear(W_, H_))
+            trs = _a_mano(rng)
+            for j, t in enumerate(trs):
+                fondo, dest, caja = vivo.copy(), vivo.copy(), np.zeros(4, np.int32)
+                lib.tf_vivo_empezar(v, F_(k), F_(tx), F_(ty), P(f), ctypes.c_uint32(77), ctypes.c_int(j * 13))
+                for i in range(0, len(t), 5):
+                    q = np.ascontiguousarray(t[i:i + 5])
+                    lib.tf_vivo_puntos(v, P(q), ctypes.c_int(len(q)))
+                    lib.tf_vivo_componer(v, P(fondo), ctypes.c_int(W_ * 4), P(dest), ctypes.c_int(W_ * 4), P(caja))
+                vivo = dest
+            lib.tf_vivo_soltar(v)
+            pts, n = np.ascontiguousarray(np.concatenate(trs)), np.array([len(t) for t in trs], np.int32)
+            sem = (np.arange(len(trs)) * 13).astype(np.int32)
+
+            def pintar(m, clip):
+                assert lib.tf_pintar_rgba(P(m), ctypes.c_int(W_ * 4), ctypes.c_int(W_), ctypes.c_int(H_), P(np.array(clip, np.int32)), F_(k), F_(tx), F_(ty),
+                                          P(pts), P(n), P(sem), ctypes.c_int(len(n)), P(f), ctypes.c_uint32(77))
+            entera = hoja.copy()
+            pintar(entera, (0, 0, W_, H_))
+            assert (entera[..., :3].min(axis=2) < 200).sum() > 900
+            assert np.array_equal(entera, vivo), (ident, k, int(np.abs(entera.astype(int) - vivo).max()))
+            zona = hoja.copy()
+            pintar(zona, (150, 90, 330, 260))
+            assert np.array_equal(zona[90:260, 150:330], entera[90:260, 150:330]) and np.array_equal(zona[:90], hoja[:90]), ident
+
+
+def test_color_elegido_por_la_persona():
+    assert I.normalizar_id("tinta:#1d8f6e") == "tinta:#1D8F6E"
+    a, _, Pm = _franja("tinta:#1D8F6E")
+    c = a[Pm > 0.6].mean(axis=0)
+    assert abs(c - [29, 143, 110]).max() < 22, c
+    for malo in ("tinta:#12", "tinta:#GGGGGG", "grafito:9B"):
+        try:
+            I.normalizar_id(malo)
+        except ValueError:
+            continue
+        raise AssertionError(malo)
 
 
 def test_grafito_no_es_tinta_gris():
@@ -625,8 +714,9 @@ def test_varias_paginas_y_vistas_previas():
     assert A.vista_calculo(r"\frac{1}{2}", conf())[:4] == b"\x89PNG"
     assert A.vista_calculo("", conf()) == b""
     c = json.loads(A.catalogos_json())
-    assert [g["id"] for g in c["grafitos"]] == ["grafito:HB", "grafito:B", "grafito:2B", "grafito:4B", "grafito:mecanico"]
-    assert [t["id"] for t in c["tintas"]] == ["tinta:negro", "tinta:azul", "tinta:rojo"]
+    assert [g["id"] for g in c["grafitos"]] == ["grafito:" + k for k in ("2H", "H", "HB", "B", "2B", "3B", "4B", "5B", "6B", "mecanico")]
+    assert [t["id"] for t in c["tintas"]][:3] == ["tinta:negro", "tinta:azul", "tinta:rojo"] and len(c["tintas"]) >= 10
+    assert all(len(x["perfil"]) == 15 for x in c["grafitos"] + c["tintas"])
     guias = json.loads(A.guias_json("molde"))
     assert all(ch in guias for ch in string.ascii_letters + string.digits)
     assert len(json.loads(A.guia_texto_json("cómo estás"))["trazos"]) >= 2

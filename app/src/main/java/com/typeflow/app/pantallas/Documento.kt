@@ -51,10 +51,13 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.typeflow.app.LocalNucleo
 import com.typeflow.app.Nucleo
+import com.typeflow.app.datos.Biblioteca
+import com.typeflow.app.datos.Cosa
 import com.typeflow.app.datos.Formato
 import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Trabajo
 import com.typeflow.app.motor.mensajeDe
+import com.typeflow.app.ui.Avisador
 import com.typeflow.app.ui.Barra
 import com.typeflow.app.ui.BotonLapiz
 import com.typeflow.app.ui.BotonLinea
@@ -99,10 +102,11 @@ internal fun PantallaDocumento(id: Long) {
     if (t == null) {
         Column(Modifier.fillMaxSize()) {
             Barra("Trabajo", { nav.atras() })
-            if (cargado.first) Vacio("Este trabajo ya no existe", "Puede que lo hayas eliminado.", icono = Iconos.Trabajos, accion = "Ver mis trabajos", onAccion = { nav.reemplazar(Pantalla.Trabajos) })
+            if (cargado.first) Vacio("Este trabajo ya no existe", "Puede que lo hayas eliminado.", icono = Iconos.Trabajos, accion = "Ir a la biblioteca", onAccion = { nav.reemplazar(Pantalla.Trabajos) })
         }
         return
     }
+    LaunchedEffect(id) { n.trabajos.abierto(id) }
     val paginas = rememberPagerState { t.paginas }
     Column(Modifier.fillMaxSize()) {
         Barra(t.titulo, { nav.atras() }, if (t.paginas == 1) "1 página" else "Página ${paginas.currentPage + 1} de ${t.paginas}") {
@@ -126,11 +130,19 @@ internal fun PantallaDocumento(id: Long) {
     if (exportar) PanelExportar(t, paginas.currentPage) { exportar = false }
     if (datos) PanelDatos(t) { datos = false }
     if (renombrar) DialogoTexto("Renombrar trabajo", t.titulo, "Título", "Renombrar", { v -> renombrar = false; alcance.launch { n.trabajos.renombrar(id, v) } }, { renombrar = false })
-    if (eliminar) DialogoConfirmar("¿Eliminar este trabajo?", "Se borran sus ${t.paginas} páginas y ya no se podrá editar. Lo que hayas exportado a tu galería se conserva.", "Eliminar", {
+    if (eliminar) DialogoConfirmar("¿Eliminar «${t.titulo}»?", "Podrás recuperarlo desde la papelera durante ${Biblioteca.DIAS} días. Lo que hayas exportado a tu galería se conserva.", "Eliminar", {
         eliminar = false
         nav.atras()
-        n.alcance.launch { n.trabajos.eliminar(id) }
+        n.eliminarConAviso(t, avisar)
     }, { eliminar = false })
+}
+
+/** A la papelera, con la posibilidad de arrepentirse ahí mismo. */
+internal fun Nucleo.eliminarConAviso(t: Trabajo, avisar: Avisador) {
+    alcance.launch {
+        biblioteca.aPapelera(listOf(Cosa.DeTrabajo(t)))
+        avisar.con("Se fue a la papelera", Iconos.Eliminar, "Deshacer") { alcance.launch { biblioteca.restaurar(Biblioteca.Eliminado.DeTrabajo(t)) } }
+    }
 }
 
 /** Páginas que se pasan con el dedo y se acercan con dos (o con doble toque). */

@@ -85,7 +85,7 @@ internal fun PantallaAjustes() {
             Grupo {
                 Fila("Escaneos recientes", { nav.ir(Pantalla.Escaneos) }, icono = Iconos.Escaneo, detalle = "Abrir, corregir o borrar el historial")
                 Raya()
-                Fila("Mis trabajos", { nav.ir(Pantalla.Trabajos) }, icono = Iconos.Trabajos)
+                Fila("Papelera", { nav.ir(Pantalla.Papelera) }, icono = Iconos.Eliminar, detalle = "Lo que eliminaste en los últimos ${com.typeflow.app.datos.Biblioteca.DIAS} días")
                 Raya()
                 Fila("Guardar una copia", { guardar.launch("TypeFlow copia ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip") }, icono = Iconos.Descargar, detalle = "Letras, hojas, trabajos e historial en un archivo")
                 Raya()
