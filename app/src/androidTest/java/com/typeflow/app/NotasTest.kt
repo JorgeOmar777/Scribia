@@ -134,6 +134,14 @@ class NotasTest {
         regla.esperar("mismos trazos") { hoja().elementos.size == 5 }
         val a = n.hojas[0].elementos[0] as Rasgo; val b = hoja().elementos[0] as Rasgo
         assertArrayEquals(a.puntos, b.puntos, 0f)
+        // quitar una hoja con todo lo que tiene también se deshace
+        icono("Más opciones"); boton("Hojas")
+        icono("Opciones de la hoja 1"); boton("Quitar")
+        regla.esperar("pregunta antes") { hay("¿Quitar la hoja 1?") }
+        boton("Quitar")
+        regla.esperar("queda la otra hoja") { !hay("1/2") && !hay("2/2") && hoja().elementos.size == 1 }
+        icono("Cerrar"); icono("Deshacer")
+        regla.esperar("volvió con lo suyo") { hay("1/2") && hoja().elementos.size == 5 }
     }
 
     @Test
@@ -222,8 +230,12 @@ class NotasTest {
         assertEquals("se escribe encima de la plantilla", cuantos + 1, hoja().elementos.size)
         icono("Más opciones"); boton("Capas")
         regla.captura("n9_capas", 900)
-        assertTrue(hoja().capas.size >= 2)
-        icono("Cerrar")
+        val capas = hoja().capas.size
+        assertTrue(capas >= 2)
+        boton("Agregar capa"); boton("Agregar")
+        regla.esperar("capa nueva") { hoja().capas.size == capas + 1 }
+        icono("Cerrar"); icono("Deshacer")
+        assertEquals("agregar una capa también se deshace", capas, hoja().capas.size)
     }
 
     /** Todo lo que cabe en una hoja, armado aquí mismo: sirve para ver cómo se pinta, se guarda y se exporta. */
