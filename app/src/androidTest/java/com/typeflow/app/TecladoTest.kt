@@ -175,7 +175,7 @@ class TecladoTest {
         regla.esperar("todo elegido") { regla.runOnIdle { vista().seleccion.size >= 2 } }
         pulsarIcono("Color y lápiz")
         regla.captura("85_teclado_colores", 500)
-        pulsarIcono("Tinta azul")
+        pulsar("Azul")
         regla.esperar("azul") { tinta("Jorge.") == "tinta:azul" }
         assertEquals(antes, texto())
         pulsarIcono("Volver al teclado")
@@ -211,7 +211,7 @@ class TecladoTest {
         pulsar("Agregar contenido")
         esperarTeclado()
         teclear("\n")
-        teclear("Repasar fechas")
+        teclear("repasar fechas")                            // la mayúscula la pone el teclado: empieza una frase
         regla.esperar("agregado") { texto().endsWith("Repasar fechas") }
         pulsar("Listo")
         regla.esperar("guardado", 60) { runBlocking { nucleo.trabajos.uno(t.id) }!!.let { it.texto.contains("Repasar fechas") && it.ediciones == 1 } }
@@ -289,7 +289,7 @@ class TecladoTest {
         esperarTeclado()
         // llenar una hoja y media de golpe, como al pegar, y seguir tecleando
         val parrafo = "Este párrafo se repite para llenar la hoja y ver que lo que sigue pasa a la siguiente sin perder una sola letra. "
-        val largo = List(9) { parrafo.trim() }.joinToString("\n")
+        val largo = List(20) { parrafo.trim() }.joinToString("\n")
         regla.runOnUiThread { (contexto.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("t", largo + "\n")) }
         pulsarIcono("Pegar")
         regla.esperar("pegado", 60) { runBlocking { Motor.json("editor_estado", 0) }.getInt("paginas") >= 2 }

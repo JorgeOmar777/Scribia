@@ -205,7 +205,8 @@ internal class LienzoTeclado(context: Context) : VistaHoja(context) {
             MotionEvent.ACTION_POINTER_UP -> if (e.pointerCount <= 2) { val queda = if (e.actionIndex == 0) 1 else 0; ux = e.getX(queda); uy = e.getY(queda); enPellizco = false; pellizco = false }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(largo)
-                if (!movio && !largoHecho && llevando == 0) {
+                // un toque cuenta aunque caiga sobre el tirador del cursor: ahí cae el segundo de dos toques seguidos
+                if (!movio && !largoHecho && (llevando == 0 || llevando == CURSOR)) {
                     val p = enHoja(e.x, e.y)
                     if (e.eventTime - toqueAnterior < ViewConfiguration.getDoubleTapTimeout() && abs(e.x - xAnterior) < 40 * densidad) alElegirPalabra(p[0], p[1]) else alTocar(p[0], p[1])
                     toqueAnterior = e.eventTime; xAnterior = e.x

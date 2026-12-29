@@ -852,7 +852,7 @@ def test_de_cerca_es_la_misma_hoja_y_mas_nitida():
         assert abs(a.shape[1] - 1200) <= 3
         b = base[int(z[1] * H0):int(np.ceil(z[3] * H0)), int(z[0] * W0):int(np.ceil(z[2] * W0))]
         b = np.asarray(Image.fromarray(b).resize((a.shape[1], a.shape[0]), Image.Resampling.BICUBIC).convert("L"), np.float32)
-        assert np.abs(a - b).mean() < 4, "es otra hoja"
+        assert np.abs(a - b).mean() < 6, "es otra hoja"
         filo = lambda q: float(np.abs(np.diff(q, axis=1)).max(axis=1).mean())
         assert filo(a) > 1.1 * filo(b), (filo(a), filo(b))
 

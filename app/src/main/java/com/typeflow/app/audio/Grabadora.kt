@@ -147,8 +147,9 @@ internal class Grabadora(private val contexto: Context, private val alcance: Cor
     private fun borrar(id: String) { listOf("aac", "json", "onda").forEach { File(pendientes, "$id.$it").delete() } }
 
     /** Rescata lo que se estaba grabando cuando la app se cerró de golpe. */
+    private val arranque = System.currentTimeMillis()
     suspend fun recuperar(): List<Audio> {
-        val ids = withContext(Dispatchers.IO) { pendientes.listFiles { f -> f.extension == "aac" }?.map { it.nameWithoutExtension }.orEmpty() }
+        val ids = withContext(Dispatchers.IO) { pendientes.listFiles { f -> f.extension == "aac" && f.lastModified() < arranque }?.map { it.nameWithoutExtension }.orEmpty() }
         return ids.mapNotNull { runCatching { guardar(it, recuperada = true) }.onFailure { e -> Log.e(TAG, "No se pudo recuperar una grabación", e) }.getOrNull() }
     }
 

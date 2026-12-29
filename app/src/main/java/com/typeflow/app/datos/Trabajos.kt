@@ -43,6 +43,8 @@ internal class Trabajos(
 ) {
     /** Los que no están en la papelera, del modificado más recientemente al más viejo. */
     val todos: Flow<List<Trabajo>> = dao.todos()
+    /** Cuándo se abrió la app esta vez. */
+    private val arranque = System.currentTimeMillis()
     private val base get() = File(raiz, "trabajos")
 
     fun observar(id: Long) = dao.observar(id)
@@ -204,9 +206,11 @@ internal class Trabajos(
 
     /** Quita lo que quedó a medias porque el teléfono cerró la app: carpetas sin registro y notas que nunca tuvieron nada. */
     suspend fun limpiar() = withContext(Dispatchers.IO) {
+        // solo lo que ya estaba al abrir la app: una hoja que se acaba de empezar también está en blanco y no se toca
+        val antes = dao.lista().filter { it.creado < arranque }
+        val enBlanco = antes.filter { it.paginas == 0 }
         // si la app se cerró escribiendo, lo escrito está a salvo pero las imágenes de sus páginas se quedaron atrás
-        dao.lista().filter { it.tipo != Tipo.NOTA && it.paginas > 0 && File(carpeta(it), PENDIENTE).isFile }.forEach { runCatching { repintar(it) } }
-        val enBlanco = dao.lista().filter { it.paginas == 0 }
+        antes.filter { it.tipo != Tipo.NOTA && it.paginas > 0 && File(carpeta(it), PENDIENTE).isFile }.forEach { runCatching { repintar(it) } }
         enBlanco.filter { it.tipo == Tipo.NOTA && !File(carpeta(it), "nota.json").isFile && !escena(it).isFile }.forEach { dao.eliminar(it.id) }
         // un documento en blanco con algo guardado se recupera; si nunca se escribió nada en él, se va
         enBlanco.filter { it.tipo != Tipo.NOTA }.forEach { t -> if (File(carpeta(t), PENDIENTE).isFile) runCatching { repintar(t) } else dao.eliminar(t.id) }
