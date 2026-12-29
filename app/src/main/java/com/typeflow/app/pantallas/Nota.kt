@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -127,6 +129,7 @@ import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
 import com.typeflow.app.ui.alcanceDePantalla
+import com.typeflow.app.ui.pantallaBaja
 import com.typeflow.app.ui.toque
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -208,6 +211,7 @@ internal fun PantallaNota(id: Long, extra: String = "") {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Cuaderno(s: SesionNota) {
     val n = LocalNucleo.current
@@ -283,7 +287,9 @@ private fun Cuaderno(s: SesionNota) {
         val altoPanel = maxHeight * 0.46f
         Column(Modifier.fillMaxSize().imePadding()) {
             // ---------------------------------------------------- arriba
-            Row(Modifier.fillMaxWidth().background(Tf.c.fondo).windowInsetsPadding(WindowInsets.statusBars).height(54.dp).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // con el teléfono acostado y el teclado abierto, ese lugar hace falta para ver lo que se escribe
+            val baja = pantallaBaja()
+            if (!(baja && texto != null && WindowInsets.isImeVisible)) Row(Modifier.fillMaxWidth().background(Tf.c.fondo).windowInsetsPadding(WindowInsets.statusBars).height(if (baja) 48.dp else 54.dp).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 BotonIcono(Iconos.Atras, "Volver", { cerrarTexto(); nav.atras() })
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Renombrar") { renombrar = true }.padding(horizontal = 6.dp, vertical = 4.dp)) {
                     Text(registro?.titulo ?: "Nota", style = Tf.t.seccion, color = Tf.c.texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -378,16 +384,24 @@ private fun Cuaderno(s: SesionNota) {
             Column(Modifier.fillMaxWidth().background(Tf.c.superficie)) {
                 Raya()
                 val fila = when { texto != null -> "texto"; s.seleccion.isNotEmpty() -> "eleccion"; else -> u.util.name }
-                AnimatedContent(fila, label = "fila", transitionSpec = { (fadeIn(tween(150)) + slideInVertically(tween(170)) { it / 4 }) togetherWith fadeOut(tween(80)) }) { f ->
+                val ajustes: @Composable (Modifier) -> Unit = { m -> AnimatedContent(fila, m, label = "fila", transitionSpec = { (fadeIn(tween(150)) + slideInVertically(tween(170)) { it / 4 }) togetherWith fadeOut(tween(80)) }) { f ->
                     when (f) {
                         "texto" -> texto?.let { l -> FilaDeTexto(l, { texto = if (it.renglon > 0) s.apoyado(it, mover = false) else it }, { cerrarTexto() }) } ?: Spacer(Modifier.height(52.dp))
                         "eleccion" -> FilaDeEleccion(s, u, onTexto = { abrirTexto(it) }, onConvertir = { convertir = true })
                         else -> FilaDeUtil(u, s)
                     }
-                }
-                if (texto == null) {
-                    Raya()
-                    Herramientas(u, s, panel, { panel = it }, Modifier.align(Alignment.CenterHorizontally))
+                } }
+                // acostado hay ancho de sobra y falta alto: las herramientas y sus ajustes van en una sola fila
+                if (baja && texto == null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Herramientas(u, s, panel, { panel = it }, Modifier.width(352.dp))
+                    Box(Modifier.width(1.dp).height(30.dp).background(Tf.c.linea))
+                    ajustes(Modifier.weight(1f))
+                } else {
+                    ajustes(Modifier)
+                    if (texto == null) {
+                        Raya()
+                        Herramientas(u, s, panel, { panel = it }, Modifier.align(Alignment.CenterHorizontally))
+                    }
                 }
                 Spacer(Modifier.navigationBarsPadding())
             }
