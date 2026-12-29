@@ -3,6 +3,7 @@ package com.typeflow.app
 import androidx.compose.ui.geometry.Offset
 import com.typeflow.app.datos.DisenoMarca
 import com.typeflow.app.datos.EscritorPdf
+import com.typeflow.app.datos.PaginaPdf
 import com.typeflow.app.datos.Estilo
 import com.typeflow.app.datos.Margenes
 import com.typeflow.app.datos.RefTipografia
@@ -103,7 +104,7 @@ class DatosTest {
             File.createTempFile("hoja$i", ".jpg").apply { deleteOnExit(); ImageIO.write(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB), "jpg", this) }
         }
         val o = ByteArrayOutputStream()
-        EscritorPdf.escribir(o, hojas, "Tarea (física) ñ \\ č")
+        EscritorPdf.escribir(o, 2, "Tarea (física) ñ \\ č") { i -> PaginaPdf(hojas[i].readBytes(), if (i == 0) 612f else 792f, if (i == 0) 792f else 612f) }
         val b = o.toByteArray()
         val s = String(b, Charsets.ISO_8859_1)
         assertTrue(s.startsWith("%PDF-1.") && s.trimEnd().endsWith("%%EOF"))
@@ -114,7 +115,7 @@ class DatosTest {
         val xref = Regex("startxref\\n(\\d+)").find(s)!!.groupValues[1].toInt()
         assertTrue(s.startsWith("xref", xref))
         val entradas = Regex("(\\d{10}) 00000 n ").findAll(s.substring(xref)).map { it.groupValues[1].toInt() }.toList()
-        assertEquals(9, entradas.size)
+        assertEquals(10, entradas.size)
         entradas.forEachIndexed { i, p -> assertTrue("objeto ${i + 1}", s.startsWith("${i + 1} 0 obj", p)) }
         // el título se guarda en UTF-16
         assertTrue(s.contains("/Title <FEFF" + "Tarea (física) ñ \\ č".toByteArray(Charsets.UTF_16BE).joinToString("") { "%02X".format(it.toInt() and 0xFF) } + ">"))
