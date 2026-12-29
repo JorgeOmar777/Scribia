@@ -159,7 +159,7 @@ internal fun PantallaExportar(t: Trabajo, pagina: Int, onCerrar: () -> Unit) {
         if (x.cuantas > 1) Row(Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(Pieza).background(Tf.c.superficie.copy(alpha = 0.92f)), verticalAlignment = Alignment.CenterVertically) {
             BotonIcono(Iconos.Atras, "Página anterior", { p-- }, Modifier.height(40.dp), habilitado = p > 0)
             Text("${p + 1} de ${x.cuantas}", style = Tf.t.nota, color = Tf.c.texto)
-            BotonIcono(Iconos.Seguir, "Página siguiente", { p++ }, Modifier.height(40.dp), habilitado = p < x.cuantas - 1)
+            BotonIcono(Iconos.Adelante, "Página siguiente", { p++ }, Modifier.height(40.dp), habilitado = p < x.cuantas - 1)
         }
     }
 

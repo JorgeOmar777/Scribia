@@ -39,8 +39,10 @@ internal class Fuentes(private val sans: Typeface, private val sansFuerte: Typef
     }
 
     companion object { val NOMBRES = listOf("sans" to "Fira Sans", "serif" to "Serif", "mono" to "Monoespaciada") }
-        private const val SEPARACION = 1.18f
 }
+
+/** Alto de un renglón de texto respecto a su letra, cuando la hoja no tiene rayas que seguir. */
+private const val SEPARACION = 1.18f
 
 /**
  * Pinta hojas. Es el único lugar donde se decide cómo se ve cada cosa: lo usan la pantalla, las miniaturas, la vista

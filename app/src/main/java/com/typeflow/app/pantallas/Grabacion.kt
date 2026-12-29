@@ -173,8 +173,6 @@ internal fun PantallaAudio(id: Long) {
     if (borrarTexto) DialogoConfirmar("¿Quitar el texto?", "La grabación se conserva y puedes volver a pasarla a texto cuando quieras. Se pierden las correcciones que hiciste.", "Quitar", { borrarTexto = false; n.alcance.launch { n.audios.quitarTranscripcion(id) } }, { borrarTexto = false })
 }
 
-internal fun copiar(c: Context, t: String) = (c.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("TypeFlow", t))
-
 /** El texto con los momentos al margen. Lo que se corrige se guarda solo; el sonido nunca cambia. */
 @Composable
 private fun EditorDeTexto(a: Audio, modifier: Modifier, alCrear: (HojaDeTranscripcion?) -> Unit) {
