@@ -55,7 +55,10 @@ internal class LienzoNota(context: Context, pintor: Pintor, private val alcance:
     var ayudas = Ayudas()
         set(v) { if (field != v) { field = v; if (v.regla && regla == null) regla = centro().let { Regla(it.first, it.second, 0f) }; if (!v.regla) regla = null; invalidate() } }
     var seleccion: Set<Long> = emptySet()
-        set(v) { if (field != v) { field = v; prepararSilueta(); invalidate() } }
+        set(v) { if (field != v) { field = v; prepararSilueta(); if (v.isNotEmpty()) cerrarMarco(); invalidate() } }
+    var sinAnimacion = false
+    /** Hacia dónde se pasó de hoja: 1 a la siguiente, -1 a la anterior. */
+    var sentido = 1
     /** Figura que se dibujaría al arrastrar, solo para enseñarla. */
     var muestraFigura: (Float, Float, Float, Float) -> Elemento? = { _, _, _, _ -> null }
     var margenAbajo = 0
@@ -83,9 +86,11 @@ internal class LienzoNota(context: Context, pintor: Pintor, private val alcance:
     val hoja get() = lamina.hoja
 
     fun mostrar(h: Hoja) {
-        val otra = lamina.hoja?.let { it.id != h.id || it.papel.ancho != h.papel.ancho || it.papel.alto != h.papel.alto } ?: true
+        val previa = lamina.hoja
+        val otra = previa?.let { it.id != h.id || it.papel.ancho != h.papel.ancho || it.papel.alto != h.papel.alto } ?: true
         lamina.mostrar(h)
         if (otra) { acomodada = false; acomodar() }
+        if (previa != null && previa.id != h.id && !sinAnimacion) { alpha = 0.25f; translationX = sentido * dp(40f); animate().alpha(1f).translationX(0f).setDuration(210).setInterpolator(DecelerateInterpolator(1.6f)).start() }
         prepararSilueta()
         invalidate()
     }
@@ -147,7 +152,7 @@ internal class LienzoNota(context: Context, pintor: Pintor, private val alcance:
         // al abrirse el teclado solo cambia el alto: la hoja no debe saltar
         if (!acomodada || w != ow) { acomodada = false; acomodar() } else { limitar(); quieta() }
     }
-    override fun onDetachedFromWindow() { animacion?.cancel(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { animacion?.cancel(); cerrando?.cancel(); super.onDetachedFromWindow() }
 
     fun enPantalla(x: Float, y: Float) = x * escala + ox to y * escala + oy
     private fun hx(x: Float) = (x - ox) / escala
@@ -175,6 +180,15 @@ internal class LienzoNota(context: Context, pintor: Pintor, private val alcance:
         haciendo?.cancel()
         if (seleccion.isEmpty()) { silueta = null; return }
         haciendo = alcance.launch { silueta = lamina.silueta(seleccion, escala) }
+    }
+
+    /** El marco de lo que se acaba de elegir o insertar llega desde un poco más afuera y sus agarres crecen: se nota qué quedó en la mano. */
+    private var marco = 1f
+    private var cerrando: ValueAnimator? = null
+    private fun cerrarMarco() {
+        cerrando?.cancel()
+        if (sinAnimacion || moviendo) { marco = 1f; return }
+        cerrando = ValueAnimator.ofFloat(0f, 1f).apply { duration = 170; interpolator = DecelerateInterpolator(1.8f); addUpdateListener { marco = it.animatedValue as Float; invalidate() }; start() }
     }
 
     /** Caja de lo elegido con su giro: un solo objeto conserva el suyo; varios comparten una derecha. */
@@ -600,8 +614,10 @@ internal class LienzoNota(context: Context, pintor: Pintor, private val alcance:
             suelto(c, h, h.elementos.filter { it is Linea && it.esConector && it.id !in seleccion && (it.desde in seleccion || it.hasta in seleccion) }.map { it as Linea; Conexiones.acomodar(it, por[it.desde], por[it.hasta]) })
         }
         val caja = caja(l) ?: return
+        val fuera = (1 - marco) * dp(11f) / escala
+        val eu = fuera / max(1f, caja.m.ancho); val ev = fuera / max(1f, caja.m.alto)
         if (l.singleOrNull() !is Linea) {
-            val p = Path().apply { listOf(0f to 0f, 1f to 0f, 1f to 1f, 0f to 1f).forEachIndexed { i, (u, v) -> val (x, y) = caja.punto(u, v); if (i == 0) moveTo(x * escala + ox, y * escala + oy) else lineTo(x * escala + ox, y * escala + oy) }; close() }
+            val p = Path().apply { listOf(-eu to -ev, 1f + eu to -ev, 1f + eu to 1f + ev, -eu to 1f + ev).forEachIndexed { i, (u, v) -> val (x, y) = caja.punto(u, v); if (i == 0) moveTo(x * escala + ox, y * escala + oy) else lineTo(x * escala + ox, y * escala + oy) }; close() }
             c.drawPath(p, if (l.size > 1) punteada else azul)
         }
         if (moviendo && agarre == Agarre.Cuerpo) return
@@ -610,7 +626,8 @@ internal class LienzoNota(context: Context, pintor: Pintor, private val alcance:
             if (a == Agarre.Giro) { val (tx, ty) = caja.punto(.5f, 0f); c.drawLine(tx * escala + ox, ty * escala + oy, x, y, azul) }
             val lado = a == Agarre.N || a == Agarre.S || a == Agarre.E || a == Agarre.O
             lleno.color = if (a == Agarre.Giro) AZUL else -1
-            c.drawCircle(x, y, dp(if (lado) 4.5f else 6.5f), lleno); c.drawCircle(x, y, dp(if (lado) 4.5f else 6.5f), azul)
+            val r = dp(if (lado) 4.5f else 6.5f) * (0.35f + 0.65f * marco)
+            c.drawCircle(x, y, r, lleno); c.drawCircle(x, y, r, azul)
         }
     }
 

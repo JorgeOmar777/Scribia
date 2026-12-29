@@ -92,12 +92,12 @@ import com.typeflow.app.LocalNucleo
 import com.typeflow.app.Nucleo
 import com.typeflow.app.datos.Arbol
 import com.typeflow.app.datos.Caida
-import com.typeflow.app.datos.plano
 import com.typeflow.app.datos.Carpeta
 import com.typeflow.app.datos.Cosa
 import com.typeflow.app.datos.Orden
 import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Trabajo
+import com.typeflow.app.datos.plano
 import com.typeflow.app.ui.Avisador
 import com.typeflow.app.ui.Barra
 import com.typeflow.app.ui.BotonIcono
@@ -128,9 +128,10 @@ import com.typeflow.app.ui.Subtitulo
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Tintes
 import com.typeflow.app.ui.Vacio
+import com.typeflow.app.ui.mismaHoja
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 private const val FAVORITOS = "favoritos"
 private const val RECIENTES = "recientes"
@@ -588,7 +589,7 @@ internal fun RejillaTrabajos(lista: List<Trabajo>, modifier: Modifier = Modifier
 internal fun Dibujado(c: Cosa, n: Nucleo, modifier: Modifier, dentro: Int) = when (c) {
     is Cosa.DeCarpeta -> DibujoCarpeta(Tintes.de(c.c.color), modifier, minOf(dentro, 3))
     is Cosa.DeTrabajo -> if (c.t.esLibreta) DibujoLibreta(Tintes.de(c.t.portada), c.t.titulo, modifier)
-    else MarcoHoja(modifier) { ArchivoImagen(n.trabajos.miniatura(c.t), c.t.modificado, null, Modifier.fillMaxSize(), ContentScale.Crop) }
+    else MarcoHoja(if (c.t.tipo == Tipo.NOTA) modifier else modifier.mismaHoja("hoja_${c.t.id}")) { ArchivoImagen(n.trabajos.miniatura(c.t), c.t.modificado, null, Modifier.fillMaxSize(), ContentScale.Crop) }
 }
 
 // ---------------------------------------------------------------- acciones

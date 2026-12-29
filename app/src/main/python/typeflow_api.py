@@ -6,6 +6,7 @@ una sesión de edición a la vez. Nada de lo que hay en este módulo usa interne
 from __future__ import annotations
 
 import io
+import base64
 import json
 import threading
 import time
@@ -264,6 +265,40 @@ def tira_escrita(tipografia_json: str, texto: str, tinta: str, ancho: int, rengl
             return b""
         r = e.renderizar(texto)[0][:int(renglones)]
         return _png_transparente(*_trazos_de(r), conf["tinta"], (62 * int(renglones) + 22, int(ancho)))
+
+
+def ejemplo_animado(tipografia_json: str, texto: str, tinta: str, calculo: bool = False) -> str:
+    """Una frase para la presentación: su imagen terminada y el camino que siguió la punta al escribirla.
+
+    El camino va en píxeles de la imagen, un arreglo por trazo; `base` es la altura de la raya donde se apoya la letra.
+    """
+    with _CANDADO:
+        conf = W.preparar({"tipografia": json.loads(tipografia_json), "tinta": tinta, "fondo": "blanca", "semilla": 12})
+        conf["geometria"].update(izq=4, der=4, ancho=2400, alto=4000, primera=70, interlineado=62)
+        if calculo:
+            renglones = M.MathRenderer(conf).render_page(texto)[0]
+        else:
+            e = W.escritor_de(conf)
+            if e.g.propia and not any(k.startswith(("lower_", "upper_")) for k in e.g.m):
+                return "{}"
+            renglones = e.renderizar(texto)[0]
+        trs, sems, lados = _trazos_de(renglones[:1])
+        c = T.caja(trs, 6)
+        if c is None:
+            return "{}"
+        x0, y0, w, h = int(c[0]) - 4, int(c[1]) - 4, int(c[2] - c[0]) + 9, int(c[3] - c[1]) + 9
+        png = _png_transparente(trs, sems, lados, conf["tinta"], (h, w), (x0, y0))
+        camino = []
+        for t in trs:
+            if len(t):
+                q = t[:, :2] - [x0, y0]
+                paso = np.r_[True, np.cumsum(np.hypot(*np.diff(q, axis=0).T)) // 3 != 0] if len(q) > 1 else np.array([True])
+                if len(q) > 2:
+                    d = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+                    paso = np.r_[True, np.diff(d // 3) > 0]
+                    paso[-1] = True
+                camino.append(np.round(q[paso], 1).ravel().tolist())
+        return _js({"png": base64.b64encode(png).decode("ascii"), "w": w, "h": h, "base": round(float(renglones[0].base) - y0, 1), "pluma": round(float(I.radio_px(conf["tinta"], 1.0)) * 2, 2), "camino": camino})
 
 
 def vista_estilo(modo: str, texto: str, config_json: str, ancho: int = 900, alto: int = 420) -> bytes:

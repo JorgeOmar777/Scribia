@@ -17,12 +17,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,13 +77,15 @@ import com.typeflow.app.ui.Panel
 import com.typeflow.app.ui.Pantalla
 import com.typeflow.app.ui.Pie
 import com.typeflow.app.ui.Raya
+import com.typeflow.app.ui.RayaEnMarcha
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
+import com.typeflow.app.ui.mismaHoja
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.File
 
 /** Un documento terminado: verlo de cerca, editarlo, exportarlo. */
 @Composable
@@ -124,7 +127,7 @@ internal fun PantallaDocumento(id: Long) {
             )
         }
         aviso?.let { Mensaje(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { aviso = null; n.generador.olvidarAviso(id) } }
-        VisorPaginas(n.trabajos.paginas(t), t.modificado, paginas, Modifier.weight(1f).fillMaxWidth().background(Tf.c.hundido))
+        VisorPaginas(n.trabajos.paginas(t), t.modificado, paginas, Modifier.weight(1f).fillMaxWidth().background(Tf.c.hundido), Modifier.mismaHoja("hoja_$id"), n.trabajos.miniatura(t))
         Pie {
             BotonLinea("Exportar", { exportar = true }, Modifier.weight(1f))
             BotonLinea("Editar", { nav.ir(Pantalla.Editor, id.toString(), paginas.currentPage.toString()) }, Modifier.weight(0.9f))
@@ -152,19 +155,20 @@ internal fun Nucleo.eliminarConAviso(t: Trabajo, avisar: Avisador) {
 /** Páginas que se pasan con el dedo y se acercan con dos (o con doble toque). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun VisorPaginas(archivos: List<File>, version: Any, estado: PagerState, modifier: Modifier = Modifier) {
+internal fun VisorPaginas(archivos: List<File>, version: Any, estado: PagerState, modifier: Modifier = Modifier, primera: Modifier = Modifier, miniatura: File? = null) {
     var ampliada by remember { mutableStateOf(false) }
     HorizontalPager(estado, modifier.testTag("paginas"), userScrollEnabled = !ampliada, beyondViewportPageCount = 1) { i ->
-        archivos.getOrNull(i)?.let { f -> HojaAmpliable(f, version, activa = i == estado.currentPage) { ampliada = it } }
+        archivos.getOrNull(i)?.let { f -> HojaAmpliable(f, version, activa = i == estado.currentPage, if (i == 0) primera else Modifier, miniatura.takeIf { i == 0 }) { ampliada = it } }
     }
 }
 
 @Composable
-private fun HojaAmpliable(f: File, version: Any, activa: Boolean, onAmpliada: (Boolean) -> Unit) {
+private fun HojaAmpliable(f: File, version: Any, activa: Boolean, marco: Modifier, miniatura: File?, onAmpliada: (Boolean) -> Unit) {
     val n = LocalNucleo.current
     // en pantalla basta la mitad de resolución; al acercar se carga la página completa
     var fina by remember(f, version) { mutableStateOf(false) }
-    val b by produceState<android.graphics.Bitmap?>(null, f, version, fina) { value = n.pagina(f, version, if (fina) 1 else 2) ?: value }
+    // mientras se lee la página se ve su miniatura, que ya estaba en la pantalla anterior
+    val b by produceState(remember(f, version) { miniatura?.let { n.yaVista("archivo|${it.path}|$version|1") } }, f, version, fina) { value = n.pagina(f, version, if (fina) 1 else 2) ?: value }
     var escala by remember(f) { mutableFloatStateOf(1f) }
     var mov by remember(f) { mutableStateOf(Offset.Zero) }
     var caja by remember { mutableStateOf(IntSize.Zero) }
@@ -207,10 +211,10 @@ private fun HojaAmpliable(f: File, version: Any, activa: Boolean, onAmpliada: (B
         contentAlignment = Alignment.Center
     ) {
         val im = b
-        if (im == null) CircularProgressIndicator(Modifier.size(26.dp), color = Tf.c.suave, strokeWidth = 2.dp)
+        if (im == null) RayaEnMarcha(Modifier.width(74.dp).height(12.dp))
         else Image(
             im.asImageBitmap(), "Página escrita a mano", contentScale = ContentScale.Fit,
-            modifier = Modifier.padding(14.dp).aspectRatio(im.width / im.height.toFloat()).graphicsLayer { scaleX = escala; scaleY = escala; translationX = mov.x; translationY = mov.y }.shadow(3.dp)
+            modifier = Modifier.padding(14.dp).then(marco).aspectRatio(im.width / im.height.toFloat()).graphicsLayer { scaleX = escala; scaleY = escala; translationX = mov.x; translationY = mov.y }.shadow(3.dp)
         )
     }
 }

@@ -9,6 +9,7 @@ No hay simulaciones del motor: cada prueba genera, edita, guarda y vuelve a abri
 from __future__ import annotations
 
 import ctypes
+import base64
 import io
 import json
 import string
@@ -19,7 +20,7 @@ import traceback
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "app" / "src" / "main" / "python"), str(ROOT / "tools")]
@@ -836,6 +837,24 @@ def test_vistas_para_la_pantalla():
     for modo, texto in (("texto", "Una línea"), ("calculo", r"x = \frac{1}{2}")):
         v = Image.open(io.BytesIO(A.vista_estilo(modo, texto, json.dumps({"tipografia": IAN, "fondo": "cuadros", "semilla": 8}), 720, 300)))
         assert v.size == (720, 300) and np.asarray(v.convert("L")).min() < 140
+
+
+def test_presentacion_trazo_por_trazo():
+    """El camino de la punta pasa por toda la tinta de la frase, y por nada más."""
+    for tip, texto, tinta, calculo in ((JORGE, "Esta es mi letra", "grafito:2B", False), (IAN, "x^2 + 3x = 10", "tinta:azul", True)):
+        o = json.loads(A.ejemplo_animado(json.dumps(tip), texto, tinta, calculo))
+        im = np.asarray(Image.open(io.BytesIO(base64.b64decode(o["png"]))))
+        assert im.shape == (o["h"], o["w"], 4) and 0 < o["base"] <= o["h"]
+        m = Image.new("L", (o["w"], o["h"]))
+        d = ImageDraw.Draw(m)
+        for t in o["camino"]:
+            p = [(t[i], t[i + 1]) for i in range(0, len(t), 2)]
+            d.line(p, fill=255, width=int(round(o["pluma"] * 2.1 + 3)), joint="curve")
+            for q in (p[0], p[-1]):
+                r = o["pluma"] * 1.05 + 1.5
+                d.ellipse([q[0] - r, q[1] - r, q[0] + r, q[1] + r], fill=255)
+        tinta_fuera = (im[..., 3] > 90) & (np.asarray(m) < 128)
+        assert tinta_fuera.sum() < 0.01 * (im[..., 3] > 90).sum(), (texto, int(tinta_fuera.sum()))
 
 
 def test_sin_internet():

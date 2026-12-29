@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -77,6 +78,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.typeflow.app.LocalNucleo
 import com.typeflow.app.Nucleo
@@ -250,6 +252,8 @@ private fun PuntoPropio(n: Nucleo, c: ColorPropio, elegido: Boolean, onClick: ()
     if (nombrar) DialogoTexto("Renombrar color", c.nombre, "Nombre", "Renombrar", { v -> nombrar = false; alcance.launch { n.colores.renombrar(c, v) } }, { nombrar = false }, nota = "Lo que ya escribiste con él no cambia.")
 }
 
+/** Todos los tonos, uno por columna. */
+private val TONOS by lazy { android.graphics.Bitmap.createBitmap(IntArray(360) { android.graphics.Color.HSVToColor(floatArrayOf(it.toFloat(), 1f, 1f)) }, 360, 1, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap() }
 private val ARCOIRIS = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
 
 /** Tono, viveza y luz en [0,1] salvo el tono, en grados. */
@@ -291,7 +295,7 @@ internal fun ElegirColor(inicial: String, onCerrar: () -> Unit, onElegir: (Strin
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().height(30.dp).clip(CircleShape).testTag("tono").semantics { contentDescription = "Tono" }.arrastra { x, _ -> poner(Hsv(x * 359.9f, if (c.s < 0.04f) 0.7f else c.s, if (c.v < 0.04f) 0.7f else c.v)) }) {
             Canvas(Modifier.fillMaxSize()) {
-                drawRect(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) }))
+                drawImage(TONOS, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
                 val x = (c.h / 360f * size.width).coerceIn(size.height / 2, size.width - size.height / 2)
                 drawCircle(Color.White, size.height / 2 - 2.dp.toPx(), Offset(x, size.height / 2)); drawCircle(Color.hsv(c.h, 1f, 1f), size.height / 2 - 5.dp.toPx(), Offset(x, size.height / 2))
             }

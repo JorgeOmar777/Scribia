@@ -97,9 +97,10 @@ import com.typeflow.app.ui.Segmentos
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
 import com.typeflow.app.ui.alcanceDePantalla
+import com.typeflow.app.ui.entrada
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /** Con qué se abre el editor cuando no se pide una página: el teclado, sobre una hoja nueva o al final de una ya escrita. */
 internal object AlAbrir { const val TECLADO = "teclado"; const val NUEVO = "nuevo" }
@@ -477,7 +478,7 @@ internal fun DialogoInsertar(calculoInicial: Boolean, permiteCalculo: Boolean, o
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
     AlertDialog(
-        onDismissRequest = onCerrar, containerColor = Tf.c.superficie, shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.entrada(), onDismissRequest = onCerrar, containerColor = Tf.c.superficie, shape = RoundedCornerShape(18.dp),
         title = { Text("Agregar", style = Tf.t.titulo, color = Tf.c.texto) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,9 +44,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /** Un aviso breve. Con [accion] trae un botón, casi siempre para deshacer. */
 internal class Aviso(val texto: String, val icono: ImageVector?, val accion: String?, val alPulsar: () -> Unit)
@@ -58,6 +59,11 @@ internal class Avisador : (String) -> Unit {
     override fun invoke(texto: String) = con(texto)
     fun con(texto: String, icono: ImageVector? = null, accion: String? = null, alPulsar: () -> Unit = {}) { actual = Aviso(texto, icono, accion, alPulsar) }
     fun quitar(a: Aviso? = actual) { if (a === actual) actual = null }
+
+    /** Dónde empiezan los botones fijos de abajo de cada pantalla abierta: el aviso se pone sobre ellos, nunca encima. */
+    private val pies = mutableStateMapOf<Any, Float>()
+    fun pie(de: Any, arriba: Float?) { if (arriba == null) pies.remove(de) else if (pies[de] != arriba) pies[de] = arriba }
+    val techo: Float? get() = pies.values.minOrNull()
 }
 
 /**

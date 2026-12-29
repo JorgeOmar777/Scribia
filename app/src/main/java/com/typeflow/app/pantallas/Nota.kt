@@ -226,6 +226,8 @@ private fun Cuaderno(s: SesionNota) {
     var valor by remember { mutableStateOf(TextFieldValue("")) }
     var lienzo by remember { mutableStateOf<LienzoNota?>(null) }
     var vista by remember { mutableIntStateOf(0) }                 // cambia cada vez que la hoja se mueve en la pantalla
+    val quieto = LocalSinAnimacion.current
+    val vista0 = remember { intArrayOf(s.indice) }                // la última hoja que se vio, para saber hacia dónde se pasa
     var camara by remember { mutableStateOf(false) }
     var renombrar by remember { mutableStateOf(false) }
     var eliminar by remember { mutableStateOf(false) }
@@ -348,6 +350,8 @@ private fun Cuaderno(s: SesionNota) {
                             v.radioGoma = u.gomaTamano
                             v.soloLapiz = soloLapiz
                             v.ayudas = ayudas
+                            v.sinAnimacion = quieto
+                            if (s.indice != vista0[0]) { v.sentido = if (s.indice > vista0[0]) 1 else -1; vista0[0] = s.indice }
                             v.mostrar(hoja)
                             v.seleccion = s.seleccion
                         }

@@ -560,6 +560,6 @@ class RecorridoTest {
         regla.onAllNodesWithText("Practicar letras").onFirst().performScrollTo()
         captura("98_inicio_abajo")
         assertTrue(hay("Mis fondos"))
-        regla.onNode(hasContentDescription("¿Qué vamos a escribir hoy?")).fetchSemanticsNode()
+        regla.onNode(hasContentDescription("Esta es mi letra", substring = true)).fetchSemanticsNode()
     }
 }

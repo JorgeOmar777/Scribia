@@ -2,6 +2,7 @@
 
 package com.typeflow.app.ui
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -75,16 +76,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -104,7 +103,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlin.math.sin
 
 internal val Hoja = RoundedCornerShape(5.dp)
 internal val Pieza = RoundedCornerShape(12.dp)
@@ -117,8 +115,9 @@ internal fun BotonLapiz(
     habilitado: Boolean = true, ocupado: Boolean = false, compacto: Boolean = false
 ) {
     val c = Tf.c
+    val fuente = remember { MutableInteractionSource() }
     Button(
-        onClick = onClick, enabled = habilitado && !ocupado, modifier = modifier.heightIn(min = if (compacto) 40.dp else 52.dp), shape = Pieza,
+        onClick = onClick, enabled = habilitado && !ocupado, modifier = modifier.hundirse(fuente).heightIn(min = if (compacto) 40.dp else 52.dp), shape = Pieza, interactionSource = fuente,
         contentPadding = PaddingValues(horizontal = if (compacto) 13.dp else 22.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(
             containerColor = c.lapiz, contentColor = c.sobreLapiz,
             disabledContainerColor = if (ocupado) c.lapiz else c.hundido, disabledContentColor = if (ocupado) c.sobreLapiz else c.tenue
@@ -137,8 +136,9 @@ internal fun BotonLinea(
     habilitado: Boolean = true, peligro: Boolean = false
 ) {
     val c = Tf.c
+    val fuente = remember { MutableInteractionSource() }
     OutlinedButton(
-        onClick = onClick, enabled = habilitado, modifier = modifier.heightIn(min = 52.dp), shape = Pieza,
+        onClick = onClick, enabled = habilitado, modifier = modifier.hundirse(fuente).heightIn(min = 52.dp), shape = Pieza, interactionSource = fuente,
         border = BorderStroke(1.dp, c.linea),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = c.superficie, contentColor = if (peligro) c.goma else c.texto, disabledContentColor = c.tenue),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
@@ -241,7 +241,10 @@ internal fun ConMargenes(modifier: Modifier = Modifier, arriba: Dp = 8.dp, abajo
 /** Zona fija de abajo con las acciones de la pantalla. */
 @Composable
 internal fun Pie(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().background(Tf.c.superficie)) {
+    val avisar = LocalAvisar.current
+    val yo = remember { Any() }
+    DisposableEffect(avisar) { onDispose { avisar.pie(yo, null) } }
+    Column(modifier.fillMaxWidth().onGloballyPositioned { avisar.pie(yo, it.positionInWindow().y) }.background(Tf.c.superficie)) {
         Raya()
         Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
             Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
@@ -420,7 +423,7 @@ internal fun DialogoTexto(titulo: String, inicial: String, ayuda: String, acepta
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
     AlertDialog(
-        onDismissRequest = onCerrar, containerColor = c.superficie, shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.entrada(), onDismissRequest = onCerrar, containerColor = c.superficie, shape = RoundedCornerShape(18.dp),
         title = { Text(titulo, style = Tf.t.titulo, color = c.texto) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -440,7 +443,7 @@ internal fun DialogoTexto(titulo: String, inicial: String, ayuda: String, acepta
 @Composable
 internal fun DialogoConfirmar(titulo: String, texto: String, accion: String, onAceptar: () -> Unit, onCerrar: () -> Unit) {
     AlertDialog(
-        onDismissRequest = onCerrar, containerColor = Tf.c.superficie, shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.entrada(), onDismissRequest = onCerrar, containerColor = Tf.c.superficie, shape = RoundedCornerShape(18.dp),
         title = { Text(titulo, style = Tf.t.titulo, color = Tf.c.texto) },
         text = { Text(texto, style = Tf.t.cuerpo, color = Tf.c.suave) },
         confirmButton = { BotonTexto(accion, onAceptar, peligro = true) },
@@ -496,7 +499,7 @@ internal fun alcanceDePantalla(clave: Any?): CoroutineScope {
 @Composable
 internal fun Vacio(titulo: String, texto: String, modifier: Modifier = Modifier, icono: ImageVector? = null, accion: String? = null, onAccion: () -> Unit = {}) {
     Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (icono != null) Icon(icono, null, Modifier.size(38.dp), tint = Tf.c.tenue)
+        if (icono != null) Icon(icono, null, Modifier.entrada(0.6f).size(38.dp), tint = Tf.c.tenue)
         Text(titulo, style = Tf.t.seccion, color = Tf.c.texto, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
         Text(texto, style = Tf.t.cuerpo, color = Tf.c.suave, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
         if (accion != null) BotonLapiz(accion, onAccion, Modifier.padding(top = 20.dp))
@@ -519,7 +522,7 @@ internal fun Mensaje(texto: String, modifier: Modifier = Modifier, error: Boolea
 @Composable
 internal fun Cargando(modifier: Modifier = Modifier, texto: String? = null) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        CircularProgressIndicator(Modifier.size(28.dp), color = Tf.c.texto, strokeWidth = 2.5.dp, trackColor = Tf.c.linea)
+        RayaEnMarcha(Modifier.width(74.dp).height(12.dp))
         if (texto != null) Text(texto, style = Tf.t.nota, color = Tf.c.suave, modifier = Modifier.padding(top = 12.dp))
     }
 }
@@ -554,26 +557,17 @@ internal fun Papel(modifier: Modifier = Modifier, renglon: Dp = 30.dp, margen: D
 
 /** Raya hecha a mano, para señalar dónde está la persona. Siempre la misma ondulación. */
 @Composable
-internal fun RayaDeLapiz(modifier: Modifier = Modifier, color: Color = Tf.c.lapiz, grosor: Dp = 3.dp) {
-    Canvas(modifier) {
-        val p = Path()
-        val n = 24
-        for (i in 0..n) {
-            val t = i / n.toFloat()
-            val x = t * size.width
-            val y = size.height / 2 + (sin(t * 7.3f + 0.6f) * 0.22f + sin(t * 17f) * 0.08f - (t - 0.5f) * 0.25f) * size.height
-            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
-        }
-        drawPath(p, color, style = Stroke(grosor.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
+internal fun RayaDeLapiz(modifier: Modifier = Modifier, color: Color = Tf.c.lapiz, grosor: Dp = 3.dp, hasta: () -> Float = { 1f }) {
+    Canvas(modifier) { tramoDeOnda(0f, hasta(), color, grosor.toPx()) }
 }
 
 /** Imagen que pinta el motor. Mientras llega, el espacio queda reservado y en blanco. */
 @Composable
 internal fun Dibujo(clave: Any?, descripcion: String?, modifier: Modifier = Modifier, escala: ContentScale = ContentScale.Fit, alineacion: Alignment = Alignment.Center, pintar: suspend () -> android.graphics.Bitmap?) {
     val b by produceState<android.graphics.Bitmap?>(null, clave) { value = pintar() }
-    Box(modifier) {
-        b?.let { Image(it.asImageBitmap(), descripcion, Modifier.fillMaxSize(), contentScale = escala, alignment = alineacion) }
+    // el cambio se funde con lo anterior: se ve qué cambió y no parpadea
+    Crossfade(b, modifier, tween(if (LocalSinAnimacion.current) 0 else 150), label = "dibujo") { x ->
+        if (x != null) Image(x.asImageBitmap(), descripcion, Modifier.fillMaxSize(), contentScale = escala, alignment = alineacion)
     }
 }
 

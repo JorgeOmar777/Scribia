@@ -105,10 +105,11 @@ import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Seccion
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.Vacio
+import com.typeflow.app.ui.entrada
 import com.typeflow.app.ui.margenInferior
+import java.util.UUID
 import kotlinx.coroutines.launch
 import org.json.JSONArray
-import java.util.UUID
 
 // ---------------------------------------------------------------- elegir qué practicar
 @Composable
@@ -460,7 +461,7 @@ internal fun PantallaCaptura(id: String, dato: String) {
 @Composable
 private fun DialogoTerminado(p: Perfil, onCerrar: () -> Unit, onVer: () -> Unit) {
     androidx.compose.material3.AlertDialog(
-        onDismissRequest = onCerrar, containerColor = Tf.c.superficie, shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.entrada(), onDismissRequest = onCerrar, containerColor = Tf.c.superficie, shape = RoundedCornerShape(18.dp),
         title = { Text("Completaste todas las muestras", style = Tf.t.titulo, color = Tf.c.texto) },
         text = { Text(if (p.estilo == Perfil.MATE) "Tus cálculos nuevos ya salen con tus símbolos." else "«${p.nombre}» ya puede escribir por ti. Pruébala o corrige la letra que quieras.", style = Tf.t.cuerpo, color = Tf.c.suave) },
         confirmButton = { BotonTexto("Ver resultado", onVer) }, dismissButton = { BotonTexto("Seguir aquí", onCerrar) }

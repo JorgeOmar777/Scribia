@@ -1,8 +1,5 @@
 package com.typeflow.app.pantallas
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -41,9 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
@@ -66,7 +60,6 @@ import com.typeflow.app.ui.Fila
 import com.typeflow.app.ui.Grupo
 import com.typeflow.app.ui.Iconos
 import com.typeflow.app.ui.LocalNavegador
-import com.typeflow.app.ui.LocalSinAnimacion
 import com.typeflow.app.ui.Mensaje
 import com.typeflow.app.ui.Pantalla
 import com.typeflow.app.ui.Papel
@@ -132,7 +125,7 @@ internal fun PantallaInicio() {
             Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("TypeFlow", style = Tf.t.titular, color = Tf.c.texto, modifier = Modifier.semantics { heading() })
             }
-            Saludo(n)
+            Presentacion(n)
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 error?.let { Mensaje(it, Modifier.padding(top = 16.dp), error = true) }
                 Spacer(Modifier.height(18.dp))
@@ -158,38 +151,12 @@ internal fun PantallaInicio() {
 
 private fun avanceLetras(p: List<Perfil>): String? = p.maxByOrNull { it.modificado }?.let { "${it.nombre}: ${Practica.avance(it).first} de ${Practica.avance(it).second}" }
 
-/** Un trozo de cuaderno donde la app saluda con la letra y el lápiz que están elegidos ahora mismo. */
-@Composable
-private fun Saludo(n: Nucleo) {
-    val nav = LocalNavegador.current
-    val estilo by n.ajustes.estilo.collectAsState()
-    val perfiles by n.tipografias.todas.collectAsState()
-    val nombre = n.trabajos.nombreTipografia(estilo.tipografia)
-    val tinta = n.tinta(estilo.tinta)
-    Column(Modifier.fillMaxWidth()) {
-        TiraEscrita(
-            n, estilo.tipografia, "¿Qué vamos a escribir hoy?", estilo.tinta, renglones = 2, margen = 44.dp, animada = true,
-            firma = perfiles.firstOrNull { it.id == estilo.tipografia.id }?.modificado, modifier = Modifier.border(1.dp, Tf.c.linea.copy(alpha = 0.6f))
-        )
-        Row(Modifier.fillMaxWidth().clickable { nav.ir(Pantalla.Tipografias) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Escrito con la letra ${nombre.let { if (estilo.tipografia.propia) "«$it»" else "de $it" }} y ${nombreTinta(tinta).replaceFirstChar { it.lowercase() }}",
-                style = Tf.t.nota, color = Tf.c.suave, modifier = Modifier.weight(1f)
-            )
-            Text("Cambiar", style = Tf.t.etiqueta, color = Tf.c.azul)
-        }
-    }
-}
-
-private var yaSaludo = false
-
 /** Escritura real del motor sobre papel rayado; el texto se apoya exactamente en las rayas. */
 @Composable
 internal fun TiraEscrita(
     n: Nucleo, tipografia: RefTipografia, texto: String, tinta: String, modifier: Modifier = Modifier, renglones: Int = 1,
-    renglon: Dp = 30.dp, margen: Dp = 0.dp, animada: Boolean = false, firma: Any? = null, vacio: String? = null, guardar: Boolean = true, comoJson: String? = null
+    renglon: Dp = 30.dp, margen: Dp = 0.dp, firma: Any? = null, vacio: String? = null, guardar: Boolean = true, comoJson: String? = null
 ) {
-    val quieto = LocalSinAnimacion.current
     Papel(modifier.fillMaxWidth().height(renglon * renglones + 14.dp).semantics { contentDescription = texto }, renglon, margen) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(start = margen + 12.dp, end = 8.dp)) {
             val px = (maxWidth.value * 62f / renglon.value).toInt().coerceAtLeast(120)
@@ -200,22 +167,8 @@ internal fun TiraEscrita(
             }
             val b = estado.second
             if (b != null) {
-                val avance = remember { Animatable(if (animada && !yaSaludo && !quieto) 0f else 1f) }
-                LaunchedEffect(b) {
-                    if (avance.value < 1f) { yaSaludo = true; avance.animateTo(1f, tween(1500, easing = LinearEasing)) }
-                }
                 val alto = renglon * (b.height / 62f)
-                Image(
-                    b.asImageBitmap(), null, contentScale = ContentScale.FillBounds, alignment = Alignment.TopStart,
-                    modifier = Modifier.width(renglon * (b.width / 62f)).height(alto).drawWithContent {
-                        // aparece de izquierda a derecha y renglón por renglón, como se escribe
-                        val h = size.height / renglones
-                        for (i in 0 until renglones) {
-                            val f = ((avance.value * renglones) - i).coerceIn(0f, 1f)
-                            if (f > 0f) clipRect(0f, i * h - 6f, size.width * f, if (i == renglones - 1) size.height else (i + 1) * h + 6f) { this@drawWithContent.drawContent() }
-                        }
-                    }
-                )
+                Image(b.asImageBitmap(), null, Modifier.width(renglon * (b.width / 62f)).height(alto), contentScale = ContentScale.FillBounds, alignment = Alignment.TopStart)
             } else if (estado.first && vacio != null) {
                 Text(vacio, style = Tf.t.nota, color = Tf.c.tenue.copy(alpha = 0.9f), modifier = Modifier.padding(top = 9.dp))
             }

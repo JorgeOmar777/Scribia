@@ -2,6 +2,7 @@ package com.typeflow.app.ui
 
 import android.app.Activity
 import android.provider.Settings
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -180,6 +181,9 @@ internal fun TemaTypeflow(tema: String, content: @Composable () -> Unit) {
         Settings.Global.getFloat(contexto.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
     CompositionLocalProvider(LocalColores provides c, LocalSinAnimacion provides sinAnimacion) {
-        MaterialTheme(colorScheme = esquema, typography = tipos, content = content)
+        MaterialTheme(colorScheme = esquema, typography = tipos) {
+            val presion = remember(c, sinAnimacion) { Presion(c.texto, sinAnimacion) }
+            CompositionLocalProvider(LocalIndication provides presion, content = content)
+        }
     }
 }

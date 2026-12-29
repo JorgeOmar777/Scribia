@@ -191,6 +191,9 @@ internal class Nucleo(private val app: Application) {
     suspend fun imagen(clave: String, pintar: suspend () -> Bitmap?): Bitmap? =
         imagenes.get(clave) ?: runCatching { pintar() }.getOrNull()?.also { imagenes.put(clave, it) }
 
+    /** Una imagen que ya está en la memoria, sin esperar a nada. */
+    fun yaVista(clave: String): Bitmap? = imagenes.get(clave)
+
     /** Como [imagen], pero queda también en el teléfono: la próxima vez que se abra la app sale sin esperar al motor. */
     suspend fun imagenGuardada(clave: String, pintar: suspend () -> Bitmap?): Bitmap? = imagen(clave) {
         val f = File(vistas, MessageDigest.getInstance("SHA-1").digest(clave.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")

@@ -9,10 +9,15 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
@@ -45,14 +50,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.typeflow.app.audio.Grabadora
@@ -62,10 +73,10 @@ import com.typeflow.app.pantallas.PantallaAjustes
 import com.typeflow.app.pantallas.PantallaAudio
 import com.typeflow.app.pantallas.PantallaBiblioteca
 import com.typeflow.app.pantallas.PantallaCaptura
+import com.typeflow.app.pantallas.PantallaComparar
 import com.typeflow.app.pantallas.PantallaCrear
 import com.typeflow.app.pantallas.PantallaDocumento
 import com.typeflow.app.pantallas.PantallaEditor
-import com.typeflow.app.pantallas.PantallaHojaNueva
 import com.typeflow.app.pantallas.PantallaEscanear
 import com.typeflow.app.pantallas.PantallaEscaneos
 import com.typeflow.app.pantallas.PantallaEscribir
@@ -74,8 +85,8 @@ import com.typeflow.app.pantallas.PantallaFondoDigital
 import com.typeflow.app.pantallas.PantallaFondoFoto
 import com.typeflow.app.pantallas.PantallaFondos
 import com.typeflow.app.pantallas.PantallaFormato
+import com.typeflow.app.pantallas.PantallaHojaNueva
 import com.typeflow.app.pantallas.PantallaInicio
-import com.typeflow.app.pantallas.PantallaComparar
 import com.typeflow.app.pantallas.PantallaLetrasDeFoto
 import com.typeflow.app.pantallas.PantallaLicencias
 import com.typeflow.app.pantallas.PantallaMiLetra
@@ -94,13 +105,15 @@ import com.typeflow.app.ui.Iconos
 import com.typeflow.app.ui.LocalAvisar
 import com.typeflow.app.ui.LocalNavegador
 import com.typeflow.app.ui.LocalSinAnimacion
+import com.typeflow.app.ui.LocalTraslado
 import com.typeflow.app.ui.LugarDeAvisos
 import com.typeflow.app.ui.Navegador
 import com.typeflow.app.ui.Pantalla
-import com.typeflow.app.ui.RayaDeLapiz
 import com.typeflow.app.ui.Raya
+import com.typeflow.app.ui.RayaDeLapiz
 import com.typeflow.app.ui.TemaTypeflow
 import com.typeflow.app.ui.Tf
+import com.typeflow.app.ui.Traslado
 import com.typeflow.app.ui.recordarNavegador
 import kotlinx.coroutines.launch
 
@@ -124,6 +137,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun Aplicacion(nav: Navegador) {
     val avisar = remember { Avisador() }
@@ -159,13 +173,15 @@ private fun Aplicacion(nav: Navegador) {
                 AnimatedVisibility(aLaVista, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     Column(Modifier.background(Tf.c.superficie).statusBarsPadding()) { FranjaGrabando { nav.ir(Pantalla.Notas, "audio") }; Raya() }
                 }
+                var fondoDeLaCaja by remember { mutableFloatStateOf(0f) }
                 // la barra de abajo ya deja libre la zona de gestos: lo de arriba no tiene que volver a hacerlo
-                Box(Modifier.weight(1f).fillMaxWidth().then(if (!ancha && conBarra) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier).then(if (aLaVista) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
-                    AnimatedContent(
+                Box(Modifier.onGloballyPositioned { fondoDeLaCaja = it.positionInWindow().y + it.size.height }.weight(1f).fillMaxWidth().then(if (!ancha && conBarra) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier).then(if (aLaVista) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
+                    SharedTransitionLayout(Modifier.fillMaxSize()) { AnimatedContent(
                         targetState = nav.actual, label = "pantalla", contentKey = { it.clave },
                         transitionSpec = {
                             if (quieto) EnterTransition.None togetherWith ExitTransition.None
-                            else if (nav.sentido == 0) fadeIn(tween(150)) togetherWith fadeOut(tween(90))
+                            // entre la biblioteca y un documento lo que se mueve es la hoja; lo demás solo cede el lugar
+                            else if (nav.sentido == 0 || esAbrirHoja(initialState, targetState)) fadeIn(tween(190)) togetherWith fadeOut(tween(130))
                             else {
                                 val s = nav.sentido
                                 (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it * s / 7 } + fadeIn(tween(190))) togetherWith
@@ -173,13 +189,18 @@ private fun Aplicacion(nav: Navegador) {
                             }
                         }
                     ) { d ->
-                        guardado.SaveableStateProvider(d.clave) { Box(Modifier.fillMaxSize().background(Tf.c.fondo)) { Contenido(d) } }
-                    }
+                        val traslado = remember(this@SharedTransitionLayout, this@AnimatedContent) { Traslado(this@SharedTransitionLayout, this@AnimatedContent) }
+                        CompositionLocalProvider(LocalTraslado provides traslado) {
+                            guardado.SaveableStateProvider(d.clave) { Box(Modifier.fillMaxSize().background(Tf.c.fondo)) { Contenido(d) } }
+                        }
+                    } }
                     // donde abajo hay teclas o herramientas, el aviso sale arriba: no debe tapar lo que se está usando
                     val arriba = nav.actual.pantalla in CON_HERRAMIENTAS_ABAJO
+                    // si la pantalla tiene botones fijos abajo, justo encima de ellos
+                    val techo = avisar.techo?.takeIf { it < fondoDeLaCaja }?.let { with(LocalDensity.current) { (fondoDeLaCaja - it).toDp() } }
                     LugarDeAvisos(
                         avisar, Modifier.align(if (arriba) Alignment.TopCenter else Alignment.BottomCenter)
-                            .then(if (arriba) Modifier.statusBarsPadding().padding(top = 66.dp) else if (conBarra) Modifier.padding(bottom = 10.dp) else Modifier.navigationBarsPadding().padding(bottom = 78.dp)), arriba
+                            .then(if (arriba) Modifier.statusBarsPadding().padding(top = 66.dp) else if (techo != null) Modifier.padding(bottom = techo + 10.dp) else if (conBarra) Modifier.padding(bottom = 10.dp) else Modifier.navigationBarsPadding().padding(bottom = 16.dp)), arriba
                     )
                 }
                 if (!ancha && conBarra) BarraInferior(nav)
@@ -187,6 +208,8 @@ private fun Aplicacion(nav: Navegador) {
         }
     }
 }
+
+private fun esAbrirHoja(a: Destino, b: Destino) = (a.pantalla == Pantalla.Documento && b.pantalla in Pantalla.PESTANAS) || (b.pantalla == Pantalla.Documento && a.pantalla in Pantalla.PESTANAS)
 
 private val CON_HERRAMIENTAS_ABAJO = setOf(Pantalla.Nota, Pantalla.Editor, Pantalla.HojaNueva, Pantalla.Captura)
 
@@ -257,6 +280,10 @@ private fun Riel(nav: Navegador) {
 private fun BotonPestana(p: Pestana, nav: Navegador, modifier: Modifier) {
     val c = Tf.c
     val aqui = nav.actual.pantalla == p.pantalla
+    val quieto = LocalSinAnimacion.current
+    // la raya se traza debajo de la pestaña a la que se llega y se borra de la que se deja
+    val raya = animateFloatAsState(if (aqui) 1f else 0f, if (quieto) snap() else tween(if (aqui) 260 else 120, if (aqui) 60 else 0), label = "raya")
+    val brinco by animateFloatAsState(if (aqui && !quieto) 1.12f else 1f, spring(dampingRatio = 0.45f, stiffness = 520f), label = "icono")
     Column(
         modifier.selectable(selected = aqui, role = Role.Tab, onClick = { nav.ir(p.pantalla) }).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -267,9 +294,9 @@ private fun BotonPestana(p: Pestana, nav: Navegador, modifier: Modifier) {
                 Icon(p.icono, null, Modifier.size(22.dp), tint = c.sobreLapiz)
             }
         } else {
-            Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) { Icon(p.icono, null, Modifier.size(24.dp), tint = if (aqui) c.texto else c.suave) }
+            Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) { Icon(p.icono, null, Modifier.graphicsLayer { scaleX = brinco; scaleY = brinco }.size(24.dp), tint = if (aqui) c.texto else c.suave) }
         }
         Text(p.nombre, style = Tf.t.pie, color = if (aqui) c.texto else c.suave, modifier = Modifier.padding(top = 1.dp))
-        Box(Modifier.height(6.dp).width(28.dp)) { if (aqui) RayaDeLapiz(Modifier.fillMaxSize()) }
+        RayaDeLapiz(Modifier.height(6.dp).width(28.dp)) { raya.value }
     }
 }
