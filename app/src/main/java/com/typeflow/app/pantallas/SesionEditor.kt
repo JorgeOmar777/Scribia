@@ -253,10 +253,14 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
     fun deCerca(r: android.graphics.RectF, ancho: Int) {
         mirando?.cancel()
         mirando = alcance.launch {
-            val p = estado?.pagina ?: return@launch
-            val v = vista ?: return@launch
-            val b = runCatching { candado.withLock { Motor.imagen("editor_de_cerca", p, r.left.toDouble(), r.top.toDouble(), r.right.toDouble(), r.bottom.toDouble(), ancho) } }.getOrNull() ?: return@launch
-            if (estado?.pagina == p && vista === v) v.ponerDeCerca(b, r)
+            // sin soltar el turno hasta ponerlo en la hoja: si entrara una tecla en medio, lo nuevo quedaría tapado por lo de antes
+            candado.withLock {
+                val p = estado?.pagina ?: return@withLock
+                val v = vista ?: hoja ?: return@withLock
+                if (ordenes.isNotEmpty()) { v.pedirDeCerca(); return@withLock }
+                val b = runCatching { Motor.imagen("editor_de_cerca", p, r.left.toDouble(), r.top.toDouble(), r.right.toDouble(), r.bottom.toDouble(), ancho) }.getOrNull() ?: return@withLock
+                if (estado?.pagina == p && (vista ?: hoja) === v) v.ponerDeCerca(b, r)
+            }
         }
     }
 
@@ -293,7 +297,10 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
     private suspend fun repintar(p: Int, z: Zona) {
         sinGuardar += p
         val b = hojas[p] ?: return
-        Motor.zona(p, z)?.let { Canvas(b).drawBitmap(it, z.x0.toFloat(), z.y0.toFloat(), parche) }
+        Motor.zona(p, z)?.let {
+            Canvas(b).drawBitmap(it, z.x0.toFloat(), z.y0.toFloat(), parche)
+            if (p == viendo) hoja?.parcharDeCerca(it, z.x0, z.y0)
+        }
     }
 
     /** Pide un cambio al motor, pinta lo que cambió y decide qué queda seleccionado. */

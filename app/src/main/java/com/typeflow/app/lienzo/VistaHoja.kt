@@ -65,7 +65,26 @@ internal abstract class VistaHoja(context: Context) : View(context) {
     fun ponerDeCerca(b: Bitmap, r: RectF) { cerca = b; dondeCerca = RectF(r); invalidate() }
     /** Algo cambió en la hoja: lo que se había pintado de cerca ya no vale. */
     fun olvidarDeCerca() { cerca = null; pedirDeCerca(); invalidate() }
-    private fun pedirDeCerca() { if (alQuedarQuieta == null) return; removeCallbacks(quieta); postDelayed(quieta, 280) }
+    /**
+     * Cambió solo un pedazo, como al teclear. Se pone encima de lo que ya se veía de cerca, para que lo demás siga nítido, y
+     * al quedarse quieta la hoja se vuelve a pintar todo lo que se ve.
+     */
+    fun parcharDeCerca(b: Bitmap, x: Int, y: Int) {
+        val h = hoja; val c = cerca
+        if (h != null && c != null) {
+            val m = if (c.isMutable) c else c.copy(Bitmap.Config.ARGB_8888, true).also { cerca = it }
+            val kx = m.width / (dondeCerca.width() * h.width); val ky = m.height / (dondeCerca.height() * h.height)
+            val x0 = (x - dondeCerca.left * h.width) * kx; val y0 = (y - dondeCerca.top * h.height) * ky
+            Canvas(m).drawBitmap(b, null, RectF(x0, y0, x0 + b.width * kx, y0 + b.height * ky), pinturaParche)
+        }
+        pedirDeCerca(); invalidate()
+    }
+    private val pinturaParche = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
+    /** Lo que se ve ya está pintado a la medida de la pantalla. */
+    val nitida get() = cerca != null
+    /** Cuánto se espera con la hoja quieta antes de volver a pintarla. Con el teclado es más: entre tecla y tecla no conviene ocupar al motor. */
+    var espera = 280L
+    fun pedirDeCerca() { if (alQuedarQuieta == null) return; removeCallbacks(quieta); postDelayed(quieta, espera) }
 
     private var heredada: Matrix? = null
     /** Cómo se está viendo la hoja, para que otra vista siga desde el mismo lugar. */

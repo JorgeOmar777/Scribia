@@ -47,7 +47,12 @@ internal fun recordarRecuperacion(alTerminar: () -> Unit = {}): Recuperacion {
             enCurso = true
             avisar("Recuperando la copia…")
             runCatching { n.respaldo.recuperar(uri) }
-                .onSuccess { r -> avisar(if (r.vacio) "Todo lo de esa copia ya estaba aquí" else loQueVolvio(r)); alTerminar() }
+                .onSuccess { r ->
+                    avisar(if (r.vacio) "Todo lo de esa copia ya estaba aquí" else loQueVolvio(r))
+                    // también si se hizo desde Ajustes: Inicio ya no tiene que explicarlo
+                    if (n.ajustes.dato("traer", "").isEmpty()) n.ajustes.guardarDato("traer", "listo")
+                    alTerminar()
+                }
                 .onFailure { avisar(if (it is IllegalArgumentException) it.message.orEmpty() else mensajeDe(it, "No se pudo leer ese archivo.")) }
             enCurso = false
         }
@@ -69,14 +74,13 @@ internal fun TraerDeLaAnterior(modifier: Modifier = Modifier) {
     val c = Tf.c
     // vacío: por hacer; «listo»: ya se trajo; «no»: se cerró el aviso
     var paso by remember { mutableStateOf(n.ajustes.dato("traer", "")) }
-    fun queda(x: String) { paso = x; n.ajustes.guardarDato("traer", x) }
     val abrir = remember { if (contexto.packageName == ANTERIOR) null else contexto.packageManager.getLaunchIntentForPackage(ANTERIOR) }
-    val copia = recordarRecuperacion { queda("listo") }
+    val copia = recordarRecuperacion { paso = "listo" }
     if (abrir == null || paso == "no") return
     Column(modifier.fillMaxWidth().testTag("traer").clip(Pieza).background(c.lapizTinte).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (paso == "listo") "Lo que tenías ya está aquí" else "Trae lo que ya tenías", style = Tf.t.fuerte, color = c.texto, modifier = Modifier.weight(1f))
-            BotonIcono(Iconos.Cerrar, "Cerrar aviso", { queda("no") }, tinte = c.suave)
+            BotonIcono(Iconos.Cerrar, "Cerrar aviso", { paso = "no"; n.ajustes.guardarDato("traer", "no") }, tinte = c.suave)
         }
         Text(
             if (paso == "listo") "Revisa que no falte nada. Después puedes desinstalar la TypeFlow anterior."

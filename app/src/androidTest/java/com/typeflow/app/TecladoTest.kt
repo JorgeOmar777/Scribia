@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -322,6 +323,43 @@ class TecladoTest {
         assertTrue("una tecla tarda $ms ms", ms < 120)
         pulsarIcono("Volver")
         regla.pausa(1500)
+    }
+
+    /** Cuántos puntos de tinta negra se ven en la pantalla dentro de ese pedazo de la hoja. */
+    private fun tintaALaVista(q: FloatArray): Int = regla.runOnIdle {
+        val v = vista(); val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b))
+        val a = v.enPantalla(q[0], q[1]); val z = v.enPantalla(q[4], q[5])
+        var n = 0
+        for (y in a[1].toInt().coerceIn(0, b.height - 1)..z[1].toInt().coerceIn(0, b.height - 1)) for (x in a[0].toInt().coerceIn(0, b.width - 1)..z[0].toInt().coerceIn(0, b.width - 1)) {
+            val c = b.getPixel(x, y); if (Color.red(c) < 100 && Color.green(c) < 100 && Color.blue(c) < 100) n++
+        }
+        n
+    }
+
+    @Test
+    fun a9_laHojaSeVeNitidaYNuncaSeAtrasa() {
+        val (t, _) = generar(Tipo.TEXTO, "Una hoja con algo escrito", Estilo(tipografia = RefTipografia(false, "Jorge"), fondo = "rayas", tinta = "tinta:negro"))
+        ir(Pantalla.Editor, t.id.toString(), AlAbrir.TECLADO)
+        esperarTeclado()
+        teclear(" nitid")
+        regla.esperar("lo tecleado") { texto().endsWith("nitid") }
+        regla.esperar("al hacer una pausa se vuelve a pintar a la medida de la pantalla") { regla.runOnIdle { vista().nitida } }
+        regla.captura("81b_teclado_nitido", 900)
+        // con eso puesto, lo que se teclea se ve enseguida: no queda tapado por lo de antes, ni después de volver a pintarse
+        for (l in "ammm") {
+            val esperado = texto() + l
+            teclear(l.toString())
+            regla.esperar("la $l") { texto() == esperado }
+            val q = palabra(esperado.substringAfterLast(' '))
+            val letra = floatArrayOf(q[2] - (q[2] - q[0]) / esperado.substringAfterLast(' ').length, q[1], q[2], q[3], q[4], q[5], q[4], q[5])
+            val alMomento = tintaALaVista(letra)
+            assertTrue("la $l se ve al momento ($alMomento)", alMomento > 40)
+            regla.pausa(1600)
+            val luego = tintaALaVista(letra)
+            assertTrue("y sigue ahí al repintarse ($luego)", luego > 40)
+        }
+        terminar()
     }
 
     @Test
