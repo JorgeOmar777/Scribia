@@ -42,6 +42,7 @@ class Teclado:
         self.cursor, self.ancla = None, None
         self.tip, self.tam, self.tinta = None, 1.0, None        # con qué se escribe lo que sigue
         self._escritores: dict = {}
+        self._glifos: dict = {}                                 # las otras tipografías que se usan en el documento, ya leídas
         self._z: dict = {}                                      # página -> cajas que cambiaron
         self._paso = None
         self._ultimo = (None, 0.0, None)
@@ -71,7 +72,8 @@ class Teclado:
             if tip is None or otra is None:
                 self._escritores[tip] = self.m.escritor()
             else:
-                self._escritores[tip] = W.escritor_de(dict(conf, tipografia=otra["tipografia"], conectada=otra.get("conectada")), None, int(time.time() * 1000) % (2 ** 31 - 1) + 1)
+                self._escritores[tip] = W.escritor_de(dict(conf, tipografia=otra["tipografia"], conectada=otra.get("conectada")), self._glifos.get(tip), int(time.time() * 1000) % (2 ** 31 - 1) + 1)
+                self._glifos[tip] = self._escritores[tip].g
         return self._escritores[tip]
 
     def registrar_letra(self, clave, tipografia, conectada=None):
@@ -79,6 +81,7 @@ class Teclado:
         conf = self.escena.config
         conf.setdefault("letras", {})[clave] = {"tipografia": tipografia, "conectada": conectada}
         self._escritores.pop(clave, None)
+        self._glifos.pop(clave, None)
 
     # ------------------------------------------------------------------ medidas
     def _renglones(self, p):
