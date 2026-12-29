@@ -148,10 +148,13 @@ internal class Trabajos(
     suspend fun editado(id: Long, r: JSONObject, contar: Boolean = true) {
         val t = dao.uno(id) ?: return
         val texto = r.optString("texto", t.texto)
+        val conf = r.optJSONObject("config")
         dao.actualizar(
             t.copy(
+                // con el teclado se puede cambiar la hoja de un documento ya escrito
+                fondo = conf?.optJSONObject("estilo")?.optString("fondo")?.let { fondos.buscar(it)?.nombre } ?: t.fondo, margenes = conf?.optJSONObject("geometria")?.toString() ?: t.margenes,
                 texto = if (t.tipo == Tipo.NOTA) texto.trim() else texto, tinta = r.optString("tinta", t.tinta),
-                config = r.optJSONObject("config")?.toString() ?: t.config, paginas = r.getJSONArray("paginas").length(),
+                config = conf?.toString() ?: t.config, paginas = r.getJSONArray("paginas").length(),
                 modificado = System.currentTimeMillis(), ediciones = t.ediciones + if (contar) 1 else 0,
                 titulo = if ((t.titulo == SIN_TITULO || t.titulo == SIN_TITULO_DOC) && texto.isNotBlank()) tituloDe(texto, t.titulo) else t.titulo
             )
@@ -250,7 +253,7 @@ internal class Trabajos(
             o.put("tipografia", JSONObject().put("tipo", "incluida").put("nombre", e.tipografia.id))
         }
         val fondo = fondos.buscar(e.fondo) ?: fondos.buscar("rayas")
-        val datos = JSONObject(fondo?.datos?.toString() ?: """{"tipo":"digital","diseno":"rayas"}""")
+        val datos = e.hojaDe(fondo?.datos ?: JSONObject("""{"tipo":"digital","diseno":"rayas"}"""))
         if (congelar && datos.optString("tipo") == "foto") {
             carpeta.mkdirs()
             val copia = File(carpeta, "fondo.jpg")
@@ -260,10 +263,7 @@ internal class Trabajos(
         o.put("fondo", datos).put("tinta", e.tinta).put("semilla", Random.nextInt(1, 2_000_000_000))
         o.put("tamano", 0.62 * e.tamano).put("tamano_mate", e.tamano.toDouble())
         o.put("espaciado", e.espaciado.toDouble()).put("espaciado_palabras", e.espaciadoPalabras.toDouble())
-        if (datos.optString("tipo") != "foto") e.margenes?.let { m ->
-            o.put("margenes", JSONObject().put("izq", m.izquierdo * PX_MM).put("der", m.derecho * PX_MM)
-                .put("inf", m.inferior * PX_MM).put("primera", m.superior * PX_MM + 50.0))
-        }
+        if (datos.optString("tipo") != "foto") e.margenes?.let { o.put("margenes", it.paraMotor()) }
         val mate = JSONObject().put("formato", e.formato).put("aplicar", e.aplicar)
             .put("subrayado", ajustes.subrayado.value.aJson()).put("recuadro", ajustes.recuadro.value.aJson())
         if (e.simbolosPropios && tipografias.simbolos.value.total > 0) {
@@ -275,6 +275,18 @@ internal class Trabajos(
         // con qué se pidió, para poder volver a escribirlo partiendo de lo mismo
         if (congelar) o.put("estilo", e.aJson())
         o
+    }
+
+    /** Una hoja para un documento que ya existe. Si es una foto, el documento se queda con su propia copia: así no depende de Mis fondos. */
+    suspend fun hojaPara(t: Trabajo, e: Estilo, f: Fondo): JSONObject = withContext(Dispatchers.IO) {
+        val datos = e.hojaDe(f.datos)
+        if (f.esFoto) {
+            val foto = File(datos.getString("imagen"))
+            val copia = File(carpeta(t), "fondo_${f.id}_${foto.lastModified()}.jpg")
+            if (!copia.isFile) { val tmp = File(copia.path + ".tmp"); foto.copyTo(tmp, overwrite = true); check(tmp.renameTo(copia)) { "No se pudo guardar la foto de la hoja." } }
+            datos.put("imagen", copia.absolutePath)
+        }
+        datos
     }
 
     /** Los ajustes con los que se hizo un documento. Los de versiones anteriores no los guardaban: se toma lo que se pueda saber. */

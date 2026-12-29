@@ -19,6 +19,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -320,6 +321,92 @@ class TecladoTest {
         assertTrue("una tecla tarda $ms ms", ms < 120)
         pulsarIcono("Volver")
         regla.pausa(1500)
+    }
+
+    /** Lleva un control deslizante a esa parte de su largo, con el dedo. */
+    private fun deslizar(etiqueta: String, hasta: Float) {
+        val nodo = regla.onNode(hasContentDescription("$etiqueta:", substring = true))
+        nodo.performScrollTo()
+        nodo.performTouchInput { down(Offset(width * 0.3f, centerY)); for (i in 1..12) moveTo(Offset(width * (0.3f + (hasta - 0.3f) * i / 12), centerY), 24); up() }
+        regla.waitForIdle()
+    }
+
+    @Test
+    fun b1_hojaTamanoYMargenesDeLoYaEscrito() {
+        val (t, _) = generar(
+            Tipo.TEXTO, "Un párrafo largo, para que ocupe varios renglones y se note cómo se reparte otra vez cuando la hoja cambia de tamaño o cuando se mueven sus márgenes.\nOtro más corto.",
+            Estilo(tipografia = RefTipografia(false, "Jorge"), fondo = "rayas", tinta = "tinta:negro")
+        )
+        ir(Pantalla.Editor, t.id.toString(), AlAbrir.TECLADO)
+        esperarTeclado()
+        val junto = { texto().replace("\n", " ") }
+        val orilla = { renglones().minOf { it.getJSONArray("q").getDouble(0) } }
+        val ancho = { estadoDelMotor().getInt("ancho") }
+        val ini = junto(); val cuantos = renglones().size; val izq = orilla()
+        pulsarIcono("Hoja y márgenes")
+        regla.esperar("panel") { hay("Usar los de la hoja") }
+        regla.captura("92_teclado_hoja", 900)
+        // los márgenes se mueven con el dedo y la hoja se acomoda sola
+        pulsar("Usar los de la hoja")
+        regla.esperar("controles") { hay("Izquierdo") }
+        deslizar("Izquierdo", 0.8f)
+        regla.esperar("más adentro") { orilla() > izq + 200 }
+        assertEquals("el texto es el mismo", ini, junto())
+        assertTrue("hacen falta más renglones", renglones().size > cuantos)
+        regla.captura("92b_teclado_margenes", 700)
+        // otro tamaño de hoja: la imagen que se ve ya mide lo nuevo
+        regla.onNodeWithTag("tamano_de_hoja").performScrollTo()
+        pulsar("Media carta")
+        regla.esperar("media carta") { ancho() == 1100 }
+        regla.esperar("se ve la hoja nueva") { regla.runOnIdle { vista().enPantalla(1100f, 0f)[0] <= vista().width + 1f && vista().enPantalla(1100f, 0f)[0] > vista().width * 0.6f } }
+        assertEquals(ini, junto())
+        regla.captura("92c_teclado_media_carta", 700)
+        // deshacer regresa todo, paso por paso, y rehacer lo repite
+        pulsarIcono("Volver al teclado")
+        var pasos = 0
+        while (ancho() != 1700 || orilla() > izq + 3) { assertTrue("se puede deshacer hasta ahí", pasos < 8); pulsarIcono("Deshacer"); pasos++; regla.pausa(400) }
+        assertEquals(ini, junto()); assertEquals(cuantos, renglones().size)
+        repeat(pasos) { pulsarIcono("Rehacer"); regla.pausa(250) }
+        regla.esperar("rehecho") { ancho() == 1100 }
+        teclear(" fin")
+        regla.esperar("sigue") { junto().endsWith("corto. fin") }
+        pulsar("Listo")
+        regla.esperar("documento") { hay("Exportar") }
+        regla.esperar("guardado", 60) { runBlocking { nucleo.trabajos.uno(t.id) }!!.texto.endsWith("fin") }
+        val v = runBlocking { nucleo.trabajos.uno(t.id) }!!
+        val b = BitmapFactory.decodeFile(nucleo.trabajos.paginas(v)[0].path)
+        assertEquals("1100 x 1700", "${b.width} x ${b.height}")
+        assertEquals("para regenerar se parte de lo mismo", "Media carta", nucleo.trabajos.estiloDe(v).papel)
+        regla.captura("92d_documento_media_carta", 900)
+    }
+
+    @Test
+    fun b2_pasarLoEscritoAUnaHojaPropia() {
+        val foto = fotoDeLibreta(900, 1200)
+        val propia = runBlocking { nucleo.fondos.guardar("Mi libreta de prueba", JSONObject("""{"tipo":"foto","area":[[0.16,0.10],[0.88,0.07],[0.95,0.93],[0.06,0.90]],"renglones":28}"""), foto) }
+        val (t, _) = generar(Tipo.TEXTO, "Esto se escribió en una hoja rayada y ahora va en la foto de mi libreta.", Estilo(tipografia = RefTipografia(false, "Ian"), fondo = "rayas", tinta = "tinta:azul"))
+        ir(Pantalla.Editor, t.id.toString(), AlAbrir.TECLADO)
+        esperarTeclado()
+        val ini = texto().replace("\n", " ")
+        pulsarIcono("Hoja y márgenes")
+        regla.esperar("panel") { hay("Usar los de la hoja") }
+        regla.onNodeWithTag("hojas").performScrollToNode(hasText(propia.nombre))
+        pulsar(propia.nombre)
+        regla.esperar("en la foto") { estadoDelMotor().getInt("ancho") == 900 }
+        regla.esperar("aviso") { regla.onAllNodesWithText("Esta hoja es una foto", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(ini, texto().replace("\n", " "))
+        regla.captura("92e_teclado_foto", 900)
+        // el documento se queda con su propia copia de la foto: borrar el fondo no lo afecta
+        pulsar("Listo")
+        regla.esperar("documento") { hay("Exportar") }
+        regla.esperar("guardado", 60) { runBlocking { nucleo.trabajos.uno(t.id) }!!.fondo == propia.nombre }
+        runBlocking { nucleo.fondos.eliminar(propia.id) }
+        ir(Pantalla.Editor, t.id.toString(), AlAbrir.TECLADO)
+        esperarTeclado()
+        assertEquals(900, estadoDelMotor().getInt("ancho"))
+        assertEquals(ini, texto().replace("\n", " "))
+        pulsar("Listo")
+        regla.esperar("documento") { hay("Exportar") }
     }
 
     /** Lo último de esta clase: algo escrito y guardado a la carrera, sin que se alcanzaran a pintar las páginas. DespuesDeCerrarTest lo busca. */

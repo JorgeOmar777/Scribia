@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.view.HapticFeedbackConstants
@@ -12,6 +13,7 @@ import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -33,6 +35,9 @@ internal class LienzoTeclado(context: Context) : VistaHoja(context) {
     var color = 0xFF2F63AE.toInt()
         set(v) { field = v; tinta.color = v; bola.color = v; relleno.color = (v and 0x00FFFFFF) or 0x38000000; invalidate() }
     var sinAnimacion = false
+    /** Por dónde pasan los márgenes (izquierda, arriba, derecha, abajo) mientras se ajustan. Negativos: desde la orilla de allá; NaN: ese no se enseña. */
+    var guias: FloatArray? = null
+        set(v) { if (v?.contentEquals(field ?: FloatArray(0)) == true || v == null && field == null) return; field = v; invalidate() }
 
     var alTocar: (Float, Float) -> Unit = { _, _ -> }
     var alElegirPalabra: (Float, Float) -> Unit = { _, _ -> }
@@ -44,6 +49,7 @@ internal class LienzoTeclado(context: Context) : VistaHoja(context) {
     private val tinta = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = this@LienzoTeclado.color; strokeCap = Paint.Cap.ROUND; strokeWidth = 2.2f * densidad }
     private val bola = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = this@LienzoTeclado.color }
     private val relleno = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = 0x382F63AE }
+    private val guia = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = 0xFF2F63AE.toInt(); strokeWidth = 1.4f * densidad; style = Paint.Style.STROKE; pathEffect = DashPathEffect(floatArrayOf(7 * densidad, 5 * densidad), 0f) }
     private var antes: FloatArray? = null
     private var paso = 1f
     private var deslizar: ValueAnimator? = null
@@ -88,6 +94,14 @@ internal class LienzoTeclado(context: Context) : VistaHoja(context) {
         ponerVista(k, if (k * ancho >= width - 1) x0 - aire else (x0 + x1) / 2 - width / k / 2, c[3] - height * 0.42f / k, !sinAnimacion)
     }
 
+    /** La hoja a todo lo ancho, para ver sus márgenes, con lo que se escribe a la vista. */
+    fun verTodoElAncho() {
+        val h = hoja ?: return
+        if (width == 0) return
+        val k = min(width.toFloat() / h.width, 1.6f * height / h.height)
+        ponerVista(k, (h.width - width / k) / 2, max(0f, (cursor?.get(3) ?: 0f) - height * 0.62f / k), !sinAnimacion)
+    }
+
     /** Si el cursor se va a salir de lo que se ve, la hoja se corre lo justo. */
     private fun seguir() {
         val c = cursor ?: return
@@ -111,7 +125,16 @@ internal class LienzoTeclado(context: Context) : VistaHoja(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (hoja == null) return
+        val h = hoja ?: return
+        guias?.let { g ->
+            val a = enPantalla(if (g[0].isNaN()) 0f else g[0], if (g[1].isNaN()) 0f else g[1])
+            val b = enPantalla(g[2].let { if (it.isNaN()) h.width.toFloat() else if (it < 0) h.width + it else it }, g[3].let { if (it.isNaN()) h.height.toFloat() else if (it < 0) h.height + it else it })
+            val o = enPantalla(0f, 0f); val z = enPantalla(h.width.toFloat(), h.height.toFloat())
+            if (!g[0].isNaN()) canvas.drawPath(Path().apply { moveTo(a[0], o[1]); lineTo(a[0], z[1]) }, guia)
+            if (!g[2].isNaN()) canvas.drawPath(Path().apply { moveTo(b[0], o[1]); lineTo(b[0], z[1]) }, guia)
+            if (!g[1].isNaN()) canvas.drawPath(Path().apply { moveTo(o[0], a[1]); lineTo(z[0], a[1]) }, guia)
+            if (!g[3].isNaN()) canvas.drawPath(Path().apply { moveTo(o[0], b[1]); lineTo(z[0], b[1]) }, guia)
+        }
         for (q in seleccion) {
             val p = q.copyOf(); aPantalla.mapPoints(p)
             canvas.drawPath(Path().apply { moveTo(p[0], p[1]); lineTo(p[2], p[3]); lineTo(p[4], p[5]); lineTo(p[6], p[7]); close() }, relleno)

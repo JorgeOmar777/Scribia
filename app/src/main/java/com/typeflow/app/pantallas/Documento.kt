@@ -262,6 +262,11 @@ private fun PanelDatos(t: Trabajo, onCerrar: () -> Unit) {
     val mate = remember(t.mate) { runCatching { JSONObject(t.mate) }.getOrDefault(JSONObject()) }
     val geo = remember(t.margenes) { runCatching { JSONObject(t.margenes) }.getOrDefault(JSONObject()) }
     fun mm(k: String) = Math.round(geo.optDouble(k, 0.0) * 215.9 / 1700)
+    // una hoja hecha con una foto mide lo que la foto
+    val tamano = remember(t.margenes, t.config) {
+        if (runCatching { JSONObject(t.config).getJSONObject("fondo").getString("tipo") }.getOrNull() == "foto") null
+        else com.typeflow.app.nota.Papel.nombreDe(geo.optDouble("ancho", 0.0).toFloat(), geo.optDouble("alto", 0.0).toFloat())
+    }
     Panel("Datos del trabajo", onCerrar) {
         Grupo {
             Fila("Tipografía", null, dato = n.trabajos.letraDe(t) + if (t.perfil == "cursiva") ", cursiva" else ", molde")
@@ -269,6 +274,7 @@ private fun PanelDatos(t: Trabajo, onCerrar: () -> Unit) {
             Fila("Lápiz o tinta", null, dato = nombreTinta(n.tinta(t.tinta)))
             Raya()
             Fila("Hoja", null, dato = t.fondo)
+            tamano?.let { Raya(); Fila("Tamaño de la hoja", null, dato = it) }
             Raya()
             Fila("Márgenes", null, dato = "${mm("izq")} izq., ${mm("der")} der., ${mm("inf")} inf. (mm)")
             if (t.tipo == Tipo.CALCULO) {

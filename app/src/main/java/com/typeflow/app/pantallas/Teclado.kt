@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +48,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -104,14 +106,18 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.typeflow.app.LocalNucleo
+import com.typeflow.app.datos.Estilo
 import com.typeflow.app.datos.RefTipografia
 import com.typeflow.app.datos.Tipografias
+import com.typeflow.app.datos.Trabajos
 import com.typeflow.app.motor.Motor
+import com.typeflow.app.motor.mensajeDe
 import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.Iconos
 import com.typeflow.app.ui.Interruptor
 import com.typeflow.app.ui.LocalAvisar
 import com.typeflow.app.ui.LocalSinAnimacion
+import com.typeflow.app.ui.Mensaje
 import com.typeflow.app.ui.Pieza
 import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.Segmentos
@@ -119,6 +125,7 @@ import com.typeflow.app.ui.Tf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -491,6 +498,7 @@ internal fun PanelTeclado(s: SesionEditor, bajo: Boolean, onCerrar: () -> Unit) 
         ) { cual ->
             when (cual) {
                 "letra" -> PanelLetra(s, e, todo) { todo = it }
+                "hoja" -> PanelHoja(s, e)
                 "tinta" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
                     AQue(e, todo) { todo = it }
                     SelectorTinta(e.tinta, { s.ponerTinta(it, todo) })
@@ -510,6 +518,49 @@ internal fun PanelTeclado(s: SesionEditor, bajo: Boolean, onCerrar: () -> Unit) 
                     Teclas(s, glifos, nombre, altoTecla, conNumeros, automatica, Modifier.widthIn(max = 900.dp))
                 }
             }
+        }
+    }
+}
+
+/**
+ * La hoja, su tamaño, los márgenes y el aire de un documento que ya tiene texto. No hay que guardar ni regenerar para ver cada
+ * cambio: en la hoja de arriba el texto se reparte otra vez, con las mismas letras, y las guías van con el dedo.
+ */
+@Composable
+private fun PanelHoja(s: SesionEditor, e: Escritura) {
+    val n = LocalNucleo.current
+    val avisar = LocalAvisar.current
+    val alcance = rememberCoroutineScope()
+    val fondos by n.fondos.todos.collectAsState()
+    var ajustes by remember { mutableStateOf<Pair<Estilo, JSONObject>?>(null) }
+    // al abrir el panel, y cuando deshacer o rehacer regresan otra hoja
+    LaunchedEffect(e.hoja) { if (!s.enCamino) { val x = runCatching { s.ajustesDeLaHoja() }.getOrNull(); if (!s.enCamino) ajustes = x } }
+    val esFoto = ajustes?.second?.optString("tipo") == "foto"
+    val m = ajustes?.first?.margenes
+    val util = s.util
+    LaunchedEffect(m, util, esFoto) {
+        s.guias = when {
+            esFoto || util == null -> null
+            m != null -> floatArrayOf(m.izquierdo, m.superior, -m.derecho, -m.inferior).also { g -> for (i in 0..3) g[i] = (g[i] * Trabajos.PX_MM).toFloat() }
+            else -> floatArrayOf(util[0], Float.NaN, util[1], Float.NaN)
+        }
+    }
+    DisposableEffect(Unit) { onDispose { s.guias = null } }
+    fun poner(nuevo: Estilo, hoja: JSONObject) { ajustes = nuevo to hoja; s.ponerHoja(nuevo, hoja) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 16.dp).testTag("panel_hoja"), horizontalAlignment = Alignment.CenterHorizontally) {
+        val (x, hoja) = ajustes ?: return@Column
+        SelectorHoja(x.fondo, { id ->
+            val f = fondos.firstOrNull { it.id == id }
+            if (f != null && id != x.fondo) alcance.launch { x.copy(fondo = id).let { y -> runCatching { s.hojaPara(y, f) }.onSuccess { poner(y, it) }.onFailure { avisar(mensajeDe(it, "No se pudo usar esa hoja.")) } } }
+        }, borde = 16)
+        Column(Modifier.widthIn(max = 620.dp).padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+            if (esFoto) Mensaje("Esta hoja es una foto: mide lo que la foto, y el texto se queda dentro del área que marcaste en Mis fondos.")
+            else {
+                AjustesPagina(x, Modifier.padding(bottom = 14.dp)) { y -> poner(y, y.hojaDe(hoja)) }
+                AjustesMargenes(x) { poner(it, hoja) }
+            }
+            Spacer(Modifier.height(10.dp))
+            EspacioDeLaLetra(x) { poner(it, hoja) }
         }
     }
 }
@@ -611,6 +662,7 @@ private fun BarraDeEscritura(s: SesionEditor, e: Escritura, nombre: String, pane
                     if (hay) DropdownMenuItem(text = { Text("Quitar selección", style = Tf.t.cuerpo, color = c.azul) }, onClick = { elegir = false; s.teclear("elegir", "nada") })
                 }
             }
+            BotonIcono(Iconos.Margenes, "Hoja y márgenes", { onPanel("hoja") }, activo = panel == "hoja")
             BotonIcono(Iconos.Atras, "Cursor a la izquierda", { s.teclear("mover", "izquierda") })
             BotonIcono(Iconos.Adelante, "Cursor a la derecha", { s.teclear("mover", "derecha") })
             BotonIcono(Iconos.Ajustes, "Ajustes del teclado", { onPanel("ajustes") }, activo = panel == "ajustes")

@@ -296,7 +296,10 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
     when (panel) {
         "tipografia" -> Panel("Tipografía", { panel = null }) { ListaTipografias(dentro = true) { panel = null } }
         "tinta" -> Panel("Con qué se escribe", { panel = null }) { SelectorTinta(estilo.tinta, { t -> n.ajustes.cambiarEstilo { it.copy(tinta = t) } }, borde = 0) }
-        "hoja" -> Panel("Hoja", { panel = null }) { SelectorHoja(estilo.fondo, { f -> n.ajustes.cambiarEstilo { it.copy(fondo = f) }; panel = null }, borde = 0) }
+        "hoja" -> Panel("Hoja", { panel = null }) {
+            SelectorHoja(estilo.fondo, { f -> n.ajustes.cambiarEstilo { it.copy(fondo = f) }; panel = null }, borde = 0)
+            AjustesPagina(estilo, Modifier.padding(top = 16.dp)) { n.ajustes.elegirEstilo(it) }
+        }
     }
 }
 

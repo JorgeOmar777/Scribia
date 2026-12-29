@@ -10,10 +10,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.typeflow.app.Nucleo
+import com.typeflow.app.datos.Estilo
+import com.typeflow.app.datos.Fondo
 import com.typeflow.app.datos.Guardado
+import com.typeflow.app.datos.Margenes
 import com.typeflow.app.datos.RefTipografia
 import com.typeflow.app.datos.Tipografias
 import com.typeflow.app.datos.Trabajo
+import com.typeflow.app.datos.Trabajos
 import com.typeflow.app.lienzo.LienzoEditor
 import com.typeflow.app.lienzo.LienzoTeclado
 import com.typeflow.app.motor.Motor
@@ -133,7 +137,9 @@ internal class Escritura(
     /** La tipografía con la que se sigue escribiendo; vacío es la del documento. */
     val letra: String, val tamano: Float, val tinta: String, val deshacer: Boolean, val rehacer: Boolean,
     /** Lo que sigue empieza una frase. */
-    val frase: Boolean, val vacio: Boolean
+    val frase: Boolean, val vacio: Boolean,
+    /** Cambia cada vez que el documento pasa a otra hoja o a otros márgenes. */
+    val hoja: Int
 ) {
     companion object {
         fun de(o: JSONObject): Escritura {
@@ -141,7 +147,7 @@ internal class Escritura(
             return Escritura(
                 o.getInt("p"), o.getInt("paginas"), floatArrayOf(o.getDouble("x0").toFloat(), o.getDouble("y0").toFloat(), o.getDouble("x1").toFloat(), o.getDouble("y1").toFloat()),
                 (0 until s.length()).map { i -> s.getJSONArray(i).let { a -> a.getInt(0) to FloatArray(8) { k -> a.getDouble(k + 1).toFloat() } } },
-                o.getString("tip"), o.getDouble("tam").toFloat(), o.getString("tinta"), o.getBoolean("deshacer"), o.getBoolean("rehacer"), o.getBoolean("frase"), o.getBoolean("vacio")
+                o.getString("tip"), o.getDouble("tam").toFloat(), o.getString("tinta"), o.getBoolean("deshacer"), o.getBoolean("rehacer"), o.getBoolean("frase"), o.getBoolean("vacio"), o.optInt("hoja")
             )
         }
     }
@@ -174,6 +180,8 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
     /** Dónde se escribe en la hoja: izquierda, derecha y separación entre renglones. */
     var util by mutableStateOf<FloatArray?>(null)
         private set
+    /** Mientras se ajustan los márgenes: por dónde pasan (izquierda, arriba, derecha, abajo), en píxeles de la hoja. */
+    var guias by mutableStateOf<FloatArray?>(null)
     var vista: LienzoEditor? = null
     /** Cómo se estaba viendo la hoja: al abrir o guardar el teclado sigue igual. */
     var encuadre: android.graphics.Matrix? = null
@@ -293,7 +301,11 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
         val o = Motor.json(funcion, *args)
         val e = EstadoHoja.de(o.getJSONObject("estado"))
         olvidarSobrantes(e.paginas)
-        if (e.pagina != estado?.pagina) imagen = hojas[e.pagina] ?: cargar(e.pagina, e)
+        // deshacer algo que se hizo con el teclado puede cambiar varias hojas: las que no se ven se pintan al llegar a ellas
+        o.optJSONArray("otras")?.let { a -> for (i in 0 until a.length()) { hojas.remove(a.getInt(i)); sinGuardar += a.getInt(i) } }
+        // y la hoja misma puede haber regresado a otro tamaño
+        hojas[e.pagina]?.let { if (it.width != e.ancho || it.height != e.alto) { hojas.remove(e.pagina); sinGuardar += e.pagina } }
+        if (e.pagina != estado?.pagina || e.pagina !in hojas) imagen = hojas[e.pagina] ?: cargar(e.pagina, e)
         Zona.deJson(o)?.let { z -> repintar(e.pagina, z) }
         estado = e
         elegir(queda(o, e)?.takeIf { e.existe(it) })
@@ -357,6 +369,8 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
         val o = JSONArray().put(nombre).also { a -> args.forEach { a.put(it) } }
         // al arrastrar solo importa el último lugar del dedo
         if (nombre == "tocar") ordenes.lastOrNull()?.takeIf { it.getString(0) == "tocar" && it.optBoolean(4) == o.optBoolean(4) }?.let { ordenes.remove(it) }
+        // al mover un control deslizante, también: cada orden dice cómo queda la hoja completa
+        if (nombre == "hoja") ordenes.lastOrNull()?.takeIf { it.getString(0) == "hoja" }?.let { ordenes.remove(it) }
         if (nombre == "escribir") ultimaTecla = args[0] as String
         ordenes += o
         if (tecleando) return
@@ -366,8 +380,9 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
                 while (ordenes.isNotEmpty()) candado.withLock {
                     val lote = JSONArray().also { l -> ordenes.forEach { l.put(it) } }
                     pegando = ordenes.any { it.getString(0) == "escribir" && it.getString(1).length > 400 }
+                    val soloHoja = ordenes.all { it.getString(0) == "hoja" }
                     ordenes.clear()
-                    recibir(Motor.json("teclado_hacer", lote.toString()))
+                    recibir(Motor.json("teclado_hacer", lote.toString()), soloHoja)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
                 android.util.Log.e("TypeflowEditor", "Falló una tecla", e)
@@ -383,13 +398,20 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
     /** El dedo puso el cursor, o lleva uno de los extremos de la selección. */
     fun tocar(x: Float, y: Float, extender: Boolean) = teclear("tocar", viendo, x.toDouble(), y.toDouble(), extender)
 
-    private suspend fun recibir(o: JSONObject) {
+    /** Pinta lo que cambió. [aqui]: se sigue viendo la misma página aunque el cursor esté en otra, como al ajustar los márgenes. */
+    private suspend fun recibir(o: JSONObject, aqui: Boolean = false) {
         val e = Escritura.de(o)
         olvidarSobrantes(e.paginas)
+        val pagina = if (aqui && viendo < e.paginas) viendo else e.pagina
+        val otraHoja = escritura?.let { it.hoja != e.hoja } == true
         val zonas = o.getJSONArray("zonas")
-        for (i in 0 until zonas.length()) zonas.getJSONArray(i).let { z -> repintar(z.getInt(0), Zona(z.getInt(1), z.getInt(2), z.getInt(3), z.getInt(4))) }
-        if (estado?.pagina != e.pagina || estado?.paginas != e.paginas) ir(e.pagina)
-        o.optJSONArray("util")?.let { u -> util = FloatArray(3) { u.getDouble(it).toFloat() } }
+        for (i in 0 until zonas.length()) zonas.getJSONArray(i).let { z ->
+            val p = z.getInt(0); val zona = Zona(z.getInt(1), z.getInt(2), z.getInt(3), z.getInt(4))
+            // al cambiar el papel cambian todas las páginas: las que no se ven, o ya miden otra cosa, se pintan al llegar a ellas
+            if (otraHoja && (p != pagina || hojas[p]?.let { it.width != zona.ancho || it.height != zona.alto } == true)) { sinGuardar += p; hojas.remove(p) } else repintar(p, zona)
+        }
+        if (estado?.pagina != pagina || estado?.paginas != e.paginas || pagina !in hojas) ir(pagina)
+        o.optJSONArray("util")?.let { u -> FloatArray(3) { u.getDouble(it).toFloat() } }?.let { u -> if (util?.contentEquals(u) != true) util = u }
         escritura = e
         hoja?.invalidate()
         if (zonas.length() > 0) cambio()
@@ -414,6 +436,25 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
         try { teclear("estilo", if (r == null) JSONObject().put("letra", "") else n.trabajos.letraParaEscribir(trabajo, r), todo) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { avisar(mensajeDe(e, "No se pudo usar esa tipografía.")) }
     }
+
+    /** Con qué ajustes está el documento, y cómo es la hoja que tiene. */
+    suspend fun ajustesDeLaHoja(): Pair<Estilo, JSONObject> {
+        val o = Motor.json("teclado_hoja")
+        val m = o.getJSONObject("margenes")
+        fun mm(k: String, quita: Double = 0.0) = ((m.getDouble(k) - quita) / Trabajos.PX_MM).toFloat()
+        return (o.optJSONObject("estilo")?.let { Estilo.deJson(it.toString()) } ?: n.trabajos.estiloDe(trabajo)).copy(
+            margenes = if (o.getBoolean("propios")) Margenes(mm("izq"), mm("der"), mm("primera", 50.0), mm("inf")) else null,
+            espaciado = o.getDouble("letras").toFloat(), espaciadoPalabras = o.getDouble("palabras").toFloat()
+        ) to o.getJSONObject("fondo")
+    }
+
+    /** Otra hoja, otro tamaño u otros márgenes para lo que ya está escrito. Cada orden dice cómo queda todo. */
+    fun ponerHoja(e: Estilo, hoja: JSONObject) = teclear(
+        "hoja", JSONObject().put("fondo", hoja).put("margenes", e.margenes?.paraMotor() ?: JSONObject.NULL).put("letras", e.espaciado.toDouble()).put("palabras", e.espaciadoPalabras.toDouble()).put("estilo", e.aJson())
+    )
+
+    suspend fun hojaPara(e: Estilo, f: Fondo) = n.trabajos.hojaPara(trabajo, e, f)
+
     fun ponerTinta(t: String, todo: Boolean) = teclear("estilo", JSONObject().put("tinta", t), todo)
     fun ponerTamano(k: Float, todo: Boolean) = teclear("estilo", JSONObject().put("tam", k.toDouble()), todo)
 

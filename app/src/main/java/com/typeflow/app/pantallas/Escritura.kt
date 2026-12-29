@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,7 +89,10 @@ internal fun PantallaEscritura(calculo: Boolean) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Bloque("Tipografía") { ListaTipografias(dentro = true) }
             Bloque("Con qué se escribe", lleno = true) { SelectorTinta(estilo.tinta, { t -> n.ajustes.cambiarEstilo { it.copy(tinta = t) } }) }
-            Bloque("Hoja", lleno = true, accion = "Mis fondos", onAccion = { nav.ir(Pantalla.Fondos) }) { SelectorHoja(estilo.fondo, { f -> n.ajustes.cambiarEstilo { it.copy(fondo = f) } }) }
+            Bloque("Hoja", lleno = true, accion = "Mis fondos", onAccion = { nav.ir(Pantalla.Fondos) }) {
+                SelectorHoja(estilo.fondo, { f -> n.ajustes.cambiarEstilo { it.copy(fondo = f) } })
+                AjustesPagina(estilo, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) { n.ajustes.elegirEstilo(it) }
+            }
             Bloque("Tamaño y espacio") { AjustesTamano(estilo) { n.ajustes.elegirEstilo(it) } }
             Bloque("Márgenes") { AjustesMargenes(estilo) { n.ajustes.elegirEstilo(it) } }
             Bloque("Respuesta de los cálculos") { AjustesRespuesta(estilo) { n.ajustes.elegirEstilo(it) } }
@@ -147,13 +151,25 @@ internal fun SelectorHoja(elegida: String, onElegir: (String) -> Unit, borde: In
     val fondos by n.fondos.todos.collectAsState()
     val estado = rememberLazyListState()
     LaunchedEffect(fondos.isNotEmpty()) { fondos.indexOfFirst { it.id == elegida }.takeIf { it > 1 }?.let { estado.scrollToItem(it - 1) } }
-    LazyRow(state = estado, horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = borde.dp)) {
+    LazyRow(Modifier.testTag("hojas"), state = estado, horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = borde.dp)) {
         items(fondos, key = { it.id }) { f ->
             Column(Modifier.width(92.dp).selectable(selected = f.id == elegida, role = Role.RadioButton, onClick = { onElegir(f.id) }), horizontalAlignment = Alignment.CenterHorizontally) {
                 MarcoHoja(Modifier.width(92.dp).height(119.dp), elegida = f.id == elegida) { MiniaturaFondo(f, Modifier.fillMaxSize()) }
                 Text(f.nombre, style = Tf.t.pie, color = if (f.id == elegida) Tf.c.azul else Tf.c.texto, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
             }
         }
+    }
+}
+
+/** De qué tamaño es la hoja y hacia dónde va. Una hoja hecha con una foto mide lo que mide la foto. */
+@Composable
+internal fun AjustesPagina(e: Estilo, modifier: Modifier = Modifier, onCambio: (Estilo) -> Unit) {
+    val n = LocalNucleo.current
+    val fondos by n.fondos.todos.collectAsState()
+    if (fondos.firstOrNull { it.id == e.fondo }?.esFoto == true) return
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Opciones(Estilo.PAPELES.map { it to it }, e.papel, { onCambio(e.copy(papel = it)) }, Modifier.testTag("tamano_de_hoja"))
+        Segmentos(listOf("v" to "Vertical", "h" to "Horizontal"), if (e.acostada) "h" else "v", { onCambio(e.copy(acostada = it == "h")) })
     }
 }
 
@@ -170,6 +186,12 @@ internal suspend fun Nucleo.miniaturaFondo(f: Fondo, ancho: Int) = imagenGuardad
 internal fun AjustesTamano(e: Estilo, onCambio: (Estilo) -> Unit) {
     fun p(v: Float) = "${(v * 100).roundToInt()} %"
     Deslizador("Tamaño de la letra", e.tamano, 0.75f..1.4f, p(e.tamano), { onCambio(e.copy(tamano = it)) })
+    EspacioDeLaLetra(e, onCambio)
+}
+
+@Composable
+internal fun EspacioDeLaLetra(e: Estilo, onCambio: (Estilo) -> Unit) {
+    fun p(v: Float) = "${(v * 100).roundToInt()} %"
     Deslizador("Espacio entre letras", e.espaciado, 0.6f..1.6f, p(e.espaciado), { onCambio(e.copy(espaciado = it)) })
     Deslizador("Espacio entre palabras", e.espaciadoPalabras, 0.6f..2f, p(e.espaciadoPalabras), { onCambio(e.copy(espaciadoPalabras = it)) })
 }
@@ -183,7 +205,7 @@ internal fun AjustesMargenes(e: Estilo, onCambio: (Estilo) -> Unit) {
         Mensaje("Esta hoja es una foto: el texto se queda dentro del área que marcaste. Para moverla, modifica el fondo en Mis fondos.")
         return
     }
-    val propios by produceState<Margenes?>(null, f?.firma) { value = f?.let { runCatching { margenesDe(it) }.getOrNull() } }
+    val propios by produceState<Margenes?>(null, f?.firma, e.papel, e.acostada) { value = f?.let { runCatching { margenesDe(it, e) }.getOrNull() } }
     Grupo { Interruptor("Usar los de la hoja", e.margenes == null, { v -> onCambio(e.copy(margenes = if (v) null else propios ?: Margenes(20f, 14f, 24f, 16f))) }, detalle = "Cada diseño trae los suyos") }
     AnimatedVisibility(e.margenes != null) {
         val m = e.margenes ?: return@AnimatedVisibility
@@ -197,9 +219,9 @@ internal fun AjustesMargenes(e: Estilo, onCambio: (Estilo) -> Unit) {
     }
 }
 
-/** Márgenes con los que viene una hoja digital, en milímetros. */
-internal suspend fun margenesDe(f: Fondo): Margenes {
-    val g = Motor.json("geometria_json", f.firma)
+/** Márgenes con los que viene una hoja digital del tamaño elegido, en milímetros. */
+internal suspend fun margenesDe(f: Fondo, e: Estilo): Margenes {
+    val g = Motor.json("geometria_json", e.hojaDe(f.datos).toString())
     fun v(k: String) = (g.optDouble(k, 100.0) / Trabajos.PX_MM).toFloat()
     return Margenes(v("izq"), v("der"), ((g.optDouble("primera", 230.0) - 50) / Trabajos.PX_MM).toFloat(), v("inf"))
 }

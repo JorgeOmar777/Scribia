@@ -308,6 +308,7 @@ private fun HojaConTeclado(s: SesionEditor, modifier: Modifier) {
             update = { v ->
                 v.ponerHoja(im)
                 v.color = azul
+                v.guias = s.guias
                 val tramos = e?.seleccion.orEmpty()
                 val esta = tramos.filter { it.first == s.viendo }.map { it.second }
                 v.poner(if (aqui) e!!.cursor else null, esta, tramos.firstOrNull()?.first == s.viendo, tramos.lastOrNull()?.first == s.viendo, conDedo)
@@ -319,7 +320,12 @@ private fun HojaConTeclado(s: SesionEditor, modifier: Modifier) {
         )
         LaunchedEffect(s.ultimaTecla, e?.deshacer) { conDedo = false }
         // al abrir el teclado la hoja se acerca a donde se va a escribir
-        LaunchedEffect(s.util != null) { val u = s.util; if (u != null) { delay(if (quieto) 60 else 260); s.hoja?.acercarALaEscritura(u[0], u[1], u[2]) } }
+        LaunchedEffect(s.util != null, s.guias != null) {
+            delay(if (quieto) 60 else 260)
+            val u = s.util ?: return@LaunchedEffect
+            // para ajustar los márgenes hay que ver la hoja a todo lo ancho
+            if (s.guias != null) s.hoja?.verTodoElAncho() else s.hoja?.acercarALaEscritura(u[0], u[1], u[2])
+        }
         if (s.paginas > 1) Row(
             Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(20.dp)).background(Tf.c.superficie.copy(alpha = 0.92f)), verticalAlignment = Alignment.CenterVertically
         ) { Paginador(s) }

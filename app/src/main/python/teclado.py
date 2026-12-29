@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import time
+import zlib
 
 import numpy as np
 
@@ -55,6 +56,12 @@ class Teclado:
         self.F = max(1, int((self.escena.alto - float(g["inf"]) - self.primera) / self.sep + 1e-6) + 1)      # renglones del papel en cada hoja
         self._ondas = {}
         self._escritores.clear()
+        self._version = self.m.version_hoja
+
+    def _al_dia(self):
+        """La hoja pudo cambiar sin pasar por aquí: al deshacer o descartar con el teclado guardado."""
+        if self._version != self.m.version_hoja:
+            self._medir()
 
     # ------------------------------------------------------------------ con qué se escribe
     def escritor(self, tip=None) -> W.Escritor:
@@ -211,6 +218,7 @@ class Teclado:
 
     def texto(self) -> str:
         """Todo lo que dice el documento, con sus párrafos."""
+        self._al_dia()
         return "".join(sep + self._dice(ren) for _, _, ren, sep in self._partes())
 
     def _lugar(self, c):
@@ -1431,24 +1439,24 @@ class Teclado:
 
     # ------------------------------------------------------------------ otra hoja, otros márgenes
     def hoja(self) -> dict:
-        """El papel, los márgenes (px) y el aire entre palabras que tiene ahora el documento."""
+        """El papel, los márgenes (px) y el aire entre letras y entre palabras que tiene ahora el documento, y los ajustes con los que se pidió."""
         c = self.escena.config or {}
         g = c.get("geometria") or F.geometria(self.escena.fondo)
-        return {"fondo": self.escena.fondo, "propios": bool(c.get("margenes")), "palabras": round(float(c.get("espaciado_palabras") or 1.0), 3),
-                "margenes": {k: round(float(g[k]), 2) for k in ("izq", "der", "inf", "primera")}}
+        return {"fondo": self.escena.fondo, "propios": bool(c.get("margenes")), "palabras": round(float(c.get("espaciado_palabras") or 1.0), 3), "letras": round(float(c.get("espaciado") or 1.0), 3),
+                "margenes": {k: round(float(g[k]), 2) for k in ("izq", "der", "inf", "primera")}, "estilo": c.get("estilo")}
 
     def cambiar_hoja(self, d: dict):
-        """Pone lo escrito en otro papel o con otros márgenes. d: {"fondo": hoja, "margenes": {izq, der, inf, primera} en px o None para los
-        de la hoja, "palabras": aire entre palabras}; lo que no venga se queda como está.
+        """Pone lo escrito en otro papel (también de otro tamaño), con otros márgenes o con otro aire. d: {"fondo": hoja, "margenes": {izq, der,
+        inf, primera} en px o None para los de la hoja, "palabras" y "letras": aire entre unas y otras, "estilo": los ajustes ya cambiados, para
+        cuando se regenere}; lo que no venga se queda como está.
 
         El texto es el mismo y las letras también: se reparten otra vez en renglones, a la medida de los nuevos. Mover un control deslizante
         manda muchos cambios seguidos; todos parten de cómo estaba el documento al empezar, así que ir y volver lo deja igual.
         """
         conf = self.escena.config
         fondo = F.completar(d["fondo"]) if d.get("fondo") else self.escena.fondo
-        if fondo.get("tipo") == "foto":
-            raise ValueError("Los márgenes de una hoja hecha con una foto se ajustan en Mis fondos.")
-        mar = d["margenes"] if "margenes" in d else conf.get("margenes")
+        # en una hoja hecha con una foto, los márgenes son los del área que la persona marcó
+        mar = None if fondo.get("tipo") == "foto" else d["margenes"] if "margenes" in d else conf.get("margenes")
         geo = F.geometria(fondo, mar, None if d.get("fondo") else conf.get("interlineado"))
         ancho, alto, sep = geo["ancho"], geo["alto"], geo["interlineado"]
         # siempre queda dónde escribir: la mitad del ancho y cinco renglones
@@ -1457,9 +1465,12 @@ class Teclado:
             if falta > 0:
                 geo[b] -= min(falta, max(0.0, geo[b] - 20))
                 geo[a] = min(geo[a], total - geo[b] - minimo)
-        nueva = dict(conf, fondo=fondo, margenes=mar, geometria={k: round(float(v), 2) for k, v in geo.items()}, espaciado_palabras=float(d.get("palabras") or conf.get("espaciado_palabras") or 1.0))
+        nueva = dict(conf, fondo=fondo, margenes=mar, geometria={k: round(float(v), 2) for k, v in geo.items()},
+                     espaciado_palabras=float(d.get("palabras") or conf.get("espaciado_palabras") or 1.0), espaciado=float(d.get("letras") or conf.get("espaciado") or 1.0))
         if d.get("fondo"):
             nueva.pop("interlineado", None)
+        if d.get("estilo"):
+            nueva["estilo"] = d["estilo"]
 
         cursor, ancla = self._en_parrafo(self.cursor), self._en_parrafo(self.ancla)
         self._empezar("hoja")
@@ -1472,21 +1483,29 @@ class Teclado:
         self.m.poner_hoja(paso.hoja)
         self._medir()
         antes = (self.izq, self.der - self.izq, self.sep, {t: self.escritor(t).espacio for t in {None} | {q.tip for h in paso.hojas.values() for r in h.renglones for q in r.palabras}})
+        alto0, aire0 = self.escena.alto, float(paso.hoja[1].get("espaciado") or 1.0)
         bloques, sueltos = self._bloques([paso.hojas[p].copia() for p in range(paso.total)])
+        aire = abs(nueva["espaciado"] - aire0) > 1e-4
+        if aire:                                               # primero, sobre la hoja de antes, las letras de cada palabra se acercan o se separan
+            self.m.poner_hoja((paso.hoja[0], dict(paso.hoja[1], espaciado=nueva["espaciado"])))
+            self._medir()
+            for cad, _, _ in bloques:
+                for ren, _ in cad:
+                    self._espaciar(ren, nueva["espaciado"] - aire0)
         self.m.poner_hoja((fondo, nueva))
         self._medir()
-        hojas = self._componer(bloques, antes)
+        hojas = self._componer(bloques, antes, aire)
         for p in range(paso.total - 1, 0, -1):                 # las hojas en blanco que la persona agregó al final siguen ahí
             if paso.hojas[p].renglones:
                 break
             hojas.append([])
         for p, ren in sueltos:                                 # encabezados y pies: siguen en su lugar, junto a su orilla
-            k = self.sep / antes[2]
+            k, dy = self.sep / antes[2], float(self.escena.alto - alto0) if ren.base > alto0 / 2 else 0.0      # lo de abajo, a la misma distancia del filo
             for l in ren.letras():
                 if k != 1:
                     l.trazos = [T.fijar(q) for q in T.transformar(l.trazos, k, centro=(ren.x, ren.base))]
-                E.mover_letra(l, self.izq - antes[0], 0)
-            ren.x += self.izq - antes[0]
+                E.mover_letra(l, self.izq - antes[0], dy)
+            ren.x, ren.base = ren.x + self.izq - antes[0], ren.base + dy
             rr = hojas[min(p, len(hojas) - 1)]
             rr.insert(next((i for i, x in enumerate(rr) if x.base > ren.base), len(rr)), ren)
         pag[:] = [E.Pagina(rr, paso.hojas[p].semilla if p < paso.total else W.semilla_de_pagina(self.escena.semilla, p + 1)) for p, rr in enumerate(hojas)]
@@ -1525,12 +1544,31 @@ class Teclado:
                 previo = (p, round(f), self._fondo(ren))
         return bloques, sueltos
 
-    def _componer(self, bloques, antes):
+    def _espaciar(self, ren, d):
+        """Acerca o separa las letras de un renglón. En una letra unida lo que cambia es el largo de los enlaces; las demás solo se recorren."""
+        if ren.clase != "texto":
+            return
+        for w, q in enumerate(ren.palabras):
+            if not q.letras:
+                continue
+            if any(l.clase == "union" for l in q.letras) or self.escritor(q.tip).cursiva is not None:
+                if not q.sem:                                  # siempre las mismas formas, aunque el control vaya y venga
+                    q.sem = 1 + zlib.crc32(f"{q.texto}|{E.caja_palabra(q)[0]:.0f}|{ren.base:.0f}".encode()) % (W.SEMILLA_MAX - 1)
+                self._reformar(ren, w, q.texto)
+                continue
+            fin, x = self._fin_de(q), 0.0
+            paso = 0.12 * self.escritor(q.tip).cap * d * ren.cuerpo
+            for j, l in enumerate(q.letras):
+                x += paso * l.esc if j else 0.0
+                E.mover_letra(l, x, 0)
+            self._recorrer(ren, w + 1, fin, self._fin_de(q))
+
+    def _componer(self, bloques, antes, aire=False):
         """Reparte los párrafos en renglones y hojas de la medida nueva. Devuelve los renglones de cada hoja."""
         hojas, fila, hondo = [[]], None, 0
         # si el renglón mide lo mismo de largo, cada uno se queda con sus palabras: solo cambian de lugar
         k = self.sep / antes[2]
-        iguales = abs(self.der - self.izq - antes[1] * k) < 0.5 and abs(self.escritor().espacio - antes[3][None] * k) < 1e-3
+        iguales = not aire and abs(self.der - self.izq - antes[1] * k) < 0.5 and abs(self.escritor().espacio - antes[3][None] * k) < 1e-3
         for cad, blanco, salto in bloques:
             reparte = not iguales and cad[0][0].clase == "texto" and cad[0][0].cuerpo <= 2.5
             nuevos = self._repartir(cad, antes) if reparte else [(self._recolocar(ren, antes), ren.base) for ren, _ in cad]
@@ -1709,16 +1747,19 @@ class Teclado:
     # ------------------------------------------------------------------ varias órdenes de una vez
     def hacer(self, ordenes) -> dict:
         """Lo que se tecleó mientras se pintaba lo anterior: se aplica todo y se devuelve una sola zona por hoja."""
-        zonas: dict = {}
+        self._al_dia()
+        zonas, version = {}, self._version
         for nombre, *args in ordenes:
             z = getattr(self, "_o_" + nombre)(*args)
             for p, *c in z if isinstance(z, list) else []:
                 a = zonas.get(p)
                 zonas[p] = c if a is None else [min(a[0], c[0]), min(a[1], c[1]), max(a[2], c[2]), max(a[3], c[3])]
+        if version != self._version:                           # cambió el papel: todo se vuelve a pintar, también lo que no es hoja en una foto
+            zonas = {p: [0, 0, *self.m.proy.tamano] for p in range(len(self.escena.paginas))}
         faltan = sorted({c for e in self._escritores.values() for c in e.faltan})
         for e in self._escritores.values():
             e.faltan = set()
-        return dict(self.estado(), zonas=[[p, *c] for p, c in sorted(zonas.items()) if p < len(self.escena.paginas)], faltan=faltan)
+        return dict(self.estado(), zonas=[[p, *c] for p, c in sorted(zonas.items()) if p < len(self.escena.paginas)], faltan=faltan, util=self.util(), hoja=self._version)
 
     def _o_escribir(self, texto):
         return self.escribir(texto)

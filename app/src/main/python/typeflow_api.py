@@ -636,7 +636,7 @@ def editor_insertar_en(p, r, pos, texto: str) -> str:
 
 def _historial(p, res) -> str:
     q, z = res if res else (int(p), None)
-    return _js({"zona": z, "pagina": q, "estado": _m().estado(q)})
+    return _js({"zona": z, "pagina": q, "estado": _m().estado(q), "otras": _m().otras if res else []})
 
 
 def editor_deshacer(p) -> str:
@@ -742,13 +742,19 @@ def teclado_abrir(p: int = 0, x: float = -1.0, y: float = -1.0) -> str:
         if _Sesion.teclado is None or _Sesion.teclado.m is not m:
             _Sesion.teclado = Te.Teclado(m)
         t = _Sesion.teclado
-        return _js(dict(t.hacer([["final"]] if float(x) < 0 else [["tocar", int(p), float(x), float(y)]]), util=t.util()))
+        return _js(t.hacer([["final"]] if float(x) < 0 else [["tocar", int(p), float(x), float(y)]]))
 
 
 def teclado_hacer(ordenes: str) -> str:
     """ordenes: [[nombre, argumento...], ...]; ver Teclado.hacer."""
     with _CANDADO:
         return _js(_Sesion.teclado.hacer(json.loads(ordenes)))
+
+
+def teclado_hoja() -> str:
+    """La hoja, los márgenes y el aire entre palabras del documento que se está escribiendo; ver Teclado.hoja."""
+    with _CANDADO:
+        return _js(_Sesion.teclado.hoja())
 
 
 def teclado_copiar() -> str:

@@ -2,10 +2,10 @@
 
 Un fondo es un diccionario (se guarda como JSON):
 
-  digital  {"tipo": "digital", "diseno": "rayas", "papel": [r, g, b], "linea": [r, g, b], ...}
+  digital  {"tipo": "digital", "diseno": "rayas", "papel": [r, g, b], "linea": [r, g, b], ..., "medidas": [ancho, alto]}
   foto     {"tipo": "foto", "imagen": "/ruta/foto.jpg", "area": [[x, y] x 4], "ancho": .., "alto": ..}
 
-En los digitales la hoja y la imagen son lo mismo. En los de foto la escritura se hace sobre una hoja
+En los digitales la hoja y la imagen son lo mismo; sin `medidas` son tamaño carta. En los de foto la escritura se hace sobre una hoja
 plana que se proyecta, con su perspectiva, en el cuadrilátero `area` (fracciones 0..1 de la foto).
 
 Todos los diseños se generan aquí con numpy: no hay imágenes de terceros.
@@ -86,14 +86,31 @@ def completar(fondo) -> dict:
     base.update({k: v for k, v in DISENOS[diseno].items() if k != "nombre"})
     base.update({k: v for k, v in f.items() if v is not None})
     base["tipo"], base["diseno"] = "digital", diseno
+    if base.get("medidas"):
+        W, H = (int(np.clip(round(float(v)), 600, 3600)) for v in base["medidas"])
+        base["medidas"] = [W, H]
+        if (W, H) == (ANCHO, ALTO):
+            del base["medidas"]
     return base
+
+
+def _angosta(f) -> float:
+    """En una hoja más angosta que una carta, los márgenes del diseño se angostan con ella. Los renglones no cambian: son los del cuaderno."""
+    W = (f.get("medidas") or (ANCHO,))[0]
+    return 1.0 if W > 0.94 * ANCHO else W / ANCHO
+
+
+def _izquierda(f) -> float:
+    """Dónde empieza a escribirse: con línea de margen, siempre a la misma distancia de ella."""
+    linea = 490.0 if f["cornell"] else float(f["margen"] or 0)
+    return linea * _angosta(f) + (float(f["izq"]) - linea) * (1.0 if linea and f["izq"] >= linea else _angosta(f))
 
 
 # ------------------------------------------------------------------ geometría para escribir
 def tamano_hoja(fondo) -> tuple:
     f = completar(fondo)
     if f["tipo"] == "digital":
-        return ANCHO, ALTO
+        return tuple(f.get("medidas") or (ANCHO, ALTO))
     ancho, alto = tamano_foto(f)
     q = np.asarray(f["area"], float) * [ancho, alto]
     w = (np.hypot(*(q[1] - q[0])) + np.hypot(*(q[2] - q[3]))) / 2
@@ -114,7 +131,7 @@ def geometria(fondo, margenes=None, interlineado=None) -> dict:
         g = dict(izq=f["izq"] * W, der=f["der"] * W, inf=f["inf"] * H + 0.05 * sep, primera=y)
     else:
         sep = float(f["separacion"])
-        g = dict(izq=float(f["izq"]), der=float(f["der"]), inf=float(f["inf"]), primera=_primera(f))
+        g = dict(izq=_izquierda(f), der=float(f["der"]) * _angosta(f), inf=float(f["inf"]), primera=_primera(f))
     g["interlineado"] = float(interlineado or sep)
     for k in ("izq", "der", "inf", "primera"):
         if margenes and margenes.get(k) is not None:
@@ -284,8 +301,9 @@ def hoja_digital(fondo, semilla: int = 1, escala: float = 1.0) -> np.ndarray:
     if clave in _CACHE:
         _CACHE.move_to_end(clave)
         return _CACHE[clave]
-    e = float(escala)
-    W, H = int(round(ANCHO * e)), int(round(ALTO * e))
+    e, k, izq = float(escala), _angosta(f), _izquierda(f)
+    ancho, alto = tamano_hoja(f)
+    W, H = int(round(ancho * e)), int(round(alto * e))
     hoja = _Hoja(W, H, f["papel"], semilla, float(f["textura"]), e)
     fuerza, col, sep = float(f["fuerza"]), f["linea"], float(f["separacion"])
     x_ini = 0
@@ -295,8 +313,8 @@ def hoja_digital(fondo, semilla: int = 1, escala: float = 1.0) -> np.ndarray:
     if f["cuadro"]:
         c = float(f["cuadro"])
         y0 = _primera(f) + (0 if f["mayor"] else 4)
-        x0 = float(f["izq"]) - 35 if not f["mayor"] else float(f["izq"])
-        for eje, inicio, tope in (("h", y0, ALTO), ("v", x0, ANCHO)):
+        x0 = izq - 35 if not f["mayor"] else izq
+        for eje, inicio, tope in (("h", y0, alto), ("v", x0, ancho)):
             n = -int(inicio // c)
             while inicio + n * c < tope:
                 p = (inicio + n * c) * e
@@ -310,16 +328,16 @@ def hoja_digital(fondo, semilla: int = 1, escala: float = 1.0) -> np.ndarray:
     elif f["puntos"]:
         c = float(f["puntos"])
         y = (_primera(f) + 4) % c
-        while y < ALTO - 20:
-            x = float(f["izq"]) % c
-            while x < ANCHO - 10:
+        while y < alto - 20:
+            x = izq % c
+            while x < ancho - 10:
                 if x > 14 and y > 14:
                     hoja.disco(x * e, y * e, 1.9 * e, col, fuerza, 1.4 * e)
                 x += c
             y += c
     elif f["diseno"] in ("rayas", "universitario", "espiral", "amarillo", "cornell", "doble_raya", "envejecido_rayas"):
-        lineas = _lineas_h(f, ALTO)
-        tope = ALTO - 380 if f["cornell"] else ALTO
+        lineas = _lineas_h(f, alto)
+        tope = alto - 380 if f["cornell"] else alto
         for y in lineas:
             if y > tope:
                 break
@@ -336,18 +354,18 @@ def hoja_digital(fondo, semilla: int = 1, escala: float = 1.0) -> np.ndarray:
         for i in range(int(16 * e)):
             hoja.img[b + i] *= 0.80 + 0.20 * (i / (16 * e))
     if f["marco"]:
-        for x in (150, ANCHO - 100):
-            hoja.v(x * e, f["linea"], fuerza, 2.2, 90 * e, (ALTO - 90) * e)
-        for y in (150, ALTO - 110):
-            hoja.h(y * e, f["linea"], fuerza, 2.2, 90 * e, (ANCHO - 60) * e)
+        for x in (150 * k, ancho - 100 * k):
+            hoja.v(x * e, f["linea"], fuerza, 2.2, 90 * e, (alto - 90) * e)
+        for y in (150, alto - 110):
+            hoja.h(y * e, f["linea"], fuerza, 2.2, 90 * k * e, (ancho - 60 * k) * e)
     if f["margen"]:
-        hoja.v(float(f["margen"]) * e, f["color_margen"], min(1.0, fuerza * 1.08))
+        hoja.v(float(f["margen"]) * k * e, f["color_margen"], min(1.0, fuerza * 1.08))
         if f["doble"]:
-            hoja.v((float(f["margen"]) + 11) * e, f["color_margen"], min(1.0, fuerza * 1.08))
+            hoja.v((float(f["margen"]) * k + 11) * e, f["color_margen"], min(1.0, fuerza * 1.08))
     if f["cornell"]:
         hoja.h(214 * e, f["color_margen"], 0.72, 2.4)
-        hoja.v(490 * e, f["color_margen"], 0.72, 2.4, 214 * e, (ALTO - 380) * e)
-        hoja.h((ALTO - 380) * e, f["color_margen"], 0.72, 2.4)
+        hoja.v(490 * k * e, f["color_margen"], 0.72, 2.4, 214 * e, (alto - 380) * e)
+        hoja.h((alto - 380) * e, f["color_margen"], 0.72, 2.4)
     if f["orificios"]:
         _orificios(hoja, f["orificios"])
 
@@ -447,7 +465,7 @@ class Proyeccion:
 def proyeccion(fondo, escala: float = 1.0) -> Proyeccion:
     f = completar(fondo)
     if f["tipo"] == "digital":
-        return Proyeccion(None, (int(round(ANCHO * escala)), int(round(ALTO * escala))), escala)
+        return Proyeccion(None, tuple(int(round(v * escala)) for v in tamano_hoja(f)), escala)
     w, h = tamano_foto(f)
     W, H = tamano_hoja(f)
     area = np.asarray(f["area"], float) * [w, h]

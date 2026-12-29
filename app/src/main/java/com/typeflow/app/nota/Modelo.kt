@@ -279,6 +279,10 @@ internal data class Papel(
             Triple("Carta", 215.9f, 279.4f), Triple("A4", 210f, 297f), Triple("A5", 148f, 210f), Triple("Oficio", 215.9f, 340f), Triple("Media carta", 139.7f, 215.9f), Triple("A3", 297f, 420f), Triple("Cuadrada", 210f, 210f),
             Triple("Pantalla", 200f, 320f)
         )
+        /** Cómo se llama una hoja que mide eso, en píxeles: «Carta», «A4 acostada»... Null si no es de un tamaño conocido. */
+        fun nombreDe(ancho: Float, alto: Float): String? = TAMANOS.firstOrNull { (_, w, a) -> abs(w - minOf(ancho, alto) / PX_MM) < 1f && abs(a - maxOf(ancho, alto) / PX_MM) < 1f }
+            ?.let { if (ancho > alto) "${it.first} acostada" else it.first }
+
         /** Colores de papel, con la tinta de sus rayas. */
         val COLORES = listOf(
             Triple("Blanco", BLANCO, RENGLON), Triple("Crema", 0xFFFBF5E3.toInt(), 0xFFD9C9A3.toInt()), Triple("Amarillo", 0xFFFFF3B8.toInt(), 0xFFD8C36A.toInt()), Triple("Rosa", 0xFFFCE6EA.toInt(), 0xFFE3B3BF.toInt()),

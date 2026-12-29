@@ -25,6 +25,7 @@ import edicion as Ed  # noqa: E402
 import escena as E  # noqa: E402
 import escribir as W  # noqa: E402
 import matematicas as M  # noqa: E402
+import pintor  # noqa: E402
 import teclado as K  # noqa: E402
 import typeflow_api as A  # noqa: E402
 
@@ -79,6 +80,9 @@ PEGADOS = ["pegar esto ", "una frase algo más larga que cruza renglones ", "x",
            "varios párrafos de una vez\n\n que se pegan enteros\ny que ocupan bastante más de un renglón para ver qué pasa con lo que seguía\n", "supercalifragilisticoespialidosoinconmensurable"]
 
 
+MEDIDAS = {"media": (1100, 1700), "a5": (1165, 1654), "a4": (1654, 2339), "oficio": (1700, 2677), "acostada": (2200, 1700), "carta": (1700, 2200)}
+
+
 def azar(sem, tip, pasos, hoja=False, **k):
     """Una persona impredecible: teclea, borra, pega, salta de lugar, selecciona, deshace y, con `hoja`, mueve los márgenes. Se compara
     con una cadena de texto."""
@@ -93,7 +97,16 @@ def azar(sem, tip, pasos, hoja=False, **k):
             op, t0 = a.random(), time.perf_counter()
             if hoja and a.random() < 0.06:
                 g = dict(t.hoja()["margenes"], izq=a.uniform(60, 500), der=a.uniform(60, 700))
-                t.cambiar_hoja({"margenes": g} if a.random() < 0.7 else {"palabras": a.choice([0.8, 1.0, 1.5])})
+                que = a.random()
+                if que < 0.55:
+                    g = {"margenes": g}
+                elif que < 0.7:
+                    g = {"palabras": a.choice([0.8, 1.0, 1.5])}
+                elif que < 0.85:
+                    g = {"letras": a.choice([0.6, 1.0, 1.6])}
+                else:
+                    g = {"fondo": dict(t.hoja()["fondo"], medidas=a.choice(list(MEDIDAS.values()))), "margenes": None}
+                t.cambiar_hoja(g)
                 assert t.texto() == ref, (sem, n, "márgenes", g, t.texto(), ref)
                 assert t._lugar(t.cursor) == pos, (sem, n, "márgenes", t._lugar(t.cursor), pos)
                 coherente(t, (sem, n, "márgenes"))
@@ -478,6 +491,103 @@ def test_otra_hoja_con_el_texto_ya_escrito():
         t.m.descartar()
         t._medir()
         assert _firma(t) == original and t.escena.fondo["diseno"] == "rayas" and abs(t.sep - sep0) < 1e-6
+
+
+def test_otro_tamano_de_hoja():
+    """De carta a media carta, A4, oficio o acostada: lo escrito se reparte a la medida, cabe en la hoja, y se deshace, se guarda y se abre igual."""
+    carpeta = Path(tempfile.mkdtemp())
+    for tip in (JORGE, CURSIVA):
+        t = nuevo(PARRAFOS, tip, fondo="universitario")
+        t.al_final()
+        ini, original = t.texto(), _firma(t)
+        for ancho, alto in MEDIDAS.values():
+            t._ultimo = (None, 0.0, None)
+            t.cambiar_hoja({"fondo": {"tipo": "digital", "diseno": "universitario", "medidas": [ancho, alto]}, "margenes": None})
+            assert (t.escena.ancho, t.escena.alto) == (ancho, alto) == tuple(t.m.proy.tamano)
+            assert t.texto() == ini, (ancho, alto, t.texto())
+            coherente(t, (ancho, alto))
+            for p in t.escena.paginas:
+                for r in p.renglones:
+                    c = E.caja_renglon(r)
+                    assert c is None or (c[0] > t.izq - 8 and c[2] < t.der + 6 and c[3] < alto - 20), (ancho, alto, r.texto, c)
+            assert t.escena.ancho - t.der < 130 and t.izq < 0.2 * ancho + 60, (ancho, t.izq, t.der)
+            E.guardar_escena(t.escena, carpeta / "x.npz")
+            otra = K.Teclado(Ed.ModeloEdicion(E.cargar_escena(carpeta / "x.npz")))
+            assert otra.texto() == ini and (otra.escena.ancho, otra.escena.alto) == (ancho, alto) and abs(otra.der - t.der) < 0.1
+        while t.saltar(True) is not None:
+            pass
+        assert _firma(t) == original and (t.escena.ancho, t.escena.alto) == (1700, 2200) and t.escena.fondo.get("medidas") is None
+        # lo que está fuera de los renglones se queda a la misma distancia de su orilla
+        t.escribir(" fin")
+        otra = t.escena.paginas[0].renglones[0].copia()
+        for l in otra.letras():
+            E.mover_letra(l, 0, t.escena.alto - 30 - otra.base)
+        otra.base, otra.sigue = t.escena.alto - 30.0, 0
+        t.escena.paginas[0].renglones.append(otra)
+        t._ultimo = (None, 0.0, None)
+        t.cambiar_hoja({"fondo": {"tipo": "digital", "diseno": "universitario", "medidas": [1100, 1700]}})
+        abajo = t.escena.paginas[0].renglones[-1]
+        assert abs(abajo.base - 1670) < 0.1 and E.caja_renglon(abajo)[3] < 1700, abajo.base
+    shutil.rmtree(carpeta)
+
+
+def test_de_una_hoja_digital_a_una_foto():
+    """Lo escrito pasa a una hoja que la persona fotografió y regresa; la imagen entera cambia y deshacer lo deja igual."""
+    from PIL import Image
+    carpeta = Path(tempfile.mkdtemp())
+    Image.fromarray(np.full((1500, 1100, 3), 235, np.uint8)).save(carpeta / "foto.jpg")
+    foto = {"tipo": "foto", "imagen": str(carpeta / "foto.jpg"), "area": [[0.1, 0.12], [0.9, 0.1], [0.94, 0.93], [0.07, 0.95]], "renglones": 24}
+    for tip in (JORGE, CURSIVA):
+        t = nuevo(PARRAFOS, tip, fondo="rayas", margenes={"izq": 300, "der": 200})
+        t.al_final()
+        ini, original = t.texto(), _firma(t)
+        o = t.hacer([["hoja", {"fondo": foto, "estilo": {"fondo": "mi_foto"}}]])
+        assert t.texto() == ini and t.escena.fondo["tipo"] == "foto" and not t.hoja()["propios"], t.texto()
+        coherente(t, (tip, "foto"))
+        assert [z[1:] for z in o["zonas"]] == [[0, 0, 1100, 1500]] * len(t.escena.paginas), o["zonas"]
+        assert pintor.imagen(t.escena, 0).size == (1100, 1500)
+        h = t.hoja()
+        assert h["estilo"]["fondo"] == "mi_foto"
+        t._ultimo = (None, 0.0, None)
+        o1 = t.hacer([["hoja", {"fondo": {"tipo": "digital", "diseno": "cuadros"}, "margenes": None}]])
+        assert t.texto() == ini and t.escena.fondo["diseno"] == "cuadros" and o1["hoja"] != o["hoja"] and o1["zonas"][0][1:] == [0, 0, 1700, 2200]
+        coherente(t, (tip, "de regreso a digital"))
+        # deshacer desde el otro editor avisa qué hojas hay que volver a pintar
+        p, z = t.m.deshacer()
+        assert p == 0 and z == [0, 0, 1100, 1500] and t.m.otras == list(range(1, len(t.escena.paginas)))
+        assert t.texto() == ini and t.escena.fondo["tipo"] == "foto"
+        t.m.deshacer()
+        assert t.texto() == ini and _firma(t) == original and abs(t.izq - 300) < 0.1
+    shutil.rmtree(carpeta)
+
+
+def test_espacio_entre_letras():
+    """Las letras se acercan o se separan sin cambiar de forma, y al regresar el control queda exactamente como estaba."""
+    largo = lambda t: float(np.median([E.caja_palabra(q)[2] - E.caja_palabra(q)[0] for r in t._renglones(0) for q in r.palabras if len(q.texto) > 5 and q.letras]))
+    formas = lambda t: [(l.ch, len(l.trazos), [q.shape for q in l.trazos]) for r in t._renglones(0) for l in r.letras() if l.clase != "union"][:80]
+    for tip in (JORGE, IAN, CURSIVA):
+        t = nuevo(PARRAFOS, tip)
+        t.al_final()
+        ini, l0 = t.texto(), largo(t)
+        t.cambiar_hoja({"letras": 1.0})
+        l1, f1 = largo(t), formas(t)
+        t.cambiar_hoja({"letras": 1.6})
+        assert t.texto() == ini and largo(t) > l1 * 1.04, (tip, l1, largo(t))
+        coherente(t, (tip, "separadas"))
+        assert formas(t) == f1 or tip is CURSIVA, tip
+        ancho = _firma(t)
+        t.cambiar_hoja({"letras": 0.6})
+        assert t.texto() == ini and largo(t) < l1 * 0.97, (tip, l1, largo(t))
+        coherente(t, (tip, "juntas"))
+        t.cambiar_hoja({"letras": 1.6})
+        assert _firma(t) == ancho, (tip, "el mismo ajuste da siempre lo mismo")
+        t.cambiar_hoja({"letras": 1.0})
+        assert abs(largo(t) - l0) < 0.5
+        # lo que se teclea después sale con el mismo aire
+        t.cambiar_hoja({"letras": 1.6})
+        assert abs(float(t.escritor().a["espaciado"]) - 1.6) < 1e-6
+        t.escribir(" palabras")
+        coherente(t, (tip, "sigue"))
 
 
 def test_margenes_en_documentos_largos():

@@ -52,6 +52,8 @@ class ModeloEdicion:
         self.proy = F.proyeccion(escena.fondo)
         self.inicial = [p.copia() for p in escena.paginas]
         self.hoja_inicial = self.hoja()
+        self.version_hoja = 0              # cuántas veces ha cambiado el papel o los márgenes
+        self.otras: list = []              # al deshacer: las demás hojas que también cambiaron
         self.hojas_al_abrir = len(self.inicial)
         self.tocadas = HojasTocadas()
         self.listas: dict = {}             # las páginas como están en el archivo, para no volver a prepararlas
@@ -137,8 +139,10 @@ class ModeloEdicion:
         self.escena.config = dict(conf)
         if letras:
             self.escena.config["letras"] = dict(conf.get("letras") or {}, **letras)
+        self.escena.ancho, self.escena.alto = F.tamano_hoja(self.escena.fondo)
         self.proy = F.proyeccion(self.escena.fondo)
         self._escritor = self._mate = None
+        self.version_hoja += 1
 
     # ------------------------------------------------------------------ historial
     def _registrar(self, p, accion="", sel=None, ahora=None):
@@ -182,14 +186,16 @@ class ModeloEdicion:
         return paso.cursor
 
     def _saltar(self, origen, destino):
+        self.otras = []
         if not origen:
             return None
         self._ultimo = None
         if not isinstance(origen[-1], tuple):                  # un paso del teclado integrado
-            cajas = {}
+            cajas, version = {}, self.version_hoja
             self.saltar_paso(origen.pop(), destino, None, lambda p, *c: cajas.setdefault(p, []).extend(x for x in c if x is not None))
             p = min(cajas, default=0)
-            return min(p, self.n_paginas - 1), self.zona(*cajas.get(p, []))
+            self.otras = [q for q in sorted(cajas) if q != p and q < self.n_paginas]
+            return min(p, self.n_paginas - 1), self.zona(*cajas.get(p, [])) if version == self.version_hoja else [0, 0, *self.proy.tamano]
         p, antes = origen.pop()
         actual = self.escena.paginas[p]
         destino.append((p, actual.copia()))

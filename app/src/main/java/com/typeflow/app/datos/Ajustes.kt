@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /** Qué tipografía usar: una incluida (Ian, Jorge) o una propia, por su identificador. */
 internal data class RefTipografia(val propia: Boolean, val id: String) {
@@ -25,7 +26,10 @@ internal data class RefTipografia(val propia: Boolean, val id: String) {
 }
 
 /** Márgenes en milímetros, medidos sobre una hoja carta. */
-internal data class Margenes(val izquierdo: Float, val derecho: Float, val superior: Float, val inferior: Float)
+internal data class Margenes(val izquierdo: Float, val derecho: Float, val superior: Float, val inferior: Float) {
+    /** En píxeles de la hoja. `primera` es la raya del primer renglón: la letra sube unos 50 sobre ella. */
+    fun paraMotor(): JSONObject = JSONObject().put("izq", izquierdo * Trabajos.PX_MM).put("der", derecho * Trabajos.PX_MM).put("inf", inferior * Trabajos.PX_MM).put("primera", superior * Trabajos.PX_MM + 50.0)
+}
 
 /** Línea o recuadro de la respuesta: automático o dibujado por la persona, con sus ajustes. */
 internal data class DisenoMarca(
@@ -76,15 +80,35 @@ internal data class Estilo(
     val formato: String = Formato.NORMAL,
     /** ultima = solo la respuesta final; cada = la de cada ejercicio. */
     val aplicar: String = "ultima",
-    val simbolosPropios: Boolean = true
+    val simbolosPropios: Boolean = true,
+    /** De qué tamaño es la hoja: uno de [PAPELES]. En una hoja hecha con una foto manda la foto. */
+    val papel: String = PAPELES[0],
+    val acostada: Boolean = false
 ) {
+    /** Ancho y alto de la hoja, en píxeles. */
+    fun medidas(): Pair<Int, Int> {
+        val (_, ancho, alto) = Papel.TAMANOS.firstOrNull { it.first == papel } ?: Papel.TAMANOS.first()
+        val a = (ancho * Trabajos.PX_MM).roundToInt(); val b = (alto * Trabajos.PX_MM).roundToInt()
+        return if (acostada) b to a else a to b
+    }
+
+    /** Cómo es una hoja, del tamaño elegido. [datos] es lo que guarda [Fondo.datos]. */
+    fun hojaDe(datos: JSONObject): JSONObject = JSONObject(datos.toString()).also { o ->
+        val (a, b) = medidas()
+        if (o.optString("tipo") == "foto" || a == CARTA.first && b == CARTA.second) o.remove("medidas") else o.put("medidas", JSONArray().put(a).put(b))
+    }
+
     fun aJson(): JSONObject = JSONObject().put("tipografia", tipografia.aTexto()).put("tinta", tinta).put("fondo", fondo)
         .put("tamano", tamano.toDouble()).put("espaciado", espaciado.toDouble()).put("palabras", espaciadoPalabras.toDouble())
-        .put("formato", formato).put("aplicar", aplicar).put("simbolos", simbolosPropios).also { o ->
+        .put("formato", formato).put("aplicar", aplicar).put("simbolos", simbolosPropios).put("papel", papel).put("acostada", acostada).also { o ->
             margenes?.let { o.put("margenes", JSONArray().put(it.izquierdo.toDouble()).put(it.derecho.toDouble()).put(it.superior.toDouble()).put(it.inferior.toDouble())) }
         }
 
     companion object {
+        /** Tamaños de hoja para los documentos. Sus medidas están en [Papel.TAMANOS]. */
+        val PAPELES = listOf("Carta", "A4", "Oficio", "Media carta", "A5")
+        private val CARTA = 1700 to 2200
+
         fun deJson(s: String?): Estilo = if (s.isNullOrEmpty()) Estilo() else runCatching {
             val o = JSONObject(s)
             val m = o.optJSONArray("margenes")
@@ -92,7 +116,8 @@ internal data class Estilo(
                 RefTipografia.de(o.optString("tipografia")), o.optString("tinta", "grafito:HB"), o.optString("fondo", "rayas"),
                 o.optDouble("tamano", 1.0).toFloat(), o.optDouble("espaciado", 1.0).toFloat(), o.optDouble("palabras", 1.0).toFloat(),
                 m?.let { Margenes(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(), it.getDouble(2).toFloat(), it.getDouble(3).toFloat()) },
-                o.optString("formato", Formato.NORMAL), o.optString("aplicar", "ultima"), o.optBoolean("simbolos", true)
+                o.optString("formato", Formato.NORMAL), o.optString("aplicar", "ultima"), o.optBoolean("simbolos", true),
+                o.optString("papel").takeIf { it in PAPELES } ?: PAPELES[0], o.optBoolean("acostada")
             )
         }.getOrDefault(Estilo())
     }
