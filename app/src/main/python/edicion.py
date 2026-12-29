@@ -378,6 +378,7 @@ class ModeloEdicion:
             conf = self.escena.config or W.preparar({"fondo": self.escena.fondo, "tinta": self.escena.tinta})
             # semilla distinta en cada sesión: una palabra corregida no sale calcada de otra
             self._escritor = W.escritor_de(conf, self._glifos, int(time.time() * 1000) % (2 ** 31 - 1) + 1)
+            self._glifos = self._escritor.g                    # al cambiar de hoja no hace falta leerla otra vez
         return self._escritor
 
     def matematico(self) -> M.MathRenderer:

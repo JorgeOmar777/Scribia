@@ -68,8 +68,11 @@ class PantallasTest {
         regla.captura("11e_teclado_seleccion", 700)
         val conTeclas = regla.onNodeWithTag("hoja").fetchSemanticsNode().size.height / contexto.resources.displayMetrics.density
         check(conTeclas >= 120f) { "Con el teclado abierto a la hoja solo le quedan $conTeclas dp" }
+        regla.pulsar(hasContentDescription("Hoja y márgenes"))
+        regla.captura("11f_teclado_hoja", 1500)
         ver("12_tipografias", Pantalla.Tipografias, espera = 2500)
         ver("13_perfil", Pantalla.Perfil, molde.id, espera = 2500)
+        ver("13b_comparar", Pantalla.Comparar, molde.id, espera = 2500)
         ver("14_captura", Pantalla.Captura, molde.id, "upper_R")
         ver("15_mate", Pantalla.PracticarMate, espera = 2000)
         ver("16_formato", Pantalla.FormatoRespuesta, espera = 3000)
