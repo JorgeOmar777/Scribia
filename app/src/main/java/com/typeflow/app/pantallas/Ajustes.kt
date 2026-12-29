@@ -92,7 +92,7 @@ internal fun PantallaAjustes() {
                 Fila("Recuperar una copia", { recuperar.launch(arrayOf("application/zip", "application/octet-stream")) }, icono = Iconos.Reiniciar, detalle = "Agrega lo que falte sin borrar lo que ya tienes")
             }
             Text(
-                "Tus letras, trabajos, notas y grabaciones viven solo en este teléfono. De lo tuyo, lo único que sale a Internet es la parte de la foto que mandas leer al escanear, y no se guarda.",
+                "Tus trabajos, notas y grabaciones viven solo en este teléfono. Lo único que TypeFlow manda a Internet es la parte de la foto que pides leer al escanear, y no se guarda. Si usas la copia de seguridad de Android, tus tipografías, tus hojas y los ajustes van en ella.",
                 style = Tf.t.nota, color = Tf.c.suave, modifier = Modifier.padding(top = 10.dp)
             )
             Seccion("Acerca de", Modifier.padding(top = 20.dp, bottom = 6.dp))
