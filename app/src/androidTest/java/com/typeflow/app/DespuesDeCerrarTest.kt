@@ -96,6 +96,18 @@ class DespuesDeCerrarTest {
     }
 
     @Test
+    fun loEscritoALaCarreraSeRecupera() = runBlocking {
+        // la app se cerró después de guardar el texto y antes de pintar la página: al volver a abrirse, la pinta sola
+        val fin = System.currentTimeMillis() + 60_000
+        var t: com.typeflow.app.datos.Trabajo?
+        do { Thread.sleep(300); t = nucleo.trabajos.todos.first().firstOrNull { it.texto.startsWith("Esto se escribió justo antes") } } while ((t == null || !nucleo.trabajos.paginas(t)[0].isFile) && System.currentTimeMillis() < fin)
+        val pagina = BitmapFactory.decodeFile(nucleo.trabajos.paginas(t!!)[0].path)
+        var azul = 0
+        for (y in 100 until 320 step 2) for (x in 200 until 1500 step 2) pagina.getPixel(x, y).let { c -> if (Color.blue(c) > Color.red(c) + 60) azul++ }
+        assertTrue("la página recuperada tiene lo escrito ($azul)", azul > 400)
+    }
+
+    @Test
     fun siguenLasGrabacionesConSuTexto() = runBlocking {
         val a = nucleo.audios.todos.first().first { it.nombre == "Explicación de cálculo" }
         assertTrue(nucleo.audios.archivo(a).length() > 1000 && a.texto.contains("integral definida") && a.trabajoId != 0L)

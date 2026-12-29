@@ -99,7 +99,10 @@ class Tinta:
         # primera pasada: sin las rayas que cruzan casi toda la foto se puede saber de qué tamaño es la letra
         a = o.copy()
         N.funcion("tf_sin_rayas")(_p8(a), w, h, int(0.5 * w), int(0.5 * h))
-        self.alto = self._alto(piezas(self._marcar(a)[0])[1], h)
+        c = piezas(self._marcar(a)[0])[1]
+        self.alto = self._alto(c, h)
+        if ((c[:, 3] - c[:, 1] >= 7) & (c[:, 4] >= 14)).sum() < 6:
+            self.alto = min(self.alto, 0.05 * h)        # casi nada escrito: lo que hay son sobre todo rayas, y no deben tomarse por letras
         largo, caida = max(int(0.16 * w), int(4.5 * self.alto)), max(int(0.16 * h), int(3.6 * self.alto))
         N.funcion("tf_sin_rayas")(_p8(o), w, h, largo if largo < 0.85 * w else 0, caida if caida < 0.85 * h else 0)
         self.mancha, self.base, self.lleno = self._marcar(o)
@@ -395,6 +398,8 @@ _SEGUROS = np.array([ch in "aemnrgqyABDEGHLMNQRTbdht2345679" for ch in CLASES])
 # mayúsculas que son la minúscula más grande: la red mira cada signo a la misma medida, así que quien las distingue es el tamaño
 _GEMELAS = [(CLASES.index(c), CLASES.index(c.upper())) for c in "cosvwxzuóú"]
 _MIN, _MAY = np.array([a for a, _ in _GEMELAS]), np.array([b for _, b in _GEMELAS])
+_RAROS = [CLASES.index(c) for c in "×¡|"]
+_OTRA = [CLASES.index(c.swapcase()) if len(c) == 1 and c.swapcase() in CLASES else i for i, c in enumerate(CLASES)]
 P_FORMA_GEMELA, P_TAMANO_GEMELA = 0.35, 1.8
 
 
@@ -578,7 +583,11 @@ class Lectura:
         for peso in (0.15, 0.4):
             self.signos = [s for n, r in enumerate(self.renglones) for s in self._leer(r, n, peso)]
             self._medir()
-        self.signos = self._con_texto(texto) if texto and texto.strip() else [s for n, r in enumerate(self.renglones) for s in self._leer(r, n, P_TAMANO)]
+        if texto and texto.strip():
+            self.signos = self._con_texto(texto)
+        else:
+            self.signos = [s for n, r in enumerate(self.renglones) for s in self._leer(r, n, P_TAMANO)]
+            self._parejas()
 
     # --- pedazos ------------------------------------------------------------------------------
     def _inclinacion(self, cajas):
@@ -692,6 +701,7 @@ class Lectura:
         juntas, d = np.logaddexp(a, b), P_FORMA_GEMELA * (a - b) + P_TAMANO_GEMELA * peso * (tam[:, _MIN] - tam[:, _MAY])
         forma[:, _MIN], forma[:, _MAY] = juntas - np.logaddexp(0, -d), juntas - np.logaddexp(0, d)
         s = forma + peso * tam
+        s[:, _RAROS] -= 1.6                      # una «x» casi nunca es un «por», ni una «i» un «¡»; donde sí lo son, lo dicen los vecinos
         s[:, K_BASURA] = r.red[:, K_BASURA] - 3.2
         ancho = np.clip((r.cajas[:, 2] - r.cajas[:, 0]) / r.xh, 0.25, 2.2)
         varias = np.array([len(set(r.pieza[a:b])) for a, b in zip(r.desde, r.hasta)])
@@ -731,6 +741,40 @@ class Lectura:
         camino.reverse()
         return [self._signo(r, num, nota, hueco, k, c, camino[q - 1][1] if q else C, camino[q + 1] if q + 1 < len(camino) else None)
                 for q, (k, c) in enumerate(camino) if c != K_BASURA]
+
+    def _parejas(self):
+        """En una hoja escrita «Aa Bb Cc», las parejas que se leyeron «CC» o «cc» también son «Cc»: la primera, la mayúscula."""
+        dobles, l = [], self.signos
+        # una letra repetida muchas veces seguidas es siempre la misma: decide la mayoría
+        i = 0
+        while i < len(l):
+            j = i
+            while j < len(l) and l[j].renglon == l[i].renglon and l[j].ch.lower() == l[i].ch.lower():
+                j += 1
+            altas = sum(s.ch != s.ch.lower() for s in l[i:j])
+            if j - i >= 3 and 0 < altas < j - i and 2 * altas != j - i:
+                for s in l[i:j]:
+                    ch = s.ch.upper() if 2 * altas > j - i else s.ch.lower()
+                    if s.ch != ch:
+                        s.otros, s.ch, s.seguro = [s.ch] + [o for o in s.otros if o != ch][:3], ch, max(s.seguro, 0.62)
+            i = j
+        for i in range(len(l) - 1):
+            a, b = l[i], l[i + 1]
+            igual = lambda j: 0 <= j < len(l) and l[j].renglon == a.renglon and l[j].ch.lower() == a.ch.lower()
+            if a.ch.lower() != a.ch.upper() and igual(i + 1) and not igual(i - 1) and not igual(i + 2):
+                dobles.append((a, b))
+        for primero in (str.upper, str.lower):
+            bien = [(a, b) for a, b in dobles if a.ch == primero(a.ch) and b.ch != a.ch]
+            if len(bien) < 4 or 2 * len(bien) < len(dobles):
+                continue
+            for a, b in dobles:
+                if a.ch == b.ch:
+                    grande, chica = (a, b) if primero is str.upper else (b, a)
+                    claro = grande.caja[3] - grande.caja[1] > 1.04 * (chica.caja[3] - chica.caja[1])
+                    for s, ch in ((grande, a.ch.upper()), (chica, a.ch.lower())):
+                        if s.ch != ch:
+                            s.otros, s.ch = [s.ch] + [o for o in s.otros if o != ch][:3], ch
+                        s.seguro = max(s.seguro, 0.7) if claro else min(s.seguro, 0.55)
 
     def _con_texto(self, texto):
         """La mejor manera de repartir lo que la persona dijo que está escrito entre los pedazos de la hoja. Puede faltar o sobrar
@@ -783,8 +827,12 @@ class Lectura:
             else:
                 break
         sale.reverse()
-        self.coincide = len(sale) / max(T_, 1)
-        if self.coincide < 0.55:                               # la foto dice otra cosa: mejor leerla sin ayuda
+        # cuántas letras se parecen de verdad a lo que les tocó: con un texto equivocado también se acomodan todas, pero a la fuerza
+        def parecida(num, k, c):
+            f = self.renglones[num].red[k]
+            return max(f[c], f[_OTRA[c]]) > f.max() - 4.0
+        self.coincide = sum(parecida(*q) for q in sale) / max(T_, 1)
+        if self.coincide < 0.8:                                # la foto dice otra cosa: mejor leerla sin ayuda
             return libre()
         res = []
         for num, k, c in sale:
@@ -797,7 +845,14 @@ class Lectura:
             otros = [CLASES[q] for q in np.argsort(-p)[:5] if q != c and q != K_BASURA][:4]
             res.append(Signo(CLASES[c], float(p[c]) * float(np.clip(1.3 + 0.12 * float(r.red[k, c]), 0.1, 1.0)), otros, tuple(int(q) for q in x), list(r.ids[r.desde[k]:r.hasta[k]]), num,
                              float(r.linea((x[0] + x[2]) / 2)), r.xh, int(r.desde[k]), int(r.hasta[k])))
-        return res
+        # lo que está en la hoja y no en el texto suele ser un tachón; si son varias letras seguidas y claras, es que faltó decirlo
+        for num, r in enumerate(self.renglones):
+            ya = {i for s in res if s.renglon == num for i in range(s.desde, s.hasta)}
+            if r.n - len(ya) >= 4:
+                de_mas = [s for s in self._leer(r, num, P_TAMANO) if not ya & set(range(s.desde, s.hasta))]
+                if len(de_mas) >= 4 and np.mean([s.seguro for s in de_mas]) > 0.7:
+                    res += de_mas
+        return sorted(res, key=lambda s: (s.renglon, s.caja[0]))
 
     def _signo(self, r, num, nota, hueco, k, c, previo, siguiente):
         """El signo elegido, con las otras posibilidades y qué tan claro quedó."""

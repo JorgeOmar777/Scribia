@@ -85,7 +85,7 @@ internal class LetrasDeFotos(val perfil: String, private val alcance: CoroutineS
             }
             if (_hojas.value.none { it.id == id }) { Motor.llamar("letras_soltar", foto); return@withLock }      // la quitaron mientras se leía
             _signos.update { it.filter { s -> s.hoja != id } + l }
-            val aviso = if (h.texto.isNotBlank() && o.getDouble("coincide") < 0.55) "Lo que escribiste no se parece a la foto, así que se leyó sin esa ayuda." else ""
+            val aviso = if (h.texto.isNotBlank() && o.getDouble("coincide") < 0.8) "Lo que escribiste no se parece a la foto, así que se leyó sin esa ayuda." else ""
             cambiar(id) { it.copy(estado = if (l.isEmpty()) Estado.SinLetras else Estado.Lista, foto = foto, aviso = aviso) }
         } catch (e: CancellationException) {
             throw e

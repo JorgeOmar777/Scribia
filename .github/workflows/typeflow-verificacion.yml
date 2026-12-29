@@ -14,14 +14,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: typeflow-verificacion-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   motor:
     name: Motor de escritura
     runs-on: ubuntu-latest
+    concurrency: { group: "motor-${{ github.ref }}", cancel-in-progress: true }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,14 +26,17 @@ jobs:
           python-version: "3.12"
       - name: Probar con las mismas versiones que lleva el teléfono
         run: |
-          python -m pip install -q numpy==1.26.2 Pillow==11.0.0
+          python -m pip install -q numpy==1.26.2 Pillow==11.0.0 opencv-python-headless==4.10.0.84
           python -m compileall -q app/src/main/python
           tools/compilar_nativo.sh
           python tools/test_python_core.py
+          python tools/test_teclado.py
+          python tools/test_letras.py
 
   android:
     name: Compilar Android y pruebas locales
     runs-on: ubuntu-latest
+    concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -79,6 +79,8 @@ jobs:
     name: Pruebas en Android (emulador)
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    # tarda cerca de una hora: un cambio nuevo no la corta, espera su turno
+    concurrency: { group: "telefono-${{ github.ref }}", cancel-in-progress: false }
     permissions:
       contents: write        # mientras dura el desarrollo, las capturas se dejan en la rama capturas-prueba para revisarlas a ojo
     env:

@@ -201,6 +201,8 @@ class RecorridoTest {
         repeat(3) { pulsarIcono("Mover a la derecha") }
         regla.esperar("empujones") { estadoDelMotor().getJSONArray("renglones").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.first { it.getString("t") == "Preguntar en clase" }.getInt("x") } >= x1 + 14 }
         captura("16_editor_avanzado")
+        // se guarda solo, sin salir ni pulsar nada
+        regla.esperar("guardado solo", 20) { runBlocking { nucleo.trabajos.uno(t.id) }!!.texto.contains("Preguntar en clase") }
         pulsarBoton("guardar")
         regla.esperar("guardado", 60) { runBlocking { nucleo.trabajos.uno(t.id) }!!.ediciones == 1 }
         val v = runBlocking { nucleo.trabajos.uno(t.id) }!!
