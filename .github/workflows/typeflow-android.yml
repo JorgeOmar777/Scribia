@@ -115,7 +115,7 @@ jobs:
           paquete() { "$B/aapt2" dump packagename "$1"; }
           huella() { local t; t=$("$B/apksigner" verify --print-certs "$1"); sed -n 's/.*certificate SHA-256 digest: //p' <<< "$t" | sed -n 1p; }
           INSTALAR=""
-          if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern app-debug.apk --output publicada.apk --clobber \
+          if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern app-debug.apk --output publicada.apk \
               && [ "$(paquete publicada.apk)" = "$(paquete "$APK")" ]; then
             if [ "$(huella publicada.apk)" = "$(huella "$APK")" ]; then
               INSTALAR="Se instala encima de la 2.0 que ya tengas y conserva todo. "

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,7 +81,7 @@ internal fun TraerDeLaAnterior(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().testTag("traer").clip(Pieza).background(c.lapizTinte).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (paso == "listo") "Lo que tenías ya está aquí" else "Trae lo que ya tenías", style = Tf.t.fuerte, color = c.texto, modifier = Modifier.weight(1f))
-            BotonIcono(Iconos.Cerrar, "Cerrar aviso", { paso = "no"; n.ajustes.guardarDato("traer", "no") }, tinte = c.suave)
+            BotonIcono(Iconos.Cerrar, "Cerrar aviso", { paso = "no"; n.ajustes.guardarDato("traer", "no") }, Modifier.offset(x = 12.dp), tinte = c.suave)
         }
         Text(
             if (paso == "listo") "Revisa que no falte nada. Después puedes desinstalar la TypeFlow anterior."
@@ -88,7 +89,7 @@ internal fun TraerDeLaAnterior(modifier: Modifier = Modifier) {
             style = Tf.t.nota, color = c.texto
         )
         if (paso != "listo") Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BotonLinea("Abrir la anterior", { runCatching { contexto.startActivity(abrir) } }, Modifier.weight(1f))
+            BotonLinea("Abrirla", { runCatching { contexto.startActivity(abrir) } }, Modifier.weight(1f))
             BotonLinea(if (copia.enCurso) "Recuperando…" else "Elegir la copia", copia.elegir, Modifier.weight(1f), habilitado = !copia.enCurso)
         }
     }
