@@ -51,6 +51,7 @@ class ModeloEdicion:
         self.escena = escena
         self.proy = F.proyeccion(escena.fondo)
         self.inicial = [p.copia() for p in escena.paginas]
+        self.hoja_inicial = self.hoja()
         self.hojas_al_abrir = len(self.inicial)
         self.tocadas = HojasTocadas()
         self.listas: dict = {}             # las páginas como están en el archivo, para no volver a prepararlas
@@ -124,6 +125,21 @@ class ModeloEdicion:
                 "deshacer": bool(self._deshacer), "rehacer": bool(self._rehacer),
                 "movidos": any(r.dx or r.dy for r in self.renglones(p)), "cambios": self.hay_cambios()}
 
+    # ------------------------------------------------------------------ el papel y los márgenes
+    def hoja(self):
+        """Con qué hoja y qué márgenes está el documento, para poder regresar a ellos."""
+        return self.escena.fondo, dict(self.escena.config or {})
+
+    def poner_hoja(self, hoja):
+        """Cambia el papel y los márgenes, sin mover lo escrito. Las tipografías que ya se usaron en el documento se conservan."""
+        letras = (self.escena.config or {}).get("letras")
+        self.escena.fondo, conf = hoja
+        self.escena.config = dict(conf)
+        if letras:
+            self.escena.config["letras"] = dict(conf.get("letras") or {}, **letras)
+        self.proy = F.proyeccion(self.escena.fondo)
+        self._escritor = self._mate = None
+
     # ------------------------------------------------------------------ historial
     def _registrar(self, p, accion="", sel=None, ahora=None):
         """Guarda la hoja antes de un cambio. Empujones seguidos cuentan como uno solo."""
@@ -141,6 +157,9 @@ class ModeloEdicion:
     def saltar_paso(self, paso, destino, cursor, sucia):
         """Regresa las hojas de un paso del teclado (teclado.Paso), que puede tocar varias. Devuelve el cursor que tenía."""
         paginas, vuelta = self.escena.paginas, type(paso)(len(self.escena.paginas), cursor)
+        if paso.hoja is not None:                              # también cambió el papel o los márgenes
+            vuelta.hoja = self.hoja()
+            self.poner_hoja(paso.hoja)
         sobran = paginas[paso.total:]
         for i in range(len(paginas), paso.total):              # al rehacer vuelven las hojas que se habían agregado
             paginas.append(E.Pagina([], paso.hojas[i].semilla))
@@ -155,6 +174,10 @@ class ModeloEdicion:
             self.tocadas.add(p)
         del paginas[paso.total:]
         self.tocadas.hasta(len(paginas))
+        if paso.hoja is not None:
+            for p in range(len(paginas)):
+                self.tocadas.add(p)
+                sucia(p, (0, 0, self.escena.ancho, self.escena.alto))
         destino.append(vuelta)
         return paso.cursor
 
@@ -188,6 +211,7 @@ class ModeloEdicion:
     def descartar(self):
         """Deja la hoja como estaba al abrir el editor."""
         del self.inicial[self.hojas_al_abrir:]
+        self.poner_hoja(self.hoja_inicial)
         self.escena.paginas[:] = [p.copia() for p in self.inicial]
         self._deshacer.clear()
         self._rehacer.clear()

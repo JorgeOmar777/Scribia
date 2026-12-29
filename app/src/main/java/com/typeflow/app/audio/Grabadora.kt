@@ -58,6 +58,7 @@ internal class Grabadora(private val contexto: Context, private val alcance: Cor
         val f = fuente ?: Microfono(contexto) { si -> _estado.update { it.copy(callada = si && it.activa) } }
         pendientes.mkdirs()
         val id = UUID.randomUUID().toString().take(12)
+        enCurso = id
         File(pendientes, "$id.json").writeText(JSONObject().put("nombre", nombre).put("creado", System.currentTimeMillis()).put("trabajoId", trabajoId).put("hoja", hoja).toString())
         try { f.empezar() } catch (e: Throwable) { f.cerrar(); borrar(id); throw e }
         pausa = false; fin = false
@@ -144,12 +145,14 @@ internal class Grabadora(private val contexto: Context, private val alcance: Cor
         a
     }
 
-    private fun borrar(id: String) { listOf("aac", "json", "onda").forEach { File(pendientes, "$id.$it").delete() } }
+    private fun borrar(id: String) { listOf("aac", "json", "onda").forEach { File(pendientes, "$id.$it").delete() }; if (enCurso == id) enCurso = null }
+
+    /** La que se está grabando ahora: no es una que haya que rescatar. */
+    @Volatile private var enCurso: String? = null
 
     /** Rescata lo que se estaba grabando cuando la app se cerró de golpe. */
-    private val arranque = System.currentTimeMillis()
     suspend fun recuperar(): List<Audio> {
-        val ids = withContext(Dispatchers.IO) { pendientes.listFiles { f -> f.extension == "aac" && f.lastModified() < arranque }?.map { it.nameWithoutExtension }.orEmpty() }
+        val ids = withContext(Dispatchers.IO) { pendientes.listFiles { f -> f.extension == "aac" }?.map { it.nameWithoutExtension }.orEmpty() }.filter { it != enCurso }
         return ids.mapNotNull { runCatching { guardar(it, recuperada = true) }.onFailure { e -> Log.e(TAG, "No se pudo recuperar una grabación", e) }.getOrNull() }
     }
 

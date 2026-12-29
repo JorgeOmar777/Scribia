@@ -377,6 +377,9 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
         }
     }
 
+    /** Hay teclas que la hoja todavía no enseña: lo que se sabe del cursor es de antes de ellas. */
+    val enCamino get() = tecleando || ordenes.isNotEmpty()
+
     /** El dedo puso el cursor, o lleva uno de los extremos de la selección. */
     fun tocar(x: Float, y: Float, extender: Boolean) = teclear("tocar", viendo, x.toDouble(), y.toDouble(), extender)
 

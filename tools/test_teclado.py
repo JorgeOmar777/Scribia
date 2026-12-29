@@ -79,8 +79,9 @@ PEGADOS = ["pegar esto ", "una frase algo más larga que cruza renglones ", "x",
            "varios párrafos de una vez\n\n que se pegan enteros\ny que ocupan bastante más de un renglón para ver qué pasa con lo que seguía\n", "supercalifragilisticoespialidosoinconmensurable"]
 
 
-def azar(sem, tip, pasos, **k):
-    """Una persona impredecible: teclea, borra, pega, salta de lugar, selecciona, deshace. Se compara con una cadena de texto."""
+def azar(sem, tip, pasos, hoja=False, **k):
+    """Una persona impredecible: teclea, borra, pega, salta de lugar, selecciona, deshace y, con `hoja`, mueve los márgenes. Se compara
+    con una cadena de texto."""
     a = random.Random(sem)
     t = nuevo("", tip, **k)
     t.al_final()
@@ -90,6 +91,13 @@ def azar(sem, tip, pasos, **k):
         for n in range(pasos):
             K.LARGO = a.choice([1, 2, 8, 24, 1000])          # las dos maneras de poner texto deben dar lo mismo
             op, t0 = a.random(), time.perf_counter()
+            if hoja and a.random() < 0.06:
+                g = dict(t.hoja()["margenes"], izq=a.uniform(60, 500), der=a.uniform(60, 700))
+                t.cambiar_hoja({"margenes": g} if a.random() < 0.7 else {"palabras": a.choice([0.8, 1.0, 1.5])})
+                assert t.texto() == ref, (sem, n, "márgenes", g, t.texto(), ref)
+                assert t._lugar(t.cursor) == pos, (sem, n, "márgenes", t._lugar(t.cursor), pos)
+                coherente(t, (sem, n, "márgenes"))
+                op = 0.5
             x, y = (min(marca, pos), max(marca, pos)) if marca is not None else (pos, pos)
             if op < 0.66:
                 ch = a.choice(LETRAS)
@@ -172,6 +180,11 @@ def test_igual_que_un_editor_de_texto():
 def test_igual_con_letra_unida():
     for s in range(8 if LARGO else 2):
         azar(100 + s, CURSIVA, 400 if LARGO else 170, **({"margenes": {"izq": 130, "der": 1150}} if s % 2 else {}))
+
+
+def test_moviendo_los_margenes_mientras_se_escribe():
+    for s in range(30 if LARGO else 4):
+        azar(300 + s, [JORGE, IAN, CURSIVA, MOLDE][s % 4], 400 if LARGO else 170, hoja=True)
 
 
 def test_letras_grandes_y_chicas():
@@ -382,6 +395,143 @@ def test_regenerar_desde_el_editor():
     assert json.loads(A.editor_deshacer(0))["estado"]["rehacer"]
     A.editor_cerrar()
     shutil.rmtree(c)
+
+
+PARRAFOS = ("Apuntes de la clase\n\nLa independencia empezó en mil ochocientos diez y terminó once años después, con muchas batallas en medio y varios planes "
+            "que cambiaron el rumbo del país.\nEl cura Hidalgo dio el grito en la madrugada.\n\n\nDespués vinieron Morelos, Guerrero e Iturbide; cada uno con su "
+            "propia idea de lo que debía ser la nación, aunque todos coincidían en separarse de España.\nFin.")
+
+
+def _firma(t):
+    """Dónde está cada trazo, para comparar dos hojas exactamente."""
+    return [[(r.sigue, r.clase, [(q.texto, [(l.ch, l.tinta, round(l.esc, 4), [np.round(x[:, :2], 3).tobytes() for x in l.trazos]) for l in q.letras]) for q in r.palabras]) for r in p.renglones] for p in t.escena.paginas]
+
+
+def _mm(v):
+    return v / 25.4 * 200
+
+
+def test_margenes_con_el_texto_ya_escrito():
+    """Mover un margen vuelve a repartir los renglones; el texto, las letras y el cursor son los mismos, y se deshace de una vez."""
+    parejo = lambda x: re.sub(r"\n+", "\n", x)
+    for sem, tip in enumerate((JORGE, IAN, CURSIVA)):
+        t = nuevo(PARRAFOS, tip, fondo="rayas")
+        t.al_final()
+        ini, original = t.texto(), _firma(t)
+        g = dict(t.hoja()["margenes"])
+        t.poner(t._de_lugar(150))
+        lugar, dice = t._lugar(t.cursor), t.texto()[130:150]
+        # con los mismos márgenes no se mueve ni un punto
+        t.cambiar_hoja({"margenes": g})
+        assert _firma(t) == original, (tip, "cambió algo sin que cambiara nada")
+        anchos = []
+        for izq, der in ((_mm(20), _mm(20)), (_mm(60), _mm(30)), (_mm(20), _mm(95)), (_mm(10), _mm(8))):
+            z = t.cambiar_hoja({"margenes": dict(g, izq=izq, der=der)})
+            assert z and len(z) == len(t.escena.paginas), "la hoja entera cambia"
+            assert t.texto() == ini, (tip, izq, der, t.texto())
+            coherente(t, (tip, izq, der))
+            assert abs(t.izq - izq) < 1 and abs(t.escena.ancho - t.der - der) < 1
+            for r in t._renglones(0):
+                c = E.caja_renglon(r)
+                assert c is None or (c[0] > t.izq - 6 and c[2] < t.der + 4), (tip, r.texto, c, t.izq, t.der)
+            assert t._lugar(t.cursor) == lugar and t.texto()[130:150] == dice, "el cursor sigue en la misma letra"
+            anchos.append(sum(1 for p in t.escena.paginas for r in p.renglones))
+        assert anchos[2] > anchos[0] >= anchos[3] and anchos[1] >= anchos[0], ("con menos ancho hacen falta más renglones", anchos)
+        # todo eso, seguido, es un solo paso; ir y volver deja lo mismo
+        t.cambiar_hoja({"margenes": g})
+        assert _firma(t) == original, (tip, "ir y volver")
+        t.cambiar_hoja({"margenes": dict(g, izq=_mm(70))})
+        otra = _firma(t)
+        assert t.saltar(True) is not None and _firma(t) == original and abs(t.izq - g["izq"]) < 0.1, (tip, "deshacer")
+        assert t.saltar(True) is None, "era un solo paso"
+        assert t.saltar(False) is not None and _firma(t) == otra and abs(t.izq - _mm(70)) < 0.1, (tip, "rehacer")
+        # se sigue escribiendo a la medida nueva
+        t.al_final()
+        t.escribir(" y sigue el texto con otras palabras para que doble el renglón en su lugar nuevo")
+        coherente(t, (tip, "seguir"))
+        assert parejo(t.texto()) == parejo(ini + " y sigue el texto con otras palabras para que doble el renglón en su lugar nuevo")
+
+
+def test_otra_hoja_con_el_texto_ya_escrito():
+    """Al cambiar de papel la letra toma la medida de los renglones nuevos y se apoya en ellos; al descartar o deshacer vuelve la hoja de antes."""
+    import fondos as F
+    for tip in (JORGE, CURSIVA):
+        t = nuevo(PARRAFOS, tip, fondo="rayas")
+        t.al_final()
+        ini, original, sep0 = t.texto(), _firma(t), t.sep
+        alto = lambda: float(np.median([E.caja_letra(l)[3] - E.caja_letra(l)[1] for r in t._renglones(0) for l in r.letras() if l.ch in "aeo"]))
+        h0 = alto()
+        for d in F.DISENOS:
+            t.cambiar_hoja({"fondo": {"tipo": "digital", "diseno": d}, "margenes": None})
+            assert t.texto() == ini, (d, t.texto())
+            coherente(t, d)
+            assert t.escena.fondo["diseno"] == d and not t.hoja()["propios"]
+            assert abs((alto() - 5) / (h0 - 5) - t.sep / sep0) < 0.12, (d, alto(), h0, t.sep, sep0)
+            f = [(r.base - t.primera) / t.sep for r in t._renglones(0)]
+            assert max(abs(x - round(x)) for x in f) < 0.02, (d, "fuera de la raya", f)
+        t._ultimo = (None, 0.0, None)
+        t.cambiar_hoja({"margenes": dict(t.hoja()["margenes"], izq=400.0)})
+        assert t.hoja()["propios"] and abs(t.izq - 400) < 0.1
+        t.saltar(True); t.saltar(True)
+        assert _firma(t) == original and t.escena.fondo["diseno"] == "rayas"
+        t.saltar(False)
+        t.m.descartar()
+        t._medir()
+        assert _firma(t) == original and t.escena.fondo["diseno"] == "rayas" and abs(t.sep - sep0) < 1e-6
+
+
+def test_margenes_en_documentos_largos():
+    """Varias hojas: el texto pasa de una a otra sin perderse, un salto de hoja puesto por la persona se respeta y no tarda."""
+    parejo = lambda x: re.sub(r"\n+", "\n", x)
+    largo = "\n".join([PARRAFOS] * 9)
+    t = nuevo(largo)
+    t.al_final()
+    n0, ini = len(t.escena.paginas), t.texto()
+    g = dict(t.hoja()["margenes"])
+    tiempos = []
+    for der in (_mm(100), _mm(60), _mm(15), _mm(85)):
+        t0 = time.perf_counter()
+        t.cambiar_hoja({"margenes": dict(g, der=der)})
+        tiempos.append(time.perf_counter() - t0)
+        assert parejo(t.texto()) == parejo(ini)
+        coherente(t, der)
+    assert len(t.escena.paginas) > n0
+    print(f"      {n0} hojas, {len(ini)} letras: {1000 * min(tiempos):.0f} a {1000 * max(tiempos):.0f} ms")
+    # una hoja aparte
+    t = nuevo("Portada")
+    t.al_final()
+    t._empezar(None)
+    t._agregar_hoja()
+    t._renglones(1).append(E.Renglon("", [], t.primera, t.izq, sigue=0))
+    t.cursor = [1, 0, 0, 0]
+    t._terminar(corta=True)
+    t.escribir("Contenido de la segunda hoja, que no debe subir a la portada")
+    t.cambiar_hoja({"margenes": dict(t.hoja()["margenes"], izq=_mm(60), der=_mm(70))})
+    assert [p.renglones[0].palabras[0].texto for p in t.escena.paginas] == ["Portada", "Contenido"], t.texto()
+    coherente(t, "salto de hoja")
+
+
+def test_aire_entre_palabras_y_calculos():
+    t = nuevo(PARRAFOS)
+    t.al_final()
+    ini = t.texto()
+    hueco = lambda: float(np.median([E.caja_palabra(b)[0] - E.caja_palabra(a)[2] for r in t._renglones(0) for a, b in zip(r.palabras, r.palabras[1:]) if a.letras and b.letras]))
+    h = hueco()
+    t.cambiar_hoja({"palabras": 1.8})
+    assert t.texto() == ini and hueco() > h * 1.5, (h, hueco())
+    coherente(t, "más aire")
+    t.cambiar_hoja({"palabras": 1.0})
+    assert abs(hueco() - h) < 0.5
+    # un cálculo ancho no se parte: se recorre y, si aun así no cabe, se encoge
+    e, _ = M.generar("x = \\frac{-b + \\sqrt{b^2 - 4ac}}{2a} + 25 + 38 + 41 + 59 + 63 + 70\ny = 3", {"tipografia": JORGE, "fondo": "cuadricula_verde" if "cuadricula_verde" in __import__("fondos").DISENOS else "blanca", "tinta": "tinta:negro", "semilla": 5})
+    t = K.Teclado(Ed.ModeloEdicion(e))
+    t.al_final()
+    n = len(t._renglones(0))
+    t.cambiar_hoja({"margenes": dict(t.hoja()["margenes"], izq=_mm(70), der=_mm(60))})
+    assert len(t._renglones(0)) == n
+    for r in t._renglones(0):
+        c = E.caja_renglon(r)
+        assert c is None or (c[0] > t.izq - 40 and c[2] < t.der + 12), (r.texto, c, t.izq, t.der)
 
 
 def test_rapidez():

@@ -218,7 +218,8 @@ private fun Teclas(s: SesionEditor, glifos: Map<String, Glifo>, nombreLetra: Str
     val alcance = rememberCoroutineScope()
     val avisar = LocalAvisar.current
     val frase = s.escritura?.frase == true
-    LaunchedEffect(s.escritura) { e.frase = null }
+    // tecleando más rápido de lo que se pinta, lo que llega de la hoja ya es viejo: manda lo que se acaba de teclear
+    LaunchedEffect(s.escritura) { if (!s.enCamino) e.frase = null }
     val mayus = e.fija || (e.una ?: (automatica && (e.frase ?: frase)))
     val mayusAhora by rememberUpdatedState(mayus)
     val glifosAhora by rememberUpdatedState(glifos)
@@ -252,7 +253,7 @@ private fun Teclas(s: SesionEditor, glifos: Map<String, Glifo>, nombreLetra: Str
                 if (ahora - e.ultimaMayuscula < 320 && !e.fija) { e.fija = true; e.una = null } else if (e.fija) { e.fija = false; e.una = false } else e.una = !mayusAhora
                 e.ultimaMayuscula = ahora
             }
-            Que.Borrar -> { s.teclear("borrar", 1); e.frase = null }
+            Que.Borrar -> s.teclear("borrar", 1)
         }
     }
 

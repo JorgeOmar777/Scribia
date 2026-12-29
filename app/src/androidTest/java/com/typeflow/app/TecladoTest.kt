@@ -19,6 +19,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -148,9 +149,9 @@ class TecladoTest {
         regla.esperar("cambiada") { texto().contains("Jorge. Estoy aquí") }
         // deshacer regresa y rehacer repite
         val con = texto()
-        repeat(5) { pulsarIcono("Deshacer") }
-        regla.esperar("deshecho") { texto().contains("Jorge. Vivo aquí") }
-        repeat(5) { pulsarIcono("Rehacer") }
+        var pasos = 0
+        while (!texto().contains("Jorge. Vivo aquí")) { assertTrue("se puede deshacer hasta ahí", pasos < 6); pulsarIcono("Deshacer"); pasos++; regla.pausa(250) }
+        repeat(pasos) { pulsarIcono("Rehacer") }
         esperarTexto(con)
         // el cursor se mueve con las flechas y al deslizar en la barra de espacio
         val c0 = regla.runOnIdle { vista().cursor!!.copyOf() }
@@ -181,6 +182,7 @@ class TecladoTest {
         pulsarIcono("Volver al teclado")
         regla.onNodeWithTag("elegir_letra").performTouchInput { click() }
         regla.captura("86_teclado_letras", 1500)
+        regla.onNodeWithTag("letras").performScrollToNode(hasText("Compacta"))          // la lista empieza con las tipografías propias
         pulsar("Compacta")
         regla.pausa(900)
         assertEquals("cambiar la letra no toca el texto", antes, texto())

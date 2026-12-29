@@ -27,11 +27,11 @@ PEGADO = E.PEGADO
 
 
 class Paso:
-    """Cómo estaba lo que se cambió: las hojas tocadas, cuántas había y dónde estaba el cursor."""
-    __slots__ = ("hojas", "total", "cursor")
+    """Cómo estaba lo que se cambió: las hojas tocadas, cuántas había, dónde estaba el cursor y, si cambió, el papel con sus márgenes."""
+    __slots__ = ("hojas", "total", "cursor", "hoja")
 
     def __init__(self, total, cursor):
-        self.hojas, self.total, self.cursor = {}, total, cursor
+        self.hojas, self.total, self.cursor, self.hoja = {}, total, cursor, None
 
 
 class Teclado:
@@ -44,12 +44,17 @@ class Teclado:
         self._z: dict = {}                                      # página -> cajas que cambiaron
         self._paso = None
         self._ultimo = (None, 0.0, None)
+        self._medir()
+        self._deducir_parrafos()
+
+    def _medir(self):
+        """Dónde se escribe en esta hoja: orillas, primer renglón, separación y cuántos caben."""
         g = (self.escena.config or {}).get("geometria") or F.geometria(self.escena.fondo)
         self.izq, self.der = float(g["izq"]), self.escena.ancho - float(g["der"])
         self.primera, self.sep = float(g["primera"]), float(g["interlineado"])
         self.F = max(1, int((self.escena.alto - float(g["inf"]) - self.primera) / self.sep + 1e-6) + 1)      # renglones del papel en cada hoja
         self._ondas = {}
-        self._deducir_parrafos()
+        self._escritores.clear()
 
     # ------------------------------------------------------------------ con qué se escribe
     def escritor(self, tip=None) -> W.Escritor:
@@ -288,6 +293,8 @@ class Teclado:
             return [[p] + zona] if zona else []
         self._z = {}
         cursor = self.m.saltar_paso(de.pop(), a, self.cursor, self._sucia)
+        if paso.hoja is not None:
+            self._medir()
         if cursor:
             self.cursor = cursor
         self._acomodar_cursor()
@@ -1422,6 +1429,283 @@ class Teclado:
         pal.letras, pal.tip = nuevas, nueva_tip
         self._recorrer(ren, w + 1, fin, self._fin_de(pal))
 
+    # ------------------------------------------------------------------ otra hoja, otros márgenes
+    def hoja(self) -> dict:
+        """El papel, los márgenes (px) y el aire entre palabras que tiene ahora el documento."""
+        c = self.escena.config or {}
+        g = c.get("geometria") or F.geometria(self.escena.fondo)
+        return {"fondo": self.escena.fondo, "propios": bool(c.get("margenes")), "palabras": round(float(c.get("espaciado_palabras") or 1.0), 3),
+                "margenes": {k: round(float(g[k]), 2) for k in ("izq", "der", "inf", "primera")}}
+
+    def cambiar_hoja(self, d: dict):
+        """Pone lo escrito en otro papel o con otros márgenes. d: {"fondo": hoja, "margenes": {izq, der, inf, primera} en px o None para los
+        de la hoja, "palabras": aire entre palabras}; lo que no venga se queda como está.
+
+        El texto es el mismo y las letras también: se reparten otra vez en renglones, a la medida de los nuevos. Mover un control deslizante
+        manda muchos cambios seguidos; todos parten de cómo estaba el documento al empezar, así que ir y volver lo deja igual.
+        """
+        conf = self.escena.config
+        fondo = F.completar(d["fondo"]) if d.get("fondo") else self.escena.fondo
+        if fondo.get("tipo") == "foto":
+            raise ValueError("Los márgenes de una hoja hecha con una foto se ajustan en Mis fondos.")
+        mar = d["margenes"] if "margenes" in d else conf.get("margenes")
+        geo = F.geometria(fondo, mar, None if d.get("fondo") else conf.get("interlineado"))
+        ancho, alto, sep = geo["ancho"], geo["alto"], geo["interlineado"]
+        # siempre queda dónde escribir: la mitad del ancho y cinco renglones
+        for a, b, minimo, total in (("izq", "der", 0.35 * ancho, ancho), ("primera", "inf", 5 * sep, alto)):
+            falta = minimo - (total - geo[a] - geo[b])
+            if falta > 0:
+                geo[b] -= min(falta, max(0.0, geo[b] - 20))
+                geo[a] = min(geo[a], total - geo[b] - minimo)
+        nueva = dict(conf, fondo=fondo, margenes=mar, geometria={k: round(float(v), 2) for k, v in geo.items()}, espaciado_palabras=float(d.get("palabras") or conf.get("espaciado_palabras") or 1.0))
+        if d.get("fondo"):
+            nueva.pop("interlineado", None)
+
+        cursor, ancla = self._en_parrafo(self.cursor), self._en_parrafo(self.ancla)
+        self._empezar("hoja")
+        paso, pag = self._paso, self.escena.paginas
+        if paso.hoja is None:
+            for p in range(len(pag)):
+                self._tocar(p)
+            paso.hoja = self.m.hoja()
+        # siempre desde el principio de este paso
+        self.m.poner_hoja(paso.hoja)
+        self._medir()
+        antes = (self.izq, self.der - self.izq, self.sep, {t: self.escritor(t).espacio for t in {None} | {q.tip for h in paso.hojas.values() for r in h.renglones for q in r.palabras}})
+        bloques, sueltos = self._bloques([paso.hojas[p].copia() for p in range(paso.total)])
+        self.m.poner_hoja((fondo, nueva))
+        self._medir()
+        hojas = self._componer(bloques, antes)
+        for p in range(paso.total - 1, 0, -1):                 # las hojas en blanco que la persona agregó al final siguen ahí
+            if paso.hojas[p].renglones:
+                break
+            hojas.append([])
+        for p, ren in sueltos:                                 # encabezados y pies: siguen en su lugar, junto a su orilla
+            k = self.sep / antes[2]
+            for l in ren.letras():
+                if k != 1:
+                    l.trazos = [T.fijar(q) for q in T.transformar(l.trazos, k, centro=(ren.x, ren.base))]
+                E.mover_letra(l, self.izq - antes[0], 0)
+            ren.x += self.izq - antes[0]
+            rr = hojas[min(p, len(hojas) - 1)]
+            rr.insert(next((i for i, x in enumerate(rr) if x.base > ren.base), len(rr)), ren)
+        pag[:] = [E.Pagina(rr, paso.hojas[p].semilla if p < paso.total else W.semilla_de_pagina(self.escena.semilla, p + 1)) for p, rr in enumerate(hojas)]
+        for p in range(len(pag)):
+            self.m.tocadas.add(p)
+            self._sucia(p, (0, 0, self.escena.ancho, self.escena.alto))
+        self.m.tocadas.hasta(len(pag))
+        self.cursor = self._de_parrafo(cursor) or [0, 0, 0, 0]
+        ancla = self._de_parrafo(ancla)
+        self._acomodar_cursor()
+        z = self._terminar()
+        self.ancla = ancla
+        return z
+
+    def _bloques(self, paginas):
+        """Lo escrito, por párrafos: [([renglones], filas en blanco antes, salto de hoja)], y aparte lo que está fuera de los renglones."""
+        bloques, sueltos, previo = [], [], None
+        for p, pag in enumerate(paginas):
+            for ren in pag.renglones:
+                f = (ren.base - self.primera) / self.sep
+                if not -0.5 < f < self.F - 0.5:
+                    sueltos.append((p, ren))
+                    continue
+                if ren.sigue and bloques and ren.clase == "texto":
+                    bloques[-1][0].append((ren, f - round(f)))
+                else:
+                    salto = False
+                    if previo is None:
+                        blanco = f - self._alto(ren) + 1
+                    elif previo[0] == p:
+                        blanco = f - previo[1] - previo[2] - self._alto(ren)
+                    else:                                     # empezó en otra hoja: porque ya no cabía, o porque la persona quiso
+                        salto = previo[1] + previo[2] + self._alto(ren) + 0.7 < self.F - 1 or p - previo[0] > 1
+                        blanco = f - self._alto(ren) + 1 if salto else 0
+                    bloques.append(([(ren, f - round(f))], max(0, int(round(blanco))), (p - previo[0]) if salto else 0))
+                previo = (p, round(f), self._fondo(ren))
+        return bloques, sueltos
+
+    def _componer(self, bloques, antes):
+        """Reparte los párrafos en renglones y hojas de la medida nueva. Devuelve los renglones de cada hoja."""
+        hojas, fila, hondo = [[]], None, 0
+        # si el renglón mide lo mismo de largo, cada uno se queda con sus palabras: solo cambian de lugar
+        k = self.sep / antes[2]
+        iguales = abs(self.der - self.izq - antes[1] * k) < 0.5 and abs(self.escritor().espacio - antes[3][None] * k) < 1e-3
+        for cad, blanco, salto in bloques:
+            reparte = not iguales and cad[0][0].clase == "texto" and cad[0][0].cuerpo <= 2.5
+            nuevos = self._repartir(cad, antes) if reparte else [(self._recolocar(ren, antes), ren.base) for ren, _ in cad]
+            for k, (ren, base) in enumerate(nuevos):
+                alto = self._alto(ren)
+                if fila is None:
+                    n = float(alto - 1 + blanco)
+                elif salto and not k:
+                    n = float((self._hoja(fila) + salto) * self.F + alto - 1 + blanco)
+                else:
+                    n = fila + hondo + alto + (0 if k else blanco)
+                    if self._hoja(n) > self._hoja(fila):
+                        n = float(self._hoja(n) * self.F + (alto - 1 if ren.clase == "calculo" else 0))
+                h = self._hoja(n)
+                while h >= len(hojas):
+                    hojas.append([])
+                corrido = cad[k][1] if k < len(cad) else 0.0               # lo que la persona lo había subido o bajado
+                y = self.primera + (n - h * self.F + corrido) * self.sep
+                for l in ren.letras():
+                    E.mover_letra(l, 0, y - base)
+                ren.base = base + round((y - base) * 64) / 64
+                hojas[h].append(ren)
+                fila, hondo = n, self._fondo(ren)
+        return hojas
+
+    def _recolocar(self, ren, antes):
+        """Un cálculo, o un título muy grande: conserva su forma; si ya no cabe a lo ancho, se encoge lo necesario."""
+        k = self.sep / antes[2]
+        c = E.caja_renglon(ren)
+        x = self.izq + (ren.x - antes[0]) * k
+        if c is not None:
+            ancho, desde = (c[2] - c[0]) * k, x + (c[0] - ren.x) * k
+            if desde + ancho > self.der + 2:
+                x -= min(desde + ancho - self.der, max(0.0, desde - self.izq))
+                desde = x + (c[0] - ren.x) * k
+                if desde + ancho > self.der + 2:
+                    m = max(0.35, (self.der - desde) / ancho)
+                    k *= m
+                    for l in ren.letras():
+                        l.esc *= m
+        for l in ren.letras():
+            if abs(k - 1) > 1e-4:
+                l.trazos = [T.fijar(q) for q in T.transformar(l.trazos, k, centro=(ren.x, ren.base))]
+            E.mover_letra(l, x - ren.x, 0)
+        ren.x = x
+        return ren
+
+    def _repartir(self, cad, antes):
+        """Las palabras de un párrafo, en renglones del ancho nuevo: [(renglón, línea base sobre la que están sus letras)]."""
+        izq0, _, sep0, espacios = antes
+        k = self.sep / sep0
+        primero = cad[0][0]
+        base = primero.base
+
+        def sangria(i):                                       # un renglón que la persona movió a los lados sigue igual de separado de la orilla
+            d = (cad[i][0].x - izq0) * k if i < len(cad) else 0.0
+            return self.izq + float(np.clip(d, 20 - self.izq, 0.6 * (self.der - self.izq)))
+
+        # 1. todas en una sola fila: [palabra, dónde empieza, dónde termina, cuánto falta moverla a lo ancho y a lo alto, cuánto
+        #    asoma de la orilla si era la primera de su renglón]; las vacías son espacios de más
+        fila, fin, vacias, tip, esc = [], None, 0, None, 1.0
+        for ren, _ in cad:
+            c0, junta = None, bool(fila) and ren.sigue == PEGADO
+            for q in ren.palabras:
+                c = None
+                if q.letras:
+                    if abs(k - 1) > 1e-4:
+                        for l in q.letras:
+                            l.trazos = [T.fijar(t) for t in T.transformar(l.trazos, k, centro=(ren.x, ren.base))]
+                    c = E.caja_palabra(q)
+                if c is None:
+                    fila.append([q, None, None, 0.0, 0.0, 0.0])
+                    vacias += 1
+                    continue
+                nuevo = self.escritor(tip).espacio * ren.cuerpo * esc
+                if fin is None:
+                    a = self._espacio(ren) * vacias
+                elif junta and not vacias:
+                    a = fin + 0.12 * self.escritor(q.tip).cap * float(self.escritor(q.tip).a["espaciado"]) * ren.cuerpo * esc
+                elif c0 is None:                              # primera de su renglón: a un espacio de la última del anterior
+                    a = fin + nuevo * (vacias + 1)
+                else:                                         # dentro de un renglón se respeta el aire que tenían
+                    a = fin + (c[0] - c0) * nuevo / max(1e-3, espacios.get(tip, espacios[None]) * k * ren.cuerpo * esc)
+                fila.append([q, a, a + c[2] - c[0], a - c[0], base - ren.base, c[0] - ren.x if c0 is None and not vacias else 0.0])
+                if junta and not vacias:                      # el resto de una palabra que se había partido
+                    self._pegar_partes(fila)
+                junta, c0, fin, vacias, tip, esc = False, c[2], fila[-1][2], 0, q.tip, self.m._estilo(q)[0]
+
+        # 2. se llenan los renglones; cada palabra se mueve una sola vez
+        sale, act = [], E.Renglon("", [], base, sangria(0), primero.cuerpo, primero.clase, primero.dx, primero.dy, 0)
+        d, hay = act.x + next((v[5] for v in fila if v[1] is not None), 0.0), False
+
+        def otro(liga):
+            nonlocal act, hay
+            sale.append(act)
+            i = len(sale)
+            v = cad[i][0] if i < len(cad) else None
+            act, hay = E.Renglon("", [], base, sangria(i), primero.cuerpo, primero.clase, v.dx if v else 0.0, v.dy if v else 0.0, liga), False
+        for q, a, b, falta, dy, asoma in fila:
+            if a is None:
+                act.palabras.append(q)
+                continue
+            if b + d > self.der + 1 and (hay or (act.palabras and b - a <= self.der - self.izq)):
+                otro(1)
+                d = act.x + asoma - a
+            for l in q.letras:
+                E.mover_letra(l, falta + d, dy)
+            act.palabras.append(q)
+            while E.caja_palabra(q)[2] > self.der + 1:        # más larga que el renglón: se parte donde ya no cabe
+                xs = self._dentro(q)
+                i = max(1, sum(1 for x in xs[1:] if x <= self.der))
+                if i >= len(q.texto):
+                    break
+                act.palabras[-1], q = self._dividir(act, len(act.palabras) - 1, i)
+                otro(PEGADO)
+                c = E.caja_palabra(q)
+                for l in q.letras:
+                    E.mover_letra(l, act.x - c[0], 0)
+                act.palabras.append(q)
+            hay, d = True, E.caja_palabra(q)[2] - b
+        sale.append(act)
+        for ren in sale:
+            self._texto(ren)
+        return [(ren, base) for ren in sale]
+
+    def _pegar_partes(self, fila):
+        """Las dos últimas de la fila son pedazos de la misma palabra: se vuelven una."""
+        (p, a, _, f, dy, asoma), (q, _, _, f2, dy2, _) = fila[-2], fila[-1]
+        for l in p.letras:
+            E.mover_letra(l, f, dy)
+        for l in q.letras:
+            E.mover_letra(l, f2, dy2)
+        aux = E.Renglon("", [p, q], self.primera, a, 1.0)
+        aux.base = 0.0
+        self._unir(aux, 0)
+        c = E.caja_palabra(aux.palabras[0])
+        fila[-2:] = [[aux.palabras[0], c[0], c[2], 0.0, 0.0, asoma]]
+
+    def _en_parrafo(self, m):
+        """Un lugar del texto que no depende de cómo están repartidos los renglones: (qué párrafo, cuántos caracteres de él hay antes)."""
+        if m is None:
+            return None
+        k, cad = -1, []
+        for p, pag in enumerate(self.escena.paginas):
+            for r, ren in enumerate(pag.renglones):
+                if not -0.5 < (ren.base - self.primera) / self.sep < self.F - 0.5:
+                    if (p, r) == (m[0], m[1]):
+                        return "suelto", p, ren.base, m[2], m[3]
+                    continue
+                if not (ren.sigue and cad and ren.clase == "texto"):
+                    k, cad = k + 1, []
+                cad.append(ren)
+                if (p, r) == (m[0], m[1]):
+                    return k, self._cuenta(cad, ren, m)
+        return None
+
+    def _de_parrafo(self, v):
+        if v is None:
+            return None
+        if v[0] == "suelto":
+            p = min(v[1], len(self.escena.paginas) - 1)
+            r = next((i for i, x in enumerate(self._renglones(p)) if abs(x.base - v[2]) < 0.5), None)
+            return None if r is None else [p, r, v[3], v[4]]
+        k, cad = -1, []
+        for pag in self.escena.paginas:
+            for ren in pag.renglones:
+                if not -0.5 < (ren.base - self.primera) / self.sep < self.F - 0.5:
+                    continue
+                if not (ren.sigue and cad and ren.clase == "texto"):
+                    if k == v[0]:
+                        return self._cuenta_atras(cad, v[1])
+                    k, cad = k + 1, []
+                cad.append(ren)
+        return self._cuenta_atras(cad, v[1]) if k == v[0] else None
+
     # ------------------------------------------------------------------ varias órdenes de una vez
     def hacer(self, ordenes) -> dict:
         """Lo que se tecleó mientras se pintaba lo anterior: se aplica todo y se devuelve una sola zona por hoja."""
@@ -1475,6 +1759,9 @@ class Teclado:
 
     def _o_regenerar(self, todo=False):
         return self.regenerar(bool(todo))
+
+    def _o_hoja(self, d):
+        return self.cambiar_hoja(d)
 
     def _o_deshacer(self):
         return self.saltar(True)

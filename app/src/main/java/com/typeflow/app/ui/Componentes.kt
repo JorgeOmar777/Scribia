@@ -210,10 +210,17 @@ internal fun EstadoGuardado(e: Guardado, indice: Int, total: Int, cosa: String) 
     val color by animateColorAsState(when { e == Guardado.Falla -> Tf.c.goma; tarda -> Tf.c.lapiz; else -> Tf.c.verde }, tween(180), label = "punto")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.graphicsLayer { scaleX = 1f + k * 0.4f; scaleY = 1f + k * 0.4f }.size(6.dp).clip(CircleShape).background(color))
-        Text(
-            when { e == Guardado.Falla -> "Sin guardar"; tarda -> "Guardando"; else -> "Guardado" } + if (total > 1) ", $cosa ${indice + 1} de $total" else "",
-            style = Tf.t.pie, color = if (e == Guardado.Falla) Tf.c.goma else Tf.c.suave, maxLines = 1, modifier = Modifier.padding(start = 6.dp).testTag("estado_guardado")
-        )
+        val tono = if (e == Guardado.Falla) Tf.c.goma else Tf.c.suave
+        // en una barra angosta el número de hoja se ve completo o no se ve
+        androidx.compose.ui.layout.Layout({
+            Text(when { e == Guardado.Falla -> "Sin guardar"; tarda -> "Guardando"; else -> "Guardado" }, style = Tf.t.pie, color = tono, maxLines = 1, modifier = Modifier.testTag("estado_guardado"))
+            if (total > 1) Text(", $cosa ${indice + 1} de $total", style = Tf.t.pie, color = tono, maxLines = 1)
+        }, Modifier.padding(start = 6.dp)) { piezas, caben ->
+            val libre = caben.copy(minWidth = 0, minHeight = 0)
+            val estado = piezas[0].measure(libre)
+            val lugar = piezas.getOrNull(1)?.takeIf { it.maxIntrinsicWidth(estado.height) <= caben.maxWidth - estado.width }?.measure(libre)
+            layout(estado.width + (lugar?.width ?: 0), estado.height) { estado.place(0, 0); lugar?.place(estado.width, 0) }
+        }
     }
 }
 
