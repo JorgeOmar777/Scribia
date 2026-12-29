@@ -232,9 +232,11 @@ private fun Teclas(s: SesionEditor, glifos: Map<String, Glifo>, nombreLetra: Str
     val glifosAhora by rememberUpdatedState(glifos)
 
     fun escribir(ch: String) {
+        // se pregunta a la sesión en este momento: el gesto que llama aquí se creó con el teclado y un valor suelto se le quedaría viejo
+        val empezaba = e.frase ?: (s.escritura?.frase == true)
         s.teclear("escribir", ch)
         val u = ch.last()
-        e.frase = when { u == '\n' -> true; u.isWhitespace() -> e.cierra || (e.frase ?: frase); else -> false }
+        e.frase = when { u == '\n' -> true; u.isWhitespace() -> e.cierra || empezaba; else -> false }
         if (!u.isWhitespace()) e.cierra = u in ".!?…" || (e.cierra && u in "\"»)")
         if (u == '\n') e.cierra = false
         e.una = null; e.acento = ""

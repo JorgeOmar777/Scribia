@@ -60,7 +60,7 @@ internal fun PantallaAjustes() {
         if (uri != null) n.alcance.launch {
             avisar("Recuperando la copia…")
             runCatching { n.respaldo.recuperar(uri) }
-                .onSuccess { r -> avisar(if (r.vacio) "Todo lo de esa copia ya estaba aquí" else "Se agregaron ${r.tipografias} tipografías, ${r.fondos} hojas, ${r.trabajos} trabajos y ${r.escaneos} escaneos") }
+                .onSuccess { r -> avisar(if (r.vacio) "Todo lo de esa copia ya estaba aquí" else loQueVolvio(r)) }
                 .onFailure { avisar(if (it is IllegalArgumentException) it.message.orEmpty() else mensajeDe(it, "No se pudo leer ese archivo.")) }
         }
     }
@@ -87,12 +87,12 @@ internal fun PantallaAjustes() {
                 Raya()
                 Fila("Papelera", { nav.ir(Pantalla.Papelera) }, icono = Iconos.Eliminar, detalle = "Lo que eliminaste en los últimos ${com.typeflow.app.datos.Biblioteca.DIAS} días")
                 Raya()
-                Fila("Guardar una copia", { guardar.launch("TypeFlow copia ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip") }, icono = Iconos.Descargar, detalle = "Letras, hojas, trabajos e historial en un archivo")
+                Fila("Guardar una copia", { guardar.launch("TypeFlow copia ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip") }, icono = Iconos.Descargar, detalle = "Letras, hojas, trabajos, grabaciones e historial en un archivo")
                 Raya()
                 Fila("Recuperar una copia", { recuperar.launch(arrayOf("application/zip", "application/octet-stream")) }, icono = Iconos.Reiniciar, detalle = "Agrega lo que falte sin borrar lo que ya tienes")
             }
             Text(
-                "Tus letras, fondos y trabajos viven solo en este teléfono. Lo único que sale a internet es la parte de la foto que mandas leer al escanear, y no se guarda.",
+                "Tus letras, trabajos, notas y grabaciones viven solo en este teléfono. De lo tuyo, lo único que sale a Internet es la parte de la foto que mandas leer al escanear, y no se guarda.",
                 style = Tf.t.nota, color = Tf.c.suave, modifier = Modifier.padding(top = 10.dp)
             )
             Seccion("Acerca de", Modifier.padding(top = 20.dp, bottom = 6.dp))
@@ -125,4 +125,10 @@ internal fun PantallaLicencias() {
             }
         }
     }
+}
+
+private fun loQueVolvio(r: com.typeflow.app.datos.Respaldo.Resumen): String {
+    val l = listOf(Triple(r.tipografias, "tipografía", "tipografías"), Triple(r.fondos, "hoja", "hojas"), Triple(r.trabajos, "trabajo", "trabajos"), Triple(r.audios, "grabación", "grabaciones"), Triple(r.escaneos, "escaneo", "escaneos"))
+        .filter { it.first > 0 }.map { (n, uno, varios) -> "$n ${if (n == 1) uno else varios}" }
+    return "Recuperado: " + if (l.size < 2) l.joinToString() else l.dropLast(1).joinToString() + " y " + l.last()
 }

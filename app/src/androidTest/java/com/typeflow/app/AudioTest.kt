@@ -178,6 +178,12 @@ class AudioTest {
         regla.runOnIdle { nucleo.reproductor.irA(2000) }
         regla.pulsar(hasContentDescription("Reproducir"))
         regla.esperar("sigue desde ahí") { nucleo.reproductor.estado.value.ms in 2100..3600 }
+        // detener se calla y vuelve al principio
+        regla.pulsar(hasContentDescription("Detener y volver al principio"))
+        regla.esperar("detenida") { nucleo.reproductor.estado.value.let { !it.suena && it.ms == 0L } }
+        regla.runOnIdle { nucleo.reproductor.irA(2000) }
+        regla.pulsar(hasContentDescription("Reproducir"))
+        regla.esperar("otra vez desde ahí") { nucleo.reproductor.estado.value.ms in 2100..3600 }
         regla.runOnIdle { nucleo.reproductor.velocidad(1.5f) }
         regla.esperar("termina y regresa al principio") { nucleo.reproductor.estado.value.let { !it.suena && it.ms == 0L } }
         regla.runOnIdle { nucleo.reproductor.velocidad(1f); nucleo.reproductor.soltar() }

@@ -108,6 +108,8 @@ internal class Reproductor(private val contexto: Context, private val alcance: C
         _estado.update { it.copy(ms = x) }
     }
     fun saltar(d: Long) = irA(_estado.value.ms + d)
+    /** Se calla y vuelve al principio; pausar, en cambio, se queda donde va. */
+    fun detener() { pausar(); irA(0) }
     fun velocidad(v: Float) { _estado.update { it.copy(velocidad = v) }; if (_estado.value.suena) runCatching { p?.let { it.playbackParams = it.playbackParams.setSpeed(v) } } }
     fun volumen(v: Float) { _estado.update { it.copy(volumen = v) }; runCatching { p?.setVolume(v, v) } }
 

@@ -249,7 +249,8 @@ private fun Cuaderno(s: SesionNota) {
     }
     fun abrirTexto(l: Letrero) { panel = null; texto = l; valor = TextFieldValue(l.texto, TextRange(l.texto.length)); if (l.id != 0L) lienzo?.lamina?.ocultar(setOf(l.id)); s.elegir(emptySet()) }
     fun textoNuevo(x: Float, y: Float) {
-        val p = hoja.papel
+        // la hoja de ahora: el lienzo guarda esta función desde que se creó, y desde entonces pudo cambiar el papel
+        val p = (s.hoja ?: return).papel
         val oscuro = Pintor.oscuro(p.color)
         val alto = 42f * 1.4f
         val ancho = (p.ancho - x - 40f).coerceIn(260f, 760f)

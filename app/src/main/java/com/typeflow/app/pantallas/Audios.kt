@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,6 +75,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -267,7 +269,13 @@ internal fun ReproductorCompleto(a: Audio, modifier: Modifier = Modifier, onIr: 
     val c = Tf.c
     Column(modifier) {
         OndaDeAudio(a, if (total > 0) ms / total.toFloat() else 0f, { f -> if (aqui) n.reproductor.irA((f * total).toLong()) else n.reproductor.tocar(a, (f * total).toLong()); onIr() }, Modifier.fillMaxWidth().height(58.dp).testTag("onda"))
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(reloj(ms), style = Tf.t.nota, color = c.texto, modifier = Modifier.weight(1f).testTag("tiempo_oido")); Text(reloj(total), style = Tf.t.nota, color = c.suave) }
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(reloj(ms), style = Tf.t.nota, color = c.texto, modifier = Modifier.weight(1f).testTag("tiempo_oido"))
+            AnimatedVisibility(aqui && ms > 0, enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {
+                Icon(Iconos.Parar, "Detener y volver al principio", Modifier.clip(CircleShape).clickable(role = Role.Button) { n.reproductor.detener() }.padding(9.dp).size(20.dp), tint = c.suave)
+            }
+            Text(reloj(total), style = Tf.t.nota, color = c.suave, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             var velocidades by remember { mutableStateOf(false) }
             Box(Modifier.width(56.dp)) {

@@ -87,6 +87,8 @@ class TecladoTest {
         regla.pausa(150)
     }
     private fun esperarTeclado() { regla.esperar("teclado abierto") { regla.onAllNodesWithTag("tecla_a").fetchSemanticsNodes().isNotEmpty() && regla.runOnIdle { vista().cursor != null } }; regla.pausa(500) }
+    /** «Listo» guarda, cierra el editor y regresa a la pantalla desde la que se abrió. */
+    private fun terminar() { pulsar("Listo"); regla.esperar("se cierra el editor") { regla.runOnIdle { regla.activity.navegador.actual.pantalla != Pantalla.Editor } }; regla.pausa(400) }
     private fun papelera() = runBlocking { nucleo.biblioteca.papelera.first() }.filterIsInstance<Biblioteca.Eliminado.DeTrabajo>().map { it.t }
     private fun ultimo() = runBlocking { nucleo.trabajos.todos.first() }.filter { it.tipo != Tipo.NOTA }.maxByOrNull { it.id }!!
     private fun negro(f: File, q: FloatArray): Int { val b = BitmapFactory.decodeFile(f.path); var n = 0; for (y in q[1].toInt()..q[5].toInt()) for (x in q[0].toInt()..q[2].toInt()) if (Color.green(b.getPixel(x.coerceIn(0, b.width - 1), y.coerceIn(0, b.height - 1))) < 110) n++; return n }
@@ -162,8 +164,7 @@ class TecladoTest {
         regla.onNodeWithTag("tecla_espacio").performTouchInput { down(center); for (i in 1..12) moveBy(Offset(-14f * density, 0f), 16); up() }
         regla.esperar("cursor deslizado") { regla.runOnIdle { vista().cursor!!.let { c -> abs(c[0] - c1[0]) + abs(c[1] - c1[1]) > 20 } } }
         assertEquals("mover el cursor no escribe nada", con, texto())
-        pulsar("Listo")
-        regla.esperar("documento") { hay("Exportar") }
+        terminar()
     }
 
     @Test
@@ -172,6 +173,7 @@ class TecladoTest {
         ir(Pantalla.Editor, t.id.toString(), AlAbrir.TECLADO)
         esperarTeclado()
         val antes = texto()
+        val altoAntes = palabra("Jorge.").let { it[5] - it[1] }
         val tinta = { p: String -> renglones().flatMap { r -> r.getJSONArray("p").let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }.first { it.getString("t") == p }.getJSONArray("l").getJSONObject(0).getString("t") }
         pulsarIcono("Seleccionar"); pulsar("Todo el documento")
         regla.esperar("todo elegido") { regla.runOnIdle { vista().seleccion.size >= 2 } }
@@ -198,10 +200,9 @@ class TecladoTest {
         regla.esperar("copiado") { regla.runOnIdle { (contexto.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.text?.contains("Jorge") == true } }
         // todo se deshace, paso por paso
         repeat(5) { pulsarIcono("Deshacer") }
-        regla.esperar("como estaba") { tinta("Jorge.") != "tinta:azul" && abs(palabra("Jorge.").let { it[5] - it[1] } - alto) < alto * 0.12f }
+        regla.esperar("como estaba") { tinta("Jorge.") != "tinta:azul" && abs(palabra("Jorge.").let { it[5] - it[1] } - altoAntes) < 1f }
         esperarTexto(antes)
-        pulsar("Listo")
-        regla.esperar("documento") { hay("Exportar") }
+        terminar()
     }
 
     @Test
@@ -370,14 +371,13 @@ class TecladoTest {
         regla.esperar("rehecho") { ancho() == 1100 }
         teclear(" fin")
         regla.esperar("sigue") { junto().endsWith("corto. fin") }
-        pulsar("Listo")
-        regla.esperar("documento") { hay("Exportar") }
+        terminar()
         regla.esperar("guardado", 60) { runBlocking { nucleo.trabajos.uno(t.id) }!!.texto.endsWith("fin") }
         val v = runBlocking { nucleo.trabajos.uno(t.id) }!!
-        val b = BitmapFactory.decodeFile(nucleo.trabajos.paginas(v)[0].path)
-        assertEquals("1100 x 1700", "${b.width} x ${b.height}")
+        regla.esperar("la página guardada ya mide lo nuevo", 60) { BitmapFactory.decodeFile(nucleo.trabajos.paginas(v)[0].path).let { it.width == 1100 && it.height == 1700 } }
         assertEquals("para regenerar se parte de lo mismo", "Media carta", nucleo.trabajos.estiloDe(v).papel)
-        regla.captura("92d_documento_media_carta", 900)
+        ir(Pantalla.Documento, t.id.toString())
+        regla.captura("92d_documento_media_carta", 1200)
     }
 
     @Test
@@ -397,16 +397,14 @@ class TecladoTest {
         assertEquals(ini, texto().replace("\n", " "))
         regla.captura("92e_teclado_foto", 900)
         // el documento se queda con su propia copia de la foto: borrar el fondo no lo afecta
-        pulsar("Listo")
-        regla.esperar("documento") { hay("Exportar") }
+        terminar()
         regla.esperar("guardado", 60) { runBlocking { nucleo.trabajos.uno(t.id) }!!.fondo == propia.nombre }
         runBlocking { nucleo.fondos.eliminar(propia.id) }
         ir(Pantalla.Editor, t.id.toString(), AlAbrir.TECLADO)
         esperarTeclado()
         assertEquals(900, estadoDelMotor().getInt("ancho"))
         assertEquals(ini, texto().replace("\n", " "))
-        pulsar("Listo")
-        regla.esperar("documento") { hay("Exportar") }
+        terminar()
     }
 
     /** Lo último de esta clase: algo escrito y guardado a la carrera, sin que se alcanzaran a pintar las páginas. DespuesDeCerrarTest lo busca. */

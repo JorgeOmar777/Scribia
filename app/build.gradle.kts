@@ -26,8 +26,8 @@ android {
         applicationId = "com.typeflow.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.0.0-prueba"
+        versionCode = 21
+        versionName = "2.0.0-prueba"
         buildConfigField("String", "TYPEFLOW_WORKER_URL", "\"$escapedWorkerUrl\"")
         ndk { abiFilters += typeflowAbi.split(",").map { it.trim() } }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
