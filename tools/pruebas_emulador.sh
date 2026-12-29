@@ -6,15 +6,34 @@ set -uo pipefail
 PKG=com.typeflow.app
 APK=app/build/outputs/apk
 CORREDOR=$PKG.test/androidx.test.runner.AndroidJUnitRunner
-rm -rf capturas salida.txt; mkdir -p capturas
+rm -rf capturas salida.txt registro.txt; mkdir -p capturas; touch registro.txt
 
 espera_arranque() {
-  adb wait-for-device
-  for _ in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+  timeout 300 adb wait-for-device
+  for _ in $(seq 1 90); do [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
   sleep 4
-  adb shell input keyevent 82 || true
+  timeout 20 adb shell input keyevent 82 || true
 }
-correr() { echo "== $*" | tee -a salida.txt; adb shell am instrument -w -r "$@" $CORREDOR | tr -d '\r' >> salida.txt; }
+# si el emulador deja de responder se enciende otra vez con los mismos datos: una caída suya no debe dejar todo colgado
+revivir() {
+  timeout 20 adb shell true >/dev/null 2>&1 && return 0
+  echo "!! el emulador dejó de responder; se enciende otra vez" | tee -a salida.txt
+  timeout 20 adb reconnect offline >/dev/null 2>&1; sleep 6
+  timeout 20 adb shell true >/dev/null 2>&1 && return 0
+  [ -x "${ANDROID_HOME:-}/emulator/emulator" ] || return 1
+  pkill -f qemu-system || true; sleep 4
+  nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene > emulador.txt 2>&1 &
+  espera_arranque
+}
+registro() { timeout 60 adb logcat -d -v brief 2>/dev/null | grep -E "Typeflow|AndroidRuntime|FATAL|python.stderr|DEBUG|lowmemorykiller" >> registro.txt || true; timeout 20 adb logcat -c || true; }
+correr() {
+  revivir
+  echo "== $(date +%T) $*" | tee -a salida.txt
+  timeout -k 10 "${TOPE:-1500}" adb shell am instrument -w -r "$@" $CORREDOR | tr -d '\r' >> salida.txt || echo "!! se cortó: $*" | tee -a salida.txt
+  registro
+  traer
+}
+traer() { timeout 120 adb exec-out run-as $PKG tar -cf - files/capturas 2>/dev/null | tar -xf - -C capturas --strip-components=2 2>/dev/null || true; }
 
 espera_arranque
 adb uninstall $PKG >/dev/null 2>&1 || true
@@ -26,30 +45,29 @@ adb logcat -c
 
 correr -e class $PKG.RecorridoTest -e gemini "${GEMINI:-no}"
 correr -e class $PKG.BibliotecaEnPantallaTest
+correr -e class $PKG.TecladoTest
 correr -e class $PKG.NotasTest
 # con VOZ=carpeta (voz.wav y voz.txt) también se baja el paquete de español y se transcribe una voz de verdad
-if [ -n "${VOZ:-}" ]; then adb shell mkdir -p /data/local/tmp/voz; adb push "$VOZ/voz.wav" "$VOZ/voz.txt" /data/local/tmp/voz/ >/dev/null; adb shell chmod 755 /data/local/tmp/voz; adb shell chmod 644 /data/local/tmp/voz/voz.wav /data/local/tmp/voz/voz.txt; fi
+if [ -n "${VOZ:-}" ]; then timeout 30 adb shell mkdir -p /data/local/tmp/voz; timeout 60 adb push "$VOZ/voz.wav" "$VOZ/voz.txt" /data/local/tmp/voz/ >/dev/null; timeout 30 adb shell chmod 755 /data/local/tmp/voz; timeout 30 adb shell chmod 644 /data/local/tmp/voz/voz.wav /data/local/tmp/voz/voz.txt; fi
 correr -e class $PKG.AudioTest ${VOZ:+-e voz /data/local/tmp/voz}
-adb logcat -d -v brief | grep -E "Typeflow|AndroidRuntime|FATAL|python.stderr" > registro.txt || true
 
 # matar la app de golpe y reiniciar el teléfono: lo guardado tiene que seguir ahí
-adb shell am force-stop $PKG
-adb reboot
+timeout 20 adb shell am force-stop $PKG
+timeout 30 adb reboot
+sleep 5
 espera_arranque
 correr -e class $PKG.DespuesDeCerrarTest
 
 # las mismas pantallas en oscuro, en un teléfono chico y en una tableta
-adb shell cmd uimode night yes
+timeout 30 adb shell cmd uimode night yes
 correr -e class $PKG.PantallasTest -e prefijo oscuro_
-adb shell cmd uimode night no
-adb shell wm size 720x1280; adb shell wm density 320
+timeout 30 adb shell cmd uimode night no
+timeout 30 adb shell wm size 720x1280; timeout 30 adb shell wm density 320
 correr -e class $PKG.PantallasTest -e prefijo chico_
-adb shell wm size 2560x1600; adb shell wm density 240
+timeout 30 adb shell wm size 2560x1600; timeout 30 adb shell wm density 240
 correr -e class $PKG.PantallasTest -e prefijo tableta_
-adb shell wm size reset; adb shell wm density reset
+timeout 30 adb shell wm size reset; timeout 30 adb shell wm density reset
 
-adb logcat -d -v brief | grep -E "Typeflow|AndroidRuntime|FATAL|python.stderr" >> registro.txt || true
-adb exec-out run-as $PKG tar -cf - files/capturas 2>/dev/null | tar -xf - -C capturas --strip-components=2 || true
 ls capturas | wc -l
 
 grep -E "^(OK|Tests run|FAILURES|INSTRUMENTATION_RESULT: shortMsg|There w)" salida.txt

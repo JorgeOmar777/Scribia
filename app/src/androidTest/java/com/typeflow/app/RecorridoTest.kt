@@ -114,7 +114,7 @@ class RecorridoTest {
         regla.esperar("documento", 90) { hay("Exportar") && hay("Editar") }
         captura("04_documento", 900)
         val t = runBlocking { nucleo.trabajos.todos.first() }.first()
-        assertEquals("Tarea de biología", t.titulo); assertEquals(Tipo.TEXTO, t.tipo); assertEquals("Ian", t.tipografia)
+        assertEquals("Tarea de biología", t.titulo); assertEquals(Tipo.TEXTO, t.tipo); assertEquals("Compacta", t.tipografia)
         assertTrue(nucleo.trabajos.paginas(t).all { it.length() > 50_000 })
         // al volver a abrir «Nuevo texto» no aparece nada de lo anterior
         ir(Pantalla.Inicio)
@@ -205,7 +205,7 @@ class RecorridoTest {
         regla.esperar("guardado", 60) { runBlocking { nucleo.trabajos.uno(t.id) }!!.ediciones == 1 }
         val v = runBlocking { nucleo.trabajos.uno(t.id) }!!
         assertTrue(v.texto.contains("neurona") && v.texto.contains("Preguntar en clase"))
-        assertEquals("la tipografía del trabajo no cambia", "Ian", v.tipografia)
+        assertEquals("la tipografía del trabajo no cambia", "Compacta", v.tipografia)
         assertFalse(antes.contentEquals(File(nucleo.trabajos.carpeta(t), "pagina_1.jpg").readBytes()))
     }
 
@@ -213,12 +213,13 @@ class RecorridoTest {
     @Test
     fun b1_moldeSeDibujaEnPantalla() {
         ir(Pantalla.Tipografias)
-        regla.onNodeWithText("Todavía no hay ninguna. Dibuja tus letras y la app escribirá con ellas.").assertIsDisplayed()
+        regla.onNodeWithText("Todavía no hay ninguna. Toma fotos de tu letra o dibújala aquí, y la app escribirá con ella.").assertIsDisplayed()
         captura("20_tipografias_vacias")
         ir(Pantalla.NuevaTipografia)
         captura("21_crear_tipografia")
         regla.onNodeWithTag("nombre").performTextInput("Mi molde")
-        pulsar("Crear y empezar a dibujar")
+        pulsar("Dibujándola aquí")
+        pulsarBoton("crear")
         regla.esperar("primera letra") { hay("Letra a") }
         captura("22_practicar_a", 900)
         val p = nucleo.tipografias.todas.value.single()
@@ -247,16 +248,15 @@ class RecorridoTest {
     }
 
     @Test
-    fun b2_molde260MuestrasYDocumento() {
+    fun b2_moldeCompletoYDocumento() {
         val p = nucleo.tipografias.todas.value.first { it.nombre == "Mi molde" }
         practicarTodo(p.id, Perfil.MOLDE, Mano(11)) { it.obligatorio }
-        practicarTodo(p.id, Perfil.MOLDE, Mano(12)) { it.clave == "acute" || it.clave == "tilde" || it.clave == "period" || it.clave == "comma" }
         val lleno = nucleo.tipografias.buscar(p.id)!!
-        assertEquals(260 to 260, lleno.obligatorias)
+        assertEquals("52 letras, 10 números y 10 signos con 5 variantes", 360 to 360, lleno.obligatorias)
         ir(Pantalla.Perfil, p.id)
-        regla.esperar("perfil") { hay("260 de 260") }
+        regla.esperar("perfil") { hay("360 de 360") }
         captura("25_perfil_molde_completo", 1500)
-        pulsar("Usar")
+        pulsar("Escribir con esta letra")
         assertEquals(RefTipografia(true, p.id), nucleo.ajustes.estilo.value.tipografia)
         val (t, avisos) = generar(Tipo.TEXTO, "El murciélago voló sobre la montaña. Mañana iré con Quique, Xavier y Wendy a jugar básquet, después haré la tarea.", nucleo.ajustes.estilo.value.copy(tinta = "grafito:2B"))
         assertTrue("todo sale con la letra propia: $avisos", avisos.prestados.isEmpty() && avisos.faltan.isEmpty() && avisos.modelo.isEmpty())

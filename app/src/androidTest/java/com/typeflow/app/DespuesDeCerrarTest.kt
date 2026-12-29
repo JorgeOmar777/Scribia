@@ -29,7 +29,7 @@ class DespuesDeCerrarTest {
     fun siguenLasTipografiasConSusMuestras() {
         val t = nucleo.tipografias.todas.value.associateBy { it.nombre }
         assertEquals(setOf("Mi molde", "Mi cursiva"), t.keys)
-        assertEquals(260 to 260, t.getValue("Mi molde").obligatorias)
+        assertEquals(360 to 360, t.getValue("Mi molde").obligatorias)
         assertEquals(Perfil.CURSIVA, t.getValue("Mi cursiva").estilo)
         val m = runBlocking { nucleo.tipografias.muestras(t.getValue("Mi molde").id, "upper_Q") }
         assertEquals(5, m.size)

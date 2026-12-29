@@ -153,8 +153,10 @@ internal suspend fun modeloDe(e: Ejercicio): List<Trazo> {
 
 /** Llena una tipografía por el mismo camino que la pantalla de práctica: una muestra a la vez. */
 internal fun practicarTodo(id: String, estilo: String, mano: Mano, cuales: (Ejercicio) -> Boolean = { true }) = runBlocking {
-    val ya = nucleo.tipografias.buscar(id)!!.conteos
-    for (e in Practica.grupos(estilo).flatMap { it.ejercicios }.filter(cuales)) {
+    val p = nucleo.tipografias.buscar(id)!!
+    check(p.estilo == estilo)
+    val ya = p.conteos
+    for (e in Practica.grupos(p).flatMap { it.ejercicios }.filter(cuales)) {
         val m = modeloDe(e)
         check(m.isNotEmpty()) { "Sin modelo para ${e.clave}" }
         for (i in (ya[e.clave] ?: 0) until e.muestras) nucleo.tipografias.guardar(id, e.clave, i, Muestra("p$i", mano.copia(m), e.posiciones[i], if (e.esTexto) e.signo else "", false, 1L))

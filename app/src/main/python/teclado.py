@@ -22,6 +22,7 @@ import tinta as I
 import trazos as T
 
 JUNTAS = 1.6                  # segundos entre teclas para que cuenten como un solo paso al deshacer
+LARGO = 24                    # desde cuántos caracteres un texto se pega entero en vez de letra por letra
 PEGADO = E.PEGADO
 
 
@@ -478,6 +479,9 @@ class Teclado:
         self._empezar("escribir" if len(texto) == 1 and not self.ancla else None)
         if self.ancla:
             self._quitar_rango()
+        if len(texto) >= LARGO:
+            self._pegar(texto.replace("\u00a0", " "))
+            return self._terminar(corta=True)
         for ch in texto:
             if ch == "\n":
                 self._salto()
@@ -707,6 +711,84 @@ class Teclado:
         self._crecer(nuevo, 1)
         self._reacomodar(nuevo)
         self._reacomodar(ren)
+
+    def _pegar(self, texto):
+        """Un texto largo de una vez: se forma palabra por palabra, llenando renglones, y lo que ya estaba se recorre una sola vez."""
+        ren, w, i = self._ren(), self.cursor[2], self.cursor[3]
+        p, r = self._donde(ren)
+        self._ver(ren)
+        antes, resto = self._alto(ren), []
+        if ren.palabras:
+            izq, der = self._dividir(ren, w, i)
+            resto = [der] + ren.palabras[w + 1:]
+            ren.palabras[w:] = [izq]
+        f = fila = p * self.F + (ren.base - self.primera) / self.sep
+        alto = max(1, int(np.ceil(0.72 * self.tam * ren.cuerpo - 0.05)))
+        nuevos, act = [], ren
+        for k, parrafo in enumerate(texto.split("\n")):
+            for j, pal in enumerate(parrafo.split(" ")):
+                x = self._inicio(act, len(act.palabras)) if j or not k else self.izq
+                q = self._palabra_nueva(act, pal, x)
+                c = E.caja_palabra(q)
+                pegada = not k and not j                              # la primera va pegada a lo que había antes del cursor
+                cabe = pegada or c is None or c[2] <= self.der or not act.letras()
+                if not cabe or (k and not j):
+                    n = fila + alto
+                    if self._hoja(n) > self._hoja(fila):
+                        n = float(self._hoja(n) * self.F)
+                    fila = n
+                    act = E.Renglon("", [], self.primera + (n - self._hoja(n) * self.F) * self.sep, self.izq, ren.cuerpo, sigue=int(not cabe))
+                    nuevos.append((self._hoja(n), act))
+                    q = self._palabra_nueva(act, pal, self.izq)
+                act.palabras.append(q)
+                if pegada and len(ren.palabras) > 1:
+                    self._unir(ren, len(ren.palabras) - 2)
+        if nuevos:
+            self._empujar(p, r + 1, fila, f)
+            for h, x in nuevos:
+                while h >= len(self.escena.paginas):
+                    self._agregar_hoja()
+                self._tocar(h)
+                self._acomodar(h, x, x.base)
+                self._texto(x)
+        w, i = len(act.palabras) - 1, len(act.palabras[-1].texto) if act.palabras else 0
+        if resto:                                                    # lo que seguía continúa pegado a lo último
+            for q in resto:
+                for l in q.letras:
+                    E.mover_letra(l, 0, act.base - ren.base)
+            act.palabras += resto
+            self._arrimar(act, w + 1)
+            self._unir(act, w)
+        for _, x in [(p, ren)] + nuevos:
+            self._texto(x)
+            self._ver(x)
+        self.cursor = [*self._donde(act), max(0, w), i]
+        self._crecer(ren, antes)
+        self._reacomodar(act)
+        if act is not ren:
+            self._reacomodar(ren)
+
+    def _palabra_nueva(self, ren, texto, x):
+        """Una palabra completa con lo que esté elegido para escribir."""
+        e = self.escritor(self.tip)
+        pal = E.Palabra(texto, tip=self.tip)
+        if not texto:
+            return pal
+        if e.cursiva is not None and any(W._es_letra_cursiva(c) for c in texto):
+            aux = E.Renglon("", [pal], ren.base, x, ren.cuerpo)
+            pal.texto = ""
+            self._reformar(aux, 0, texto)
+            for l in pal.letras:
+                l.tinta = self.tinta
+            return pal
+        pz = Ed._escalar_pieza(e.palabra(texto), ren.cuerpo * self.tam)
+        if pz.partes:
+            pal.letras = e.colocar(pz, x, ren.base, self._onda(ren)).letras
+            d = x - E.caja_palabra(pal)[0]
+            for l in pal.letras:
+                E.mover_letra(l, d, 0)
+                l.esc, l.tinta = self.tam, self.tinta
+        return pal
 
     def _colgar(self, ren, palabras, base):
         """Pone palabras que estaban sobre otra línea base al principio de un renglón, con los espacios que tenían entre sí."""
