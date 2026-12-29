@@ -125,6 +125,7 @@ La APK de prueba se genera en `app/build/outputs/apk/debug/app-debug.apk`.
 - El Worker no guarda imágenes ni transcripciones; procesa la petición y devuelve el texto.
 - La parte marcada de la fotografía se transmite a Google para su transcripción y no se guarda en el teléfono; solo queda el texto, en Escaneos recientes.
 - Las letras, hojas, trabajos, notas, grabaciones y transcripciones no salen del teléfono. Las fotos para crear una tipografía se leen ahí mismo y no se guardan: solo quedan los trazos.
+- Si la persona tiene activada la copia de seguridad de Android, el sistema guarda en su cuenta de Google las tipografías, los símbolos, las hojas propias y los ajustes, para que no se pierdan al cambiar de teléfono. Documentos, notas y grabaciones no entran en ella (`res/xml/respaldo.xml`).
 - La app solo graba cuando la persona lo pide, y mientras el micrófono está abierto se ve en todas las pantallas y en una notificación.
 - El paquete de voz se baja de Hugging Face, y el de escritura a mano, de Google, solo después de aceptarlo. Con ellos no se envía nada de lo que escribes o grabas. ML Kit puede mandar a Google datos de uso y diagnóstico de la biblioteca, sin contenido: https://developers.google.com/ml-kit/terms
 - El endpoint del Worker es público y su límite por IP es aproximado. Antes de distribuir una aplicación con cuota compartida, añade autenticación, controles de uso por persona y supervisión de cuotas.

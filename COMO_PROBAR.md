@@ -48,11 +48,11 @@ Inicio → Free Notes → Nueva nota.
 | --- | --- | --- |
 | Papel | ⋮ → Papel y tamaño. | Rayas, cuadros, puntos, color, tamaño, orientación, márgenes y separación cambian al momento, en esta hoja o en todas. |
 | Escribir y borrar | Lápiz, resaltador y goma. Con dos dedos se acerca y se recorre. | La goma borra trazos completos o solo lo que toca. |
-| Elegir y mover | El lazo: rodea varias cosas. | Se mueven, giran y cambian de tamaño juntas; se copian, agrupan, alinean o pasan al frente o a otra capa. |
+| Elegir y mover | El lazo: rodea varias cosas. | Se mueven, giran y cambian de tamaño juntas; se copian, agrupan, pasan al frente o a otra capa. «Alinear y repartir» las pone a la par y ajusta la separación entre ellas. |
 | Insertar | Botón +. | Imagen, foto, figura, línea, flecha, conector, texto, plantilla o grabación. El conector sigue unido cuando mueves la figura. |
 | Figuras inteligentes | Dibuja un círculo, un rectángulo, una línea o una flecha. | Ofrece cambiarlo; si no lo aceptas se queda tu trazo. Se apaga en ⋮ → Guías y ajustes. |
 | Regla, guías y cuadrícula | ⋮ → Guías y ajustes. | Cada ayuda se prende y se apaga; al mover objetos aparecen líneas cuando quedan a la par. |
-| Plantillas | ⋮ → Plantillas. | Trece incluidas. «Guardar esta hoja como plantilla» crea las tuyas. |
+| Plantillas | ⋮ → Plantillas. | Catorce incluidas; «Clase grabada» tiene lugar para la grabación y el minuto de cada idea. «Guardar esta hoja como plantilla» crea las tuyas. |
 | Capas | ⋮ → Capas. | Se ordenan, ocultan, bloquean y renombran; lo bloqueado no se mueve ni se borra. |
 | Pasar a texto lo escrito a mano | Elige tu escritura con el lazo → «Convertir a texto». La primera vez baja un paquete de Google. | Enseña lo que leyó para que lo corrijas. Tu trazo sigue ahí hasta que confirmes. |
 

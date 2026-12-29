@@ -283,7 +283,9 @@ private fun Cuaderno(s: SesionNota) {
     BackHandler(texto != null) { cerrarTexto() }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Tf.c.hundido)) {
-        val ancha = maxWidth >= 840.dp
+        // con lugar a los lados, los paneles se abren junto a la hoja y no encima: en una tableta, o en un teléfono acostado
+        val ancha = maxWidth >= 840.dp || pantallaBaja() && maxWidth >= 560.dp
+        val anchoPanel = minOf(348.dp, maxWidth * 0.46f)
         val altoPanel = maxHeight * 0.46f
         Column(Modifier.fillMaxSize().imePadding()) {
             // ---------------------------------------------------- arriba
@@ -371,7 +373,7 @@ private fun Cuaderno(s: SesionNota) {
                     s.ocupado?.let { Cargando(Modifier.align(Alignment.Center).clip(RoundedCornerShape(14.dp)).background(Tf.c.superficie.copy(alpha = 0.92f)).padding(22.dp), it) }
                 }
                 if (ancha) AnimatedVisibility(panel != null, enter = slideInHorizontally(tween(210)) { it } + fadeIn(), exit = slideOutHorizontally(tween(170)) { it } + fadeOut()) {
-                    Row(Modifier.width(348.dp).fillMaxHeight()) {
+                    Row(Modifier.width(anchoPanel).fillMaxHeight()) {
                         Box(Modifier.width(1.dp).fillMaxHeight().background(Tf.c.linea))
                         Column(Modifier.fillMaxSize().background(Tf.c.fondo)) { ContenidoDelPanel(panel, s, u, ayudas, { ayudar(it) }, lienzo, { panel = it }, elegirFoto = { elegirFotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onCamara = { camara = true }) }
                     }

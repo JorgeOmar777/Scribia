@@ -32,6 +32,7 @@ import com.typeflow.app.nota.Nota
 import com.typeflow.app.nota.Papel
 import com.typeflow.app.nota.Patron
 import com.typeflow.app.nota.Rasgo
+import com.typeflow.app.nota.mm
 import com.typeflow.app.ui.Pantalla
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -133,6 +134,14 @@ class NotasTest {
         regla.esperar("mismos trazos") { hoja().elementos.size == 5 }
         val a = n.hojas[0].elementos[0] as Rasgo; val b = hoja().elementos[0] as Rasgo
         assertArrayEquals(a.puntos, b.puntos, 0f)
+        // quitar una hoja con todo lo que tiene también se deshace
+        icono("Más opciones"); boton("Hojas")
+        icono("Opciones de la hoja 1"); boton("Quitar")
+        regla.esperar("pregunta antes") { hay("¿Quitar la hoja 1?") }
+        boton("Quitar")
+        regla.esperar("queda la otra hoja") { !hay("1/2") && !hay("2/2") && hoja().elementos.size == 1 }
+        icono("Cerrar"); icono("Deshacer")
+        regla.esperar("volvió con lo suyo") { hay("1/2") && hoja().elementos.size == 5 }
     }
 
     @Test
@@ -161,6 +170,16 @@ class NotasTest {
         icono("Girar 90 grados")
         icono("Eliminar"); assertEquals(1, hoja().elementos.size)
         icono("Deshacer"); assertEquals(2, hoja().elementos.size)
+        // con los dos elegidos se decide cuánto aire queda entre ellos
+        if (!hay("Elegir todo")) icono("Dejar de elegir")
+        boton("Elegir todo"); regla.esperar("los dos elegidos") { lienzoElegidos() == 2 }
+        icono("Alinear y repartir"); boton("A la izquierda")
+        icono("Alinear y repartir")
+        regla.deslizar("Separación", 0.5f)
+        regla.captura("n3b_separacion", 500)
+        val (arriba, abajo) = hoja().elementos.map { it.marco }.sortedBy { it.y0 }
+        assertEquals("a la par", arriba.x0, abajo.x0, 1f)
+        assertTrue("separados ${(abajo.y0 - arriba.y1) / mm(1f)} mm", (abajo.y0 - arriba.y1) / mm(1f) in 24f..36f)
     }
     private fun lienzoElegidos() = regla.runOnIdle { lienzo.seleccion.size }
 
@@ -211,8 +230,12 @@ class NotasTest {
         assertEquals("se escribe encima de la plantilla", cuantos + 1, hoja().elementos.size)
         icono("Más opciones"); boton("Capas")
         regla.captura("n9_capas", 900)
-        assertTrue(hoja().capas.size >= 2)
-        icono("Cerrar")
+        val capas = hoja().capas.size
+        assertTrue(capas >= 2)
+        boton("Agregar capa"); boton("Agregar")
+        regla.esperar("capa nueva") { hoja().capas.size == capas + 1 }
+        icono("Cerrar"); icono("Deshacer")
+        assertEquals("agregar una capa también se deshace", capas, hoja().capas.size)
     }
 
     /** Todo lo que cabe en una hoja, armado aquí mismo: sirve para ver cómo se pinta, se guarda y se exporta. */

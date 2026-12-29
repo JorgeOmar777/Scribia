@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onFirst
@@ -78,6 +79,14 @@ internal fun Regla.pulsar(que: SemanticsMatcher) {
     // si está más abajo en una pantalla que se desplaza, primero se llega hasta él
     runCatching { onAllNodes(listo).onFirst().performScrollTo() }
     onAllNodes(listo).onFirst().performClick()
+    waitForIdle()
+}
+
+/** Lleva un control deslizante a esa parte de su largo, con el dedo. */
+internal fun Regla.deslizar(etiqueta: String, hasta: Float) {
+    val nodo = onNode(hasContentDescription("$etiqueta:", substring = true))
+    nodo.performScrollTo()
+    nodo.performTouchInput { down(Offset(width * 0.3f, centerY)); for (i in 1..12) moveTo(Offset(width * (0.3f + (hasta - 0.3f) * i / 12), centerY), 24); up() }
     waitForIdle()
 }
 

@@ -1,4 +1,4 @@
-"""Arma los cuadros con los que aprende la red de letras sueltas (ver entrenar.py). Corre en GitHub Actions.
+"""Arma los cuadros con los que aprende la red de letras sueltas (ver entrenar.py). Baja las fuentes de internet.
 
 Fuentes, todas de uso libre:
   UJI Pen Characters 2   trazos de 60 personas, con ñ, acentos y signos del español (UCI, CC BY 4.0)
