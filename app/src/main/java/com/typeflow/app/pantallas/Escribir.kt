@@ -117,8 +117,8 @@ import kotlin.math.sin
 
 /**
  * Nuevo texto o nuevo cálculo. El campo siempre abre vacío; si quedó algo sin generar de la vez pasada
- * se ofrece recuperarlo, pero no se escribe solo. [origen] es «escaneo:ID» o «trabajo:ID», y [lugar] la
- * carpeta de la biblioteca donde quedará el documento.
+ * se ofrece recuperarlo, pero no se escribe solo. [origen] es «escaneo:ID», «trabajo:ID» o «audio:ID» (lo que se
+ * dijo en una grabación), y [lugar] la carpeta de la biblioteca donde quedará el documento.
  */
 @Composable
 internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0) {
@@ -148,6 +148,7 @@ internal fun PantallaEscribir(calculo: Boolean, origen: String, lugar: Long = 0)
         val t = when {
             id == null -> null
             origen.startsWith("escaneo:") -> n.escaneos.uno(id)?.texto
+            origen.startsWith("audio:") -> n.audios.uno(id)?.texto
             else -> n.trabajos.uno(id)?.texto
         }
         if (t != null) { valor = TextFieldValue(t, TextRange(t.length)); traido = t; pasos.ajustar(t) }

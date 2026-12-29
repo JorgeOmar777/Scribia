@@ -85,6 +85,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -183,12 +185,17 @@ internal class Utiles(private val n: Nucleo) {
 }
 
 @Composable
-internal fun PantallaNota(id: Long) {
+internal fun PantallaNota(id: Long, extra: String = "") {
     val n = LocalNucleo.current
     val nav = LocalNavegador.current
     val avisar = LocalAvisar.current
     val s = remember(id) { SesionNota(n, id, avisar) }
-    LaunchedEffect(s) { s.abrir() }
+    var traido by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(s) {
+        s.abrir()
+        // viene de una grabación: su texto entra a la nota, y se puede deshacer como cualquier otra cosa
+        if (extra.startsWith("audio:") && !traido && s.nota != null) { traido = true; n.audios.uno(extra.removePrefix("audio:").toLong())?.let { s.ponerTextoLargo(it.texto) } }
+    }
     DisposableEffect(s) { onDispose { s.salir(nav.pila.any { it.pantalla == Pantalla.Nota && it.dato == id.toString() }) } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { n.alcance.launch { s.guardar(); runCatching { s.miniaturas() } } }
     Crossfade(when { s.falla != null -> 2; s.nota != null -> 1; else -> 0 }, animationSpec = tween(160), label = "nota") { e ->
@@ -241,10 +248,10 @@ private fun Cuaderno(s: SesionNota) {
     fun textoNuevo(x: Float, y: Float) {
         val p = hoja.papel
         val oscuro = Pintor.oscuro(p.color)
-        // si la hoja tiene renglones, el texto se apoya en ellos
         val alto = 42f * 1.4f
         val ancho = (p.ancho - x - 40f).coerceIn(260f, 760f)
-        abrirTexto(Letrero(0, s.capaActiva, "", x.coerceAtMost(p.ancho - 260f), y - alto / 2, ancho, alto, tamano = 42f, color = if (oscuro) 0xFFF3F4F6.toInt() else 0xFF24272D.toInt(), util = u.digital))
+        // si la hoja tiene renglones, el texto se apoya en ellos desde que se empieza a escribir
+        abrirTexto(s.apoyado(Letrero(0, s.capaActiva, "", x.coerceAtMost(p.ancho - 260f), y - alto / 2, ancho, alto, tamano = 42f, color = if (oscuro) 0xFFF3F4F6.toInt() else 0xFF24272D.toInt(), util = u.digital)))
     }
 
     // ------------------------------------------------------------ imágenes
@@ -345,7 +352,7 @@ private fun Cuaderno(s: SesionNota) {
                         }
                     )
                     DisposableEffect(s) { onDispose { lienzo = null } }
-                    texto?.let { l -> lienzo?.let { v -> EdicionDeTexto(v, vista, l, valor, { valor = it }, ::cerrarTexto) } }
+                    texto?.let { l -> lienzo?.let { v -> EdicionDeTexto(v, vista, l, s.pintor.altoDeRenglon(l), valor, { valor = it }, ::cerrarTexto) } }
                     Propuesta(s)
                     Paginador(s, Modifier.align(Alignment.BottomEnd).padding(10.dp)) { panel = "hojas" }
                     Zoom(lienzo, vista, Modifier.align(Alignment.TopEnd).padding(10.dp))
@@ -367,7 +374,7 @@ private fun Cuaderno(s: SesionNota) {
                 val fila = when { texto != null -> "texto"; s.seleccion.isNotEmpty() -> "eleccion"; else -> u.util.name }
                 AnimatedContent(fila, label = "fila", transitionSpec = { (fadeIn(tween(150)) + slideInVertically(tween(170)) { it / 4 }) togetherWith fadeOut(tween(80)) }) { f ->
                     when (f) {
-                        "texto" -> texto?.let { l -> FilaDeTexto(l, { texto = it }, ::cerrarTexto) } ?: Spacer(Modifier.height(52.dp))
+                        "texto" -> texto?.let { l -> FilaDeTexto(l, { texto = if (it.renglon > 0) s.apoyado(it, mover = false) else it }, ::cerrarTexto) } ?: Spacer(Modifier.height(52.dp))
                         "eleccion" -> FilaDeEleccion(s, u, onTexto = { abrirTexto(it) }, onConvertir = { convertir = true })
                         else -> FilaDeUtil(u, s)
                     }
@@ -381,7 +388,9 @@ private fun Cuaderno(s: SesionNota) {
         }
     }
     if (convertir) ConvertirEscritura(s, { convertir = false })
-    exportar?.let { t -> PanelExportar(t, s.indice) { exportar = null } }
+    var exportada by remember { mutableStateOf<Trabajo?>(null) }
+    if (exportar != null) exportada = exportar
+    Encima(exportar != null) { exportada?.let { t -> PantallaExportar(t, s.indice) { exportar = null } } }
     if (renombrar) DialogoTexto("Renombrar", registro?.titulo ?: "", "Título", "Renombrar", { v -> renombrar = false; alcance.launch { s.renombrar(v) } }, { renombrar = false })
     if (eliminar) DialogoConfirmar("¿Eliminar esta nota?", "Podrás recuperarla desde la papelera durante ${Biblioteca.DIAS} días.", "Eliminar", { eliminar = false; nav.atras(); registro?.let { n.eliminarConAviso(it, avisar) } }, { eliminar = false })
 }
@@ -453,7 +462,7 @@ private fun Zoom(v: LienzoNota?, vista: Int, modifier: Modifier) {
 // ---------------------------------------------------------------- escribir texto sobre la hoja
 /** El cuadro de texto queda encima de la hoja, en su lugar y a su tamaño, así que lo que se teclea se ve donde va a quedar. */
 @Composable
-private fun EdicionDeTexto(v: LienzoNota, vista: Int, l: Letrero, valor: TextFieldValue, onCambio: (TextFieldValue) -> Unit, onListo: () -> Unit) {
+private fun EdicionDeTexto(v: LienzoNota, vista: Int, l: Letrero, renglon: Float, valor: TextFieldValue, onCambio: (TextFieldValue) -> Unit, onListo: () -> Unit) {
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
     val d = LocalDensity.current
@@ -467,7 +476,8 @@ private fun EdicionDeTexto(v: LienzoNota, vista: Int, l: Letrero, valor: TextFie
             textStyle = with(d) {
                 TextStyle(
                     fontFamily = when (l.fuente) { "serif" -> FontFamily.Serif; "mono" -> FontFamily.Monospace; else -> Fira }, fontWeight = if (l.negrita) FontWeight.SemiBold else FontWeight.Normal, fontStyle = if (l.cursiva) FontStyle.Italic else FontStyle.Normal,
-                    fontSize = (l.tamano * k).toSp(), lineHeight = (l.tamano * k * 1.42f).toSp(), color = Color(if (l.manuscrito) LocalNucleo.current.tinta(l.util.ifEmpty { "grafito:HB" }).color else l.color),
+                    // la misma separación y el mismo reparto que al pintarlo: al terminar de escribir no se mueve nada
+                    fontSize = (l.tamano * k).toSp(), lineHeight = (renglon * k).toSp(), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Top, LineHeightStyle.Trim.None), platformStyle = PlatformTextStyle(includeFontPadding = false), color = Color(if (l.manuscrito) LocalNucleo.current.tinta(l.util.ifEmpty { "grafito:HB" }).color else l.color),
                     textAlign = when (l.alineado) { Alineado.Izquierda -> TextAlign.Start; Alineado.Centro -> TextAlign.Center; Alineado.Derecha -> TextAlign.End }
                 )
             },

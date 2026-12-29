@@ -115,6 +115,7 @@ internal fun PantallaDocumento(id: Long) {
                     OpcionMenu("Renombrar", Iconos.Renombrar) { renombrar = true },
                     OpcionMenu("Duplicar", Iconos.Duplicar) { alcance.launch { n.trabajos.duplicar(id)?.let { avisar("Se guardó una copia"); nav.reemplazar(Pantalla.Documento, it.toString()) } } },
                     OpcionMenu("Usar el texto en uno nuevo", Iconos.Texto) { nav.ir(if (t.tipo == Tipo.CALCULO) Pantalla.CrearCalculo else Pantalla.CrearTexto, "trabajo:$id") },
+                    OpcionMenu("Copiar a Free Notes", Iconos.Nota) { alcance.launch { runCatching { n.trabajos.aNota(id) }.getOrNull()?.let { nav.ir(Pantalla.Nota, it.id.toString()) } ?: avisar("No se pudo copiar") } },
                     OpcionMenu("Datos del trabajo", Iconos.Info) { datos = true },
                     OpcionMenu("Eliminar", Iconos.Eliminar, peligro = true) { eliminar = true }
                 )
@@ -127,7 +128,7 @@ internal fun PantallaDocumento(id: Long) {
             BotonLapiz("Editar", { nav.ir(Pantalla.Editor, id.toString(), paginas.currentPage.toString()) }, Modifier.weight(1f), Iconos.Editar)
         }
     }
-    if (exportar) PanelExportar(t, paginas.currentPage) { exportar = false }
+    Encima(exportar) { PantallaExportar(t, paginas.currentPage) { exportar = false } }
     if (datos) PanelDatos(t) { datos = false }
     if (renombrar) DialogoTexto("Renombrar trabajo", t.titulo, "Título", "Renombrar", { v -> renombrar = false; alcance.launch { n.trabajos.renombrar(id, v) } }, { renombrar = false })
     if (eliminar) DialogoConfirmar("¿Eliminar «${t.titulo}»?", "Podrás recuperarlo desde la papelera durante ${Biblioteca.DIAS} días. Lo que hayas exportado a tu galería se conserva.", "Eliminar", {
@@ -213,56 +214,6 @@ private fun HojaAmpliable(f: File, version: Any, activa: Boolean, onAmpliada: (B
 
 internal suspend fun Nucleo.pagina(f: File, version: Any?, reducir: Int): android.graphics.Bitmap? = imagen("pagina|${f.path}|$version|$reducir") {
     withContext(Dispatchers.IO) { android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = reducir }) }
-}
-
-// ---------------------------------------------------------------- exportar
-@Composable
-internal fun PanelExportar(t: Trabajo, pagina: Int, onCerrar: () -> Unit) {
-    val n = LocalNucleo.current
-    val avisar = LocalAvisar.current
-    val context = LocalContext.current
-    val alta by n.ajustes.altaDefinicion.collectAsState()
-    var ocupado by remember { mutableStateOf<String?>(null) }
-    // corre fuera de la pantalla: cerrar el panel no deja una exportación a medias
-    fun hacer(que: String, f: suspend () -> String?) {
-        if (ocupado != null) return
-        ocupado = que
-        n.alcance.launch {
-            val r = runCatching { f() }
-            ocupado = null
-            r.onSuccess { m -> onCerrar(); m?.let(avisar) }.onFailure { android.util.Log.e("TypeflowExportar", que, it); onCerrar(); avisar(mensajeDe(it, "No se pudo exportar. Revisa que haya espacio libre.")) }
-        }
-    }
-    fun compartir(pdf: Boolean) = hacer(if (pdf) "Preparando el PDF" else "Preparando las imágenes") {
-        val i = n.exportar.compartir(t, pdf, alta)
-        try { context.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); null } catch (e: ActivityNotFoundException) { "No hay ninguna app para compartir." }
-    }
-    Panel("Exportar", onCerrar) {
-        ocupado?.let {
-            Row(Modifier.fillMaxWidth().padding(vertical = 26.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(22.dp), color = Tf.c.texto, strokeWidth = 2.dp)
-                Text(it, style = Tf.t.cuerpo, color = Tf.c.texto, modifier = Modifier.padding(start = 14.dp))
-            }
-            return@Panel
-        }
-        Grupo {
-            Fila(if (t.paginas > 1) "Guardar todas las páginas" else "Guardar imagen", { hacer("Guardando en tu galería") { val k = n.exportar.guardarPng(t, (0 until t.paginas).toList(), alta); if (k == 1) "Imagen guardada en Imágenes/Typeflow" else "$k imágenes guardadas en Imágenes/Typeflow" } }, icono = Iconos.Galeria, detalle = "PNG en tu galería")
-            if (t.paginas > 1) {
-                Raya()
-                Fila("Guardar solo la página ${pagina + 1}", { hacer("Guardando en tu galería") { n.exportar.guardarPng(t, listOf(pagina), alta); "Página ${pagina + 1} guardada en Imágenes/Typeflow" } }, icono = Iconos.Pagina, detalle = "PNG en tu galería")
-            }
-            Raya()
-            Fila("Guardar PDF", { hacer("Armando el PDF") { n.exportar.guardarPdf(t); "PDF guardado en Descargas/Typeflow" } }, icono = Iconos.Descargar, detalle = "Un solo archivo en Descargas")
-            Raya()
-            Fila("Guardar ZIP", { hacer("Armando el ZIP") { n.exportar.guardarZip(t, alta); "ZIP guardado en Descargas/Typeflow" } }, icono = Iconos.Trabajos, detalle = "Todas las páginas en PNG, en Descargas")
-        }
-        Grupo(Modifier.padding(top = 14.dp)) {
-            Fila("Compartir PDF", { compartir(true) }, icono = Iconos.Compartir)
-            Raya()
-            Fila("Compartir imágenes", { compartir(false) }, icono = Iconos.Compartir)
-        }
-        Grupo(Modifier.padding(top = 14.dp)) { Interruptor("Imágenes en alta definición", alta, { n.ajustes.elegirAlta(it) }, detalle = "300 puntos por pulgada; tarda un poco más") }
-    }
 }
 
 /** Con qué se hizo el documento. Es lo que se conserva al abrirlo y al agregarle algo. */

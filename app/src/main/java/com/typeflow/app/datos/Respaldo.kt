@@ -42,7 +42,8 @@ internal class Respaldo(
             .put("colores", JSONArray().also { a -> base.colores().lista().forEach { a.put(it.aJson()) } })
         ZipOutputStream(salida.buffered()).use { z ->
             z.putNextEntry(ZipEntry(INDICE)); z.write(datos.toString().toByteArray(Charsets.UTF_8)); z.closeEntry()
-            for (carpeta in CARPETAS) File(raiz, carpeta).walkTopDown().filter { it.isFile && it.extension != "tmp" }.forEach { f ->
+            // lo que se está grabando ahora mismo todavía no es una grabación: entra en la copia cuando se termina
+            for (carpeta in CARPETAS) File(raiz, carpeta).walkTopDown().onEnter { it.name != "grabando" }.filter { it.isFile && it.extension != "tmp" }.forEach { f ->
                 z.putNextEntry(ZipEntry("archivos/" + f.relativeTo(raiz).invariantSeparatorsPath))
                 f.inputStream().use { it.copyTo(z) }
                 z.closeEntry()
@@ -93,6 +94,8 @@ internal class Respaldo(
                 val origen = File(File(archivos, "audios"), a.archivo)
                 if (a.archivo in sonidos || !origen.isFile) continue
                 mover(origen, File(File(raiz, "audios"), a.archivo))
+                val onda = a.archivo.substringBeforeLast('.') + ".onda"
+                File(File(archivos, "audios"), onda).let { if (it.isFile) mover(it, File(File(raiz, "audios"), onda)) }
                 base.audios().agregar(a.copy(trabajoId = numeros[a.trabajoId] ?: 0))
                 audios++
             }

@@ -80,15 +80,26 @@ class DespuesDeCerrarTest {
     }
 
     @Test
-    fun sigueLaNotaYSePuedeContinuar() = runBlocking {
-        val t = nucleo.trabajos.todos.first().first { it.tipo == Tipo.NOTA && it.texto.contains("Notas de la junta") }
-        val e = EstadoHoja.de(Motor.json("editor_abrir", nucleo.trabajos.escena(t).absolutePath))
-        assertEquals(5, e.renglones.size)
-        assertEquals(2, e.paginas)
-        Motor.json("nota_trazo", 1, "[300,300,-1,0,500,320,-1,60,700,300,-1,120]", "tinta:rojo", 1.2f)
-        assertEquals(1, Motor.json("editor_estado", 1).getJSONArray("renglones").length())
-        Motor.usar { it.callAttr("editor_cerrar") }
+    fun sigueLaNotaConSusHojas() = runBlocking {
+        val t = nucleo.trabajos.todos.first().first { it.titulo == "Nota de prueba" }
+        val c = com.typeflow.app.nota.CarpetaNota(nucleo.trabajos.carpeta(t))
+        val n = c.leer()
+        assertEquals(0, c.danadas)
+        assertEquals(listOf(5, 1), n.hojas.map { it.elementos.size })
+        // si el teléfono se apagó mientras se escribía una hoja, se abre su versión anterior y no se pierde la nota
+        c.guardar(n.con(n.hojas[0].copy(elementos = n.hojas[0].elementos.drop(1))))
+        val hojas = java.io.File(nucleo.trabajos.carpeta(t), "hojas").listFiles()!!.filter { it.name.startsWith(n.hojas[0].id + "-") }.sortedBy { it.nameWithoutExtension.substringAfterLast('-').toInt() }
+        hojas.last().writeBytes(hojas.last().readBytes().copyOf(40))
+        val d = com.typeflow.app.nota.CarpetaNota(nucleo.trabajos.carpeta(t))
+        assertEquals(5, d.leer().hojas[0].elementos.size); assertEquals(1, d.danadas)
         Unit
+    }
+
+    @Test
+    fun siguenLasGrabacionesConSuTexto() = runBlocking {
+        val a = nucleo.audios.todos.first().first { it.nombre == "Explicación de cálculo" }
+        assertTrue(nucleo.audios.archivo(a).length() > 1000 && a.texto.contains("integral definida") && a.trabajoId != 0L)
+        assertTrue(com.typeflow.app.audio.TextoConTiempos.deJson(a.transcripcion).parrafos.size == 2)
     }
 
     @Test

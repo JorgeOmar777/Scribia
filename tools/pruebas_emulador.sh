@@ -26,6 +26,10 @@ adb logcat -c
 
 correr -e class $PKG.RecorridoTest -e gemini "${GEMINI:-no}"
 correr -e class $PKG.BibliotecaEnPantallaTest
+correr -e class $PKG.NotasTest
+# con VOZ=carpeta (voz.wav y voz.txt) también se baja el paquete de español y se transcribe una voz de verdad
+if [ -n "${VOZ:-}" ]; then adb shell mkdir -p /data/local/tmp/voz; adb push "$VOZ/voz.wav" "$VOZ/voz.txt" /data/local/tmp/voz/ >/dev/null; adb shell chmod 755 /data/local/tmp/voz; adb shell chmod 644 /data/local/tmp/voz/voz.wav /data/local/tmp/voz/voz.txt; fi
+correr -e class $PKG.AudioTest ${VOZ:+-e voz /data/local/tmp/voz}
 adb logcat -d -v brief | grep -E "Typeflow|AndroidRuntime|FATAL|python.stderr" > registro.txt || true
 
 # matar la app de golpe y reiniciar el teléfono: lo guardado tiene que seguir ahí

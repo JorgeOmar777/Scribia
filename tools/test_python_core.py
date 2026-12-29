@@ -705,6 +705,10 @@ def test_letrero_manuscrito():
     assert p[:, 0].min() >= -40 and p[:, 0].max() / 16 <= o["ancho"] + 4 and p[:, 1].max() / 16 <= o["alto"] + 4
     doble = json.loads(A.letrero_json(json.dumps(JORGE), "Un texto que ocupa varios renglones dentro de la nota", "tinta:azul", 1000, 2.0))
     assert abs(doble["alto"] / o["alto"] - 2) < 0.12, "a doble tamaño y doble ancho, los mismos renglones"
+    # en una hoja rayada los renglones caen en las rayas
+    r = json.loads(A.letrero_json(json.dumps(JORGE), "uno\ndos\ntres", "tinta:azul", 500, 1.0, False, 80))
+    y = sorted(np.asarray(t["p"]).reshape(-1, 4)[:, 1].max() / 16 - r["base"] for t in r["rasgos"])
+    assert 150 < y[-1] < 190 and 20 < r["base"] < 70, (y[-1], r["base"])
     m = json.loads(A.letrero_json(json.dumps(IAN), r"\frac{1}{2} + x^2", "grafito:HB", 600, 1.0, True))
     assert m["rasgos"] and m["ancho"] < 600
 

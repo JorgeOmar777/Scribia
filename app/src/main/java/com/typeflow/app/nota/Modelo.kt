@@ -221,7 +221,9 @@ internal data class Letrero(
     /** Con letra manuscrita: con qué se escribe, y si el texto son matemáticas. */
     val util: String = "", val calculo: Boolean = false,
     /** Con letra manuscrita: los trazos que hizo el motor, medidos desde la esquina del letrero. */
-    val rasgos: List<Rasgo> = emptyList(), override val grupo: Long = 0
+    val rasgos: List<Rasgo> = emptyList(),
+    /** Separación fija entre renglones, para que el texto se apoye en los de la hoja; cero es la natural de la letra. */
+    val renglon: Float = 0f, override val grupo: Long = 0
 ) : Objeto {
     val manuscrito get() = fuente.startsWith("propia:") || fuente.startsWith("incluida:")
     override fun con(x: Float, y: Float, ancho: Float, alto: Float, giro: Float) = copy(x = x, y = y, ancho = ancho, alto = alto, giro = giro)
@@ -232,7 +234,7 @@ internal data class Letrero(
         val o = super.mover(t) as Letrero
         val kx = o.ancho / ancho.coerceAtLeast(1f); val ky = o.alto / alto.coerceAtLeast(1f)
         if (abs(kx - 1) < 1e-4f && abs(ky - 1) < 1e-4f) return o
-        return if (abs(kx - ky) < 0.02f) o.copy(tamano = tamano * kx, rasgos = rasgos.map { it.mover(Afin.escalar(kx, kx, 0f, 0f)) }) else o.copy(alto = alto)
+        return if (abs(kx - ky) < 0.02f) o.copy(tamano = tamano * kx, renglon = renglon * kx, rasgos = rasgos.map { it.mover(Afin.escalar(kx, kx, 0f, 0f)) }) else o.copy(alto = alto)
     }
 }
 

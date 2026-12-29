@@ -137,6 +137,17 @@ internal class Trabajos(
         )
     }
 
+    /** Una copia de un documento como nota libre: mismos trazos y mismo papel, pero todo se puede mover, borrar y anotar. */
+    suspend fun aNota(id: Long): Trabajo? = withContext(Dispatchers.IO) {
+        val t = dao.uno(id) ?: return@withContext null
+        val x = crearNota(t.lugar, t.titulo + " (nota)")
+        // la nota se arma con esta escena al abrirla por primera vez
+        carpeta(x).mkdirs()
+        escena(t).copyTo(escena(x), overwrite = true)
+        dao.aparecer(x.id)
+        x
+    }
+
     /** Borra para siempre el registro y sus archivos. Desde la interfaz siempre se pasa antes por la papelera (ver Biblioteca). */
     suspend fun eliminar(id: Long) = withContext(Dispatchers.IO) {
         val t = dao.uno(id) ?: return@withContext

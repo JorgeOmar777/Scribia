@@ -3,13 +3,14 @@ package com.typeflow.app.audio
 import com.typeflow.app.datos.Ajustes
 import com.typeflow.app.datos.Audio
 import com.typeflow.app.datos.AudiosDao
+import com.typeflow.app.datos.TrabajosDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Las grabaciones: un registro por cada una y un solo archivo de sonido, que nunca se modifica. */
-internal class Audios(raiz: File, private val dao: AudiosDao, private val ajustes: Ajustes) {
+internal class Audios(raiz: File, private val dao: AudiosDao, private val trabajos: TrabajosDao, private val ajustes: Ajustes) {
     val carpeta = File(raiz, "audios")
     /** Las que no están en la papelera, de la más nueva a la más vieja. */
     val todos: Flow<List<Audio>> = dao.todos()
@@ -20,13 +21,15 @@ internal class Audios(raiz: File, private val dao: AudiosDao, private val ajuste
     fun onda(archivo: String) = File(carpeta, archivo.substringBeforeLast('.') + ".onda")
     fun libre(): Long = (carpeta.takeIf { it.isDirectory } ?: carpeta.parentFile!!).usableSpace
 
-    suspend fun agregar(a: Audio): Audio = a.copy(id = dao.agregar(a))
+    suspend fun agregar(a: Audio): Audio { if (a.trabajoId != 0L) trabajos.aparecer(a.trabajoId); return a.copy(id = dao.agregar(a)) }
+    /** Cuántas acompañan a una nota o documento. */
+    suspend fun cuantas(trabajoId: Long) = dao.cuantos(trabajoId)
     private suspend fun cambiar(id: Long, f: (Audio) -> Audio) { dao.uno(id)?.let { dao.actualizar(f(it).copy(modificado = System.currentTimeMillis())) } }
 
     suspend fun renombrar(id: Long, nombre: String) = cambiar(id) { it.copy(nombre = nombre.trim().ifEmpty { it.nombre }) }
     suspend fun favorito(id: Long, si: Boolean) = cambiar(id) { it.copy(favorito = si) }
     /** A qué nota, libreta o documento acompaña; con [hoja], a una de sus hojas. Cero la deja suelta. */
-    suspend fun asociar(id: Long, trabajoId: Long, hoja: String = "") = cambiar(id) { it.copy(trabajoId = trabajoId, hoja = hoja) }
+    suspend fun asociar(id: Long, trabajoId: Long, hoja: String = "") { if (trabajoId != 0L) trabajos.aparecer(trabajoId); cambiar(id) { it.copy(trabajoId = trabajoId, hoja = hoja) } }
 
     /** Guarda lo que se dijo. El sonido no se toca. */
     suspend fun transcripcion(id: Long, t: TextoConTiempos, estado: String? = null, idioma: String? = null) =

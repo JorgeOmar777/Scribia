@@ -1,7 +1,8 @@
 """Prueba el reconocimiento de voz de TypeFlow fuera del teléfono, con grabaciones reales en español.
 
-    python tools/probar_voz.py             # baja el paquete de español y unas frases de FLEURS
-    python tools/probar_voz.py audio.wav   # transcribe un archivo
+    python tools/probar_voz.py                      # baja los paquetes y unas frases de FLEURS, y mide los errores
+    python tools/probar_voz.py audio.wav            # transcribe un archivo
+    python tools/probar_voz.py --preparar CARPETA   # deja voz.wav y voz.txt para la prueba dentro del teléfono
 
 Hace lo mismo que la app: el espectro lo calcula cpp/voz.c, el modelo corre en ONNX Runtime y las letras se leen
 con la regla de CTC. Además compara el espectro con la referencia escrita en numpy.
@@ -46,6 +47,8 @@ def paquete(idioma: str) -> Path:
     assert m.stat().st_size == p["bytes"] and hashlib.sha256(m.read_bytes()).hexdigest() == p["sha256"], f"{idioma}: el modelo no es el que se espera"
     b = l.read_bytes()
     assert len(b) == p["bytesLetras"] and hashlib.sha1(b"blob %d\0" % len(b) + b).hexdigest() == p["gitLetras"], f"{idioma}: las letras no son las que se esperan"
+    en_la_app = RAIZ / f"app/src/main/assets/voces/{idioma}.txt"
+    assert not en_la_app.is_file() or en_la_app.read_bytes() == b, f"{idioma}: las letras de la app no son las del paquete"
     return c
 
 
@@ -150,7 +153,29 @@ def fleurs(n=60, conf="es_419"):
                 yield a, f["row"]["raw_transcription"]
 
 
+def preparar(c: Path, frases=4):
+    """Varias frases de personas distintas en una sola grabación, con silencios entre ellas como en una clase."""
+    c.mkdir(parents=True, exist_ok=True)
+    partes, dichas = [np.zeros(8000, np.float32)], []
+    for i, (a, ref) in enumerate(fleurs(20)):
+        if len(dichas) == frases:
+            break
+        if any(ch.isdigit() for ch in ref) or len(ref) > 170:        # las cifras se pueden escribir de dos maneras
+            continue
+        y = leer_wav(a)
+        partes += [y * min(1.0, 0.5 / max(np.abs(y).max(), 1e-3)), np.zeros(22000, np.float32)]
+        dichas.append(ref)
+    with wave.open(str(c / "voz.wav"), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000)
+        w.writeframes((np.concatenate(partes) * 32767).astype("<i2").tobytes())
+    (c / "voz.txt").write_text("\n".join(dichas), encoding="utf-8")
+    print("\n".join(dichas))
+
+
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--preparar":
+        preparar(Path(sys.argv[2]))
+        return
     lib = nucleo()
     if len(sys.argv) > 1:
         print(Lector(paquete("es"), lib)(leer_wav(Path(sys.argv[1]).read_bytes()))[0])

@@ -27,6 +27,8 @@ import com.typeflow.app.lienzo.Nativo
 import com.typeflow.app.lienzo.Trazo
 import com.typeflow.app.motor.Generador
 import com.typeflow.app.motor.Motor
+import com.typeflow.app.nota.Lector
+import com.typeflow.app.nota.LectorEnTelefono
 import com.typeflow.app.nota.Copiado
 import com.typeflow.app.nota.Fuentes
 import com.typeflow.app.nota.Pintor
@@ -85,12 +87,14 @@ internal class Nucleo(private val app: Application) {
     val biblioteca = Biblioteca(base, trabajos, File(raiz, "audios"))
     val colores = Colores(base.colores(), alcance)
     val plantillas = Plantillas(raiz)
-    val audios = Audios(raiz, base.audios(), ajustes)
+    val audios = Audios(raiz, base.audios(), base.trabajos(), ajustes)
     val grabadora = Grabadora(app, alcance, audios)
     val reproductor = Reproductor(app, alcance, audios)
     val paquetes = Paquetes(app, raiz, alcance)
     val transcriptor = Transcriptor(alcance, audios, paquetes)
-    val exportar = Exportar(app, trabajos) { pintor(it) }
+    val exportar = Exportar(app, trabajos, ::tintaLista, ::tinta) { pintor(it) }
+    /** Lee escritura a mano en el teléfono. */
+    val lector: Lector by lazy { LectorEnTelefono() }
     val generador = Generador(alcance, trabajos, tipografias)
     val escaner = Escaner(alcance, escaneos)
     val respaldo = Respaldo(app, raiz, base, tipografias, fondos)

@@ -72,7 +72,14 @@ class PantallasTest {
         ver("18_fondo_digital", Pantalla.FondoDigital, "copia:rayas", espera = 2500)
         ver("19_escaneos", Pantalla.Escaneos)
         ver("20_nueva_tipografia", Pantalla.NuevaTipografia)
-        trabajos.firstOrNull { it.tipo == Tipo.NOTA }?.let { ver("21_nota", Pantalla.Nota, it.id.toString(), espera = 2500) }
+        (trabajos.firstOrNull { it.titulo == "Nota exportada" } ?: trabajos.firstOrNull { it.tipo == Tipo.NOTA })?.let {
+            ver("21_nota", Pantalla.Nota, it.id.toString(), espera = 2500)
+            regla.pulsar(hasContentDescription("Insertar")); regla.captura("21b_nota_insertar", 900)
+            regla.pulsar(hasContentDescription("Más opciones")); regla.pulsar(hasText("Papel y tamaño")); regla.captura("21c_nota_papel", 1200)
+        }
+        ver("22_notas", Pantalla.Notas)
+        ver("23_audio", Pantalla.Notas, "audio")
+        kotlinx.coroutines.runBlocking { nucleo.audios.todos.first() }.firstOrNull { it.texto.isNotBlank() }?.let { ver("24_grabacion", Pantalla.Audio, it.id.toString(), espera = 1500) }
         check(regla.onAllNodesWithText("No se pudo abrir").fetchSemanticsNodes().isEmpty())
     }
 }

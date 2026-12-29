@@ -607,12 +607,15 @@ def nota_convertir(escena: str, imagenes: str, destino: str) -> None:
         Path(destino).write_text(_js({"hojas": hojas}), encoding="utf-8")
 
 
-def letrero_json(tipografia_json: str, texto: str, util: str, ancho: float, k: float = 1.0, calculo: bool = False) -> str:
-    """Un texto escrito a mano para ponerlo en una nota: sus trazos, medidos desde la esquina de arriba a la izquierda."""
+def letrero_json(tipografia_json: str, texto: str, util: str, ancho: float, k: float = 1.0, calculo: bool = False, renglon: float = 0.0) -> str:
+    """
+    Un texto escrito a mano para ponerlo en una nota: sus trazos, medidos desde la esquina de arriba a la izquierda, y a
+    qué altura queda su primer renglón. Con [renglon], esa es la separación entre uno y otro: la de las rayas de la hoja.
+    """
     with _CANDADO:
         k = float(np.clip(k, 0.2, 12))
         conf = W.preparar({"tipografia": json.loads(tipografia_json), "tinta": util, "fondo": "blanca", "semilla": 1 + sum(map(ord, texto)) % 9973})
-        conf["geometria"].update(izq=2, der=2, ancho=max(120, float(ancho) / k), alto=60000, primera=70, inf=0, interlineado=62)
+        conf["geometria"].update(izq=2, der=2, ancho=max(120, float(ancho) / k), alto=60000, primera=70, inf=0, interlineado=float(renglon) / k if renglon > 0 else 62)
         if calculo:
             r = M.MathRenderer(conf)
             renglones, faltan = [x for p in r.render_page(texto.replace("\r", "")) for x in p], sorted(r.missing)
@@ -624,7 +627,7 @@ def letrero_json(tipografia_json: str, texto: str, util: str, ancho: float, k: f
         if c is None:
             raise ValueError("Esa letra no tiene ninguno de esos signos.")
         dx, dy = -min(0.0, float(c[0])) if not calculo else -float(c[0]), -float(c[1])
-        return _js({"ancho": round((float(c[2]) + dx) * k, 1), "alto": round((float(c[3]) + dy) * k, 1), "faltan": faltan,
+        return _js({"ancho": round((float(c[2]) + dx) * k, 1), "alto": round((float(c[3]) + dy) * k, 1), "base": round((float(renglones[0].base) + dy) * k, 1), "faltan": faltan,
                     "rasgos": [{"sem": int(s), "p": _enteros(t, k, dx, dy)} for t, s in zip(trs, sems) if len(t)]})
 
 

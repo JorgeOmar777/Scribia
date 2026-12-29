@@ -31,6 +31,7 @@ import com.typeflow.app.datos.Estilo
 import com.typeflow.app.datos.Formato
 import com.typeflow.app.datos.Perfil
 import com.typeflow.app.datos.RefTipografia
+import com.typeflow.app.datos.Salida
 import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Tipografias
 import com.typeflow.app.foto.Escaner
@@ -482,48 +483,6 @@ class RecorridoTest {
         runBlocking { nucleo.escaneos.eliminar(e.id); nucleo.trabajos.eliminar(t.id) }
     }
 
-    // ------------------------------------------------------------ notas
-    @Test
-    fun f1_freeNotes() {
-        nucleo.ajustes.soloLapiz = false
-        ir(Pantalla.Notas)
-        captura("70_notas_vacias")
-        pulsarBoton("nueva")
-        regla.esperar("nota abierta", 60) { hay("Nota sin título") && estadoDelMotor().getString("modo") == "nota" }
-        regla.pausa(1200)
-        val nota = regla.onNodeWithTag("nota")
-        fun renglones() = estadoDelMotor().getJSONArray("renglones").length()
-        nota.performTouchInput {
-            for (k in 0..2) { down(Offset(width * .2f, height * (.25f + k * .1f))); for (i in 1..40) moveTo(Offset(width * (.2f + i * .013f), height * (.25f + k * .1f) + 30f * kotlin.math.sin(i / 3f)), 8); up(); advanceEventTime(80) }
-        }
-        regla.esperar("tres trazos") { renglones() == 3 }
-        pulsarIcono("Lápiz, tinta y grosor")
-        captura("71_nota_lapices", 1200)
-        pulsar("Digital")
-        pulsar("Azul")
-        pulsarIcono("Lápiz, tinta y grosor")
-        regla.pausa(400)
-        nota.performTouchInput { down(Offset(width * .3f, height * .6f)); for (i in 1..30) moveTo(Offset(width * (.3f + i * .012f), height * .6f + 40f * kotlin.math.cos(i / 4f)), 8); up() }
-        regla.esperar("trazo azul") { renglones() == 4 }
-        pulsarIcono("Borrar trazos")
-        nota.performTouchInput { down(Offset(width * .45f, height * .18f)); for (i in 1..10) moveTo(Offset(width * .45f, height * (.18f + i * .012f)), 16); up() }
-        regla.esperar("un trazo borrado") { renglones() == 3 }
-        pulsarIcono("Deshacer")
-        regla.esperar("regresa el trazo") { renglones() == 4 }
-        pulsarIcono("Poner texto con mi letra")
-        nota.performTouchInput { down(Offset(width * .2f, height * .75f)); up() }
-        regla.onNodeWithTag("insertar").performTextInput("Notas de la junta")
-        pulsarBoton("aceptar")
-        regla.esperar("texto en la nota") { renglones() == 5 }
-        captura("72_nota", 900)
-        pulsarIcono("Agregar hoja")
-        regla.esperar("segunda hoja") { hay("Hoja 2 de 2") }
-        ir(Pantalla.Inicio)
-        regla.esperar("nota guardada", 60) { runBlocking { nucleo.trabajos.todos.first() }.any { it.tipo == Tipo.NOTA && it.paginas == 2 && it.texto.contains("Notas de la junta") } }
-        ir(Pantalla.Notas)
-        captura("73_notas", 900)
-    }
-
     // ------------------------------------------------------------ exportar
     @Test
     fun g1_exportarPngPdfYZip() {
@@ -533,9 +492,10 @@ class RecorridoTest {
         runBlocking { nucleo.trabajos.renombrar(t.id, "Exportación de prueba") }
         val e = runBlocking { nucleo.trabajos.uno(t.id) }!!
         runBlocking {
-            assertEquals(2, nucleo.exportar.guardarPng(e, listOf(0, 1), alta = true))
-            nucleo.exportar.guardarPdf(e)
-            nucleo.exportar.guardarZip(e, alta = false)
+            val o = nucleo.exportar.abrir(e)
+            assertEquals("2 imágenes guardadas en Imágenes/Typeflow", nucleo.exportar.guardar(o, Salida(formato = Salida.Formato.Png, puntos = 300)))
+            nucleo.exportar.guardar(o, Salida())
+            nucleo.exportar.guardar(o, Salida(formato = Salida.Formato.Jpg), zip = true)
         }
         val r = contexto.contentResolver
         r.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf("_id", "_display_name", "width", "height"), "_display_name LIKE 'Exportacion de prueba%'", null, "_display_name")!!.use { c ->
@@ -564,12 +524,13 @@ class RecorridoTest {
                 }
             }
         }
-        val i = runBlocking { nucleo.exportar.compartir(e, comoPdf = true, alta = false) }
+        val i = runBlocking { nucleo.exportar.compartir(nucleo.exportar.abrir(e), Salida()) }
         assertEquals(android.content.Intent.ACTION_CHOOSER, i.action)
         ir(Pantalla.Documento, t.id.toString())
         regla.esperar("documento") { hay("Exportar") }
         pulsar("Exportar")
-        captura("80_exportar", 900)
+        regla.esperar("vista previa") { regla.onAllNodes(hasTestTag("vista_exportar")).fetchSemanticsNodes().isNotEmpty() }
+        captura("80_exportar", 1500)
     }
 
     @Test

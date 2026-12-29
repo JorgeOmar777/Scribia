@@ -297,7 +297,7 @@ internal class Biblioteca(private val base: Base, private val trabajos: Trabajos
                 dc.eliminar(e.c.id)
             }
             is Eliminado.DeTrabajo -> quitar(e.t)
-            is Eliminado.DeAudio -> { da.eliminar(e.a.id); File(audios, e.a.archivo).delete() }
+            is Eliminado.DeAudio -> { da.eliminar(e.a.id); File(audios, e.a.archivo).delete(); File(audios, e.a.archivo.substringBeforeLast('.') + ".onda").delete() }
         }
         Unit
     }

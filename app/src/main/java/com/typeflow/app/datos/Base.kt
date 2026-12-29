@@ -182,6 +182,10 @@ internal interface TrabajosDao {
     @Update
     suspend fun actualizar(t: Trabajo)
 
+    /** Una nota sin escribir a la que se le puso una grabación ya tiene algo: aparece en la biblioteca. */
+    @Query("UPDATE trabajos SET paginas = 1 WHERE id = :id AND paginas = 0")
+    suspend fun aparecer(id: Long)
+
     @Query("UPDATE trabajos SET paginas = :hojas, texto = :texto, modificado = :cuando WHERE id = :id")
     suspend fun anotar(id: Long, hojas: Int, texto: String, cuando: Long)
 
@@ -251,6 +255,9 @@ internal interface AudiosDao {
 
     @Query("SELECT * FROM audios ORDER BY creado")
     suspend fun lista(): List<Audio>
+
+    @Query("SELECT COUNT(*) FROM audios WHERE trabajoId = :trabajo AND borrado = 0")
+    suspend fun cuantos(trabajo: Long): Int
 
     @Insert
     suspend fun agregar(a: Audio): Long

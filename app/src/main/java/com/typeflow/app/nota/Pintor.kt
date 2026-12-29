@@ -39,6 +39,7 @@ internal class Fuentes(private val sans: Typeface, private val sansFuerte: Typef
     }
 
     companion object { val NOMBRES = listOf("sans" to "Fira Sans", "serif" to "Serif", "mono" to "Monoespaciada") }
+        private const val SEPARACION = 1.18f
 }
 
 /**
@@ -194,9 +195,13 @@ internal class Pintor(private val imagenes: File, private val fuentes: Fuentes, 
     /** Acomodo del texto en renglones: el mismo para pintarlo, para medirlo y para saber dónde se tocó. */
     fun composicion(l: Letrero): StaticLayout {
         val t = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { textSize = l.tamano; color = l.color; typeface = fuentes.de(l) }
-        return StaticLayout.Builder.obtain(l.texto, 0, l.texto.length, t, l.ancho.toInt().coerceAtLeast(20)).setLineSpacing(0f, 1.18f).setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+        return StaticLayout.Builder.obtain(l.texto, 0, l.texto.length, t, l.ancho.toInt().coerceAtLeast(20)).setLineSpacing(if (l.renglon > 0) l.renglon - natural(t) else 0f, if (l.renglon > 0) 1f else SEPARACION).setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
             .setAlignment(when (l.alineado) { Alineado.Izquierda -> Layout.Alignment.ALIGN_NORMAL; Alineado.Centro -> Layout.Alignment.ALIGN_CENTER; Alineado.Derecha -> Layout.Alignment.ALIGN_OPPOSITE }).build()
     }
+
+    private fun natural(t: TextPaint) = t.fontMetrics.let { it.descent - it.ascent }
+    /** De un renglón al siguiente, en píxeles de la hoja: lo que hay que usar también al escribirlo en pantalla. */
+    fun altoDeRenglon(l: Letrero): Float = if (l.renglon > 0) l.renglon else natural(TextPaint().apply { textSize = l.tamano; typeface = fuentes.de(l) }) * SEPARACION
 
     /** El letrero con el alto que de verdad ocupa su texto. */
     fun medir(l: Letrero): Letrero = if (l.manuscrito) l else l.copy(alto = composicion(l).height.toFloat().coerceAtLeast(l.tamano * 1.2f))

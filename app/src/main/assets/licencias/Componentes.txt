@@ -6,6 +6,10 @@ Chaquopy, de Malcolm Smith. Licencia MIT.
 Python, de la Python Software Foundation. Licencia PSF.
 NumPy, de sus desarrolladores. Licencia BSD de 3 cláusulas.
 Pillow, de Jeffrey A. Clark y colaboradores. Licencia MIT-CMU.
+ONNX Runtime, de Microsoft. Licencia MIT. Con él corren en el teléfono los modelos de voz.
+ML Kit Digital Ink Recognition, de Google. Se usa según los términos de servicio de ML Kit y de las API de Google. Lee en el teléfono lo escrito a mano.
 Fira Sans, de Mozilla y Carrois Corporate. SIL Open Font License 1.1 (texto completo en esta misma pantalla).
+
+Los paquetes de voz para transcribir grabaciones (español, inglés, portugués y alemán) son modelos FastConformer de NVIDIA, publicados con licencia Creative Commons Atribución 4.0 (CC BY 4.0) y convertidos al formato ONNX por el proyecto sherpa-onnx. TypeFlow los usa sin cambiarlos.
 
 Los modelos de letra, los iconos, los papeles y las texturas de grafito son diseños propios de TypeFlow, generados por el programa. No se usan fotografías ni imágenes de terceros.

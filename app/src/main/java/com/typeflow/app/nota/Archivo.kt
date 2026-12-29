@@ -113,7 +113,7 @@ internal object Archivo {
         is Foto -> JSONObject().put("t", "foto").objeto(e).put("archivo", e.archivo)
         is MarcaDeAudio -> JSONObject().put("t", "audio").objeto(e).put("audio", e.audio).put("nombre", e.nombre)
         is Letrero -> JSONObject().put("t", "texto").objeto(e).put("texto", e.texto).put("tam", e.tamano.toDouble()).put("color", e.color).put("fuente", e.fuente).put("b", e.negrita).put("i", e.cursiva)
-            .put("al", e.alineado.name).put("fondo", e.fondo).put("util", e.util).put("calculo", e.calculo).put("rasgos", JSONArray().also { a -> e.rasgos.forEach { a.put(aJson(it)) } })
+            .put("al", e.alineado.name).put("fondo", e.fondo).put("util", e.util).put("calculo", e.calculo).put("renglon", e.renglon.toDouble()).put("rasgos", JSONArray().also { a -> e.rasgos.forEach { a.put(aJson(it)) } })
         is Rasgo -> JSONObject().put("t", "rasgo").put("id", e.id).put("c", e.capa).put("g", e.grupo).put("util", e.util).put("grosor", e.grosor.toDouble()).put("sem", e.semilla).put("desde", e.desde.toDouble())
             .put("p", JSONArray().also { a -> for (i in 0 until e.n) { a.put((e.puntos[i * 4] * 16f).roundToInt()); a.put((e.puntos[i * 4 + 1] * 16f).roundToInt()); a.put((e.puntos[i * 4 + 2] * 200f).roundToInt()); a.put((e.puntos[i * 4 + 3] * 100f).roundToInt()) } })
     }

@@ -95,19 +95,7 @@ internal class SesionNota(private val n: Nucleo, val id: Long, private val avisa
     private suspend fun convertir(t: Trabajo): Nota {
         ocupado = "Preparando la nota"
         try {
-            val o = JSONObject(withContext(Dispatchers.IO) { val f = File(n.trabajos.carpeta(t), "convertida.json"); Motor.usar { it.callAttr("nota_convertir", n.trabajos.escena(t).absolutePath, carpeta.imagenes.absolutePath, f.absolutePath) }; f.readText().also { f.delete() } })
-            val a = o.getJSONArray("hojas")
-            var i = 1L
-            return Nota(List(a.length()) { k ->
-                val h = a.getJSONObject(k); val r = h.getJSONArray("rasgos")
-                Hoja(
-                    CarpetaNota.nuevoId(), Papel(ancho = h.getDouble("w").toFloat(), alto = h.getDouble("h").toFloat(), patron = Patron.Blanco, margen = false, imagen = h.getString("imagen")), grano = h.getInt("grano"),
-                    elementos = List(r.length()) { j ->
-                        val x = r.getJSONObject(j); val p = x.getJSONArray("p")
-                        Rasgo(i++, 1, x.getString("util"), x.getDouble("grosor").toFloat(), x.getInt("sem"), FloatArray(p.length()) { q -> p.getInt(q) / when (q % 4) { 0, 1 -> 16f; 2 -> 200f; else -> 100f } }, grupo = x.getLong("grupo").let { if (it == 0L) 0L else it + 1_000_000L })
-                    }
-                )
-            }).also { x -> withContext(Dispatchers.IO) { carpeta.guardar(x) } }
+            return Nota(CarpetaNota.convertir(n.trabajos.escena(t).absolutePath, carpeta.imagenes)).also { x -> withContext(Dispatchers.IO) { carpeta.guardar(x) } }
         } finally { ocupado = null }
     }
 
@@ -173,8 +161,8 @@ internal class SesionNota(private val n: Nucleo, val id: Long, private val avisa
     /** Escribe lo que falte y espera a que termine. */
     suspend fun guardar() = candado.withLock {
         val x = nota ?: return@withLock
-        // una nota que nunca tuvo nada no llega a existir en el disco
-        if (!tuvoAlgo && !carpeta.existe && x.hojas.size == 1 && trabajo?.esLibreta != true) { guardado = Guardado.Listo; return@withLock }
+        // una nota que nunca tuvo nada, ni un nombre, no llega a existir en el disco
+        if (!tuvoAlgo && !carpeta.existe && x.hojas.size == 1 && trabajo?.let { !it.esLibreta && it.titulo == Trabajos.SIN_TITULO } == true && !conAudio()) { guardado = Guardado.Listo; return@withLock }
         guardado = Guardado.Guardando
         try {
             val hubo = withContext(Dispatchers.IO) { carpeta.guardar(x) }
@@ -186,6 +174,9 @@ internal class SesionNota(private val n: Nucleo, val id: Long, private val avisa
             avisar("No se pudo guardar. Revisa si queda espacio en el teléfono.")
         }
     }
+
+    /** Tiene grabaciones, o se está haciendo una ahora mismo: entonces no está vacía aunque no se haya escrito nada. */
+    private suspend fun conAudio() = n.audios.cuantas(id) > 0 || n.grabadora.estado.value.let { it.fase != com.typeflow.app.audio.Grabadora.Fase.Nada && it.trabajoId == id }
 
     private val conMiniatura = HashMap<String, Hoja>()
     /** Rehace las miniaturas de las hojas que cambiaron. */
@@ -216,7 +207,7 @@ internal class SesionNota(private val n: Nucleo, val id: Long, private val avisa
             if (nota == null) return@launch
             val x = nota!!
             val t = n.trabajos.uno(id) ?: return@launch
-            if (x.vacia && x.hojas.size == 1 && !sigueAbierta && t.titulo == Trabajos.SIN_TITULO && !t.esLibreta && t.borrado == 0L) {
+            if (x.vacia && x.hojas.size == 1 && !sigueAbierta && t.titulo == Trabajos.SIN_TITULO && !t.esLibreta && t.borrado == 0L && !conAudio()) {
                 if (!tuvoAlgo) { n.trabajos.eliminar(id); return@launch }
                 guardar(); miniaturas()
                 n.biblioteca.aPapelera(listOf(com.typeflow.app.datos.Cosa.DeTrabajo(t)))
@@ -370,21 +361,88 @@ internal class SesionNota(private val n: Nucleo, val id: Long, private val avisa
     suspend fun ponerTexto(l: Letrero, donde: Pair<Float, Float>? = null, elegir: Boolean = true) {
         if (l.texto.isBlank()) { if (l.id != 0L) enHoja(elegir = emptySet()) { it.cambiar(mapOf(l.id to null)) }; return }
         val base = if (donde != null) l.copy(x = donde.first, y = donde.second) else l
-        val listo = if (l.manuscrito) escrito(base) ?: return else pintor.medir(base)
+        // un texto nuevo se apoya en los renglones de la hoja, si los tiene; uno que ya estaba se queda donde lo pusieron
+        val puesto = if (l.id == 0L) apoyado(base) else if (base.renglon > 0) apoyado(base, mover = false) else base
+        val listo = if (l.manuscrito) escrito(puesto, l.id == 0L) ?: return else pintor.medir(puesto)
         val h = hoja ?: return
         if (l.id != 0L && h.elementos.any { it.id == l.id }) enHoja(elegir = if (elegir) setOf(l.id) else null) { it.cambiar(mapOf(l.id to listo)) }
         else { val id = nuevoId(); val x = listo.copy(id = id, capa = capaActiva).let { if (donde != null) it.dentroDe(h.papel) as Letrero else it }; enHoja(elegir = if (elegir) setOf(id) else null) { it.copy(elementos = it.elementos + x) } }
     }
 
-    /** El texto escrito a mano por el motor, con su letra y su punta. */
-    suspend fun escrito(l: Letrero): Letrero? = try {
+    /**
+     * En una hoja rayada, la separación entre renglones es la del papel (o el doble, si la letra es grande) y el primero
+     * se asienta en la raya más cercana. En las demás hojas el texto queda libre.
+     */
+    fun apoyado(l: Letrero, mover: Boolean = true): Letrero {
+        val p = hoja?.papel ?: return l
+        if (p.patron != Patron.Rayas || p.imagen.isNotEmpty() || l.giro != 0f || l.calculo) return l.copy(renglon = 0f)
+        val x = l.copy(renglon = p.paso * kotlin.math.ceil(l.tamano * 1.08f / p.paso).coerceAtLeast(1f))
+        if (!mover || l.manuscrito) return x
+        val base = pintor.composicion(x).getLineBaseline(0)
+        return x.copy(y = p.superior + kotlin.math.round((l.y + base - p.superior) / p.paso) * p.paso - base - 4f)
+    }
+
+    /** Un texto largo, repartido en las hojas que hagan falta: en la actual si está vacía, y si no en hojas nuevas a continuación. */
+    fun ponerTextoLargo(texto: String) {
+        val x = nota ?: return; val h = hoja ?: return
+        if (texto.isBlank()) return
+        val p = h.papel; val oscuro = Pintor.oscuro(p.color)
+        val l = apoyado(Letrero(0, capaActiva, texto.trim(), p.izquierdo + 26f, p.superior, (p.ancho - p.izquierdo - p.derecho - 46f).coerceAtLeast(300f), 60f, tamano = 40f, color = if (oscuro) 0xFFF3F4F6.toInt() else 0xFF24272D.toInt()))
+        val c = pintor.composicion(l); val cabe = p.alto - p.inferior - l.y
+        val partes = ArrayList<String>(); var i = 0
+        while (i < c.lineCount) {
+            var j = i
+            while (j + 1 < c.lineCount && c.getLineBottom(j + 1) - c.getLineTop(i) <= cabe) j++
+            l.texto.substring(c.getLineStart(i), c.getLineEnd(j)).trim('\n').takeIf { it.isNotBlank() }?.let { partes += it }
+            i = j + 1
+        }
+        fun con(base: Hoja, t: String) = base.copy(elementos = base.elementos + pintor.medir(l.copy(id = nuevoId(), capa = if (base === h) capaActiva else base.capas.last().id, texto = t)))
+        val libre = h.elementos.isEmpty()
+        val puestas = partes.mapIndexed { k, t -> con(if (k == 0 && libre) h else nueva(p).copy(capas = h.capas), t) }
+        val a = if (libre) indice else indice + 1
+        cambiar(Nota(x.hojas.take(a) + puestas + x.hojas.drop(if (libre) a + 1 else a)), irA = a, elegir = emptySet())
+        avisar(if (partes.size == 1) "El texto quedó en la hoja" else "El texto ocupó ${partes.size} hojas")
+    }
+
+    /**
+     * Cambia escritura a mano por el texto que dice. Los renglones que llegan a la orilla son un mismo párrafo; los que
+     * no, terminan ahí. Con [conservar] el texto se pone debajo y lo escrito se queda.
+     */
+    fun aTexto(renglones: List<Pair<List<Rasgo>, String>>, conservar: Boolean) {
+        val h = hoja ?: return
+        val z = Marco.de(renglones.flatMap { (r, _) -> r.map { it.marco } }) ?: return
+        val marcos = renglones.map { (r, _) -> Marco.de(r.map { it.marco })!! }
+        val texto = StringBuilder(renglones[0].second)
+        for (i in 1 until renglones.size) texto.append(if (marcos[i - 1].x1 > z.x0 + z.ancho * 0.8f && marcos[i].x0 < z.x0 + z.ancho * 0.12f) ' ' else '\n').append(renglones[i].second)
+        // la letra del texto se parece en tamaño a la que había: lo que hay de renglón a renglón, o el alto de uno solo
+        val paso = if (marcos.size > 1) (marcos.last().cy - marcos.first().cy) / (marcos.size - 1) else marcos[0].alto * 1.35f
+        val tamano = (paso / 1.42f).coerceIn(26f, 110f)
+        val util = renglones[0].first[0].util
+        val color = if (util.startsWith("marcador:")) 0xFF24272D.toInt() else n.tinta(util).let { if (it.esGrafito) 0xFF3A3D44.toInt() else it.color }
+        val l = Letrero(0, capaActiva, texto.toString(), z.x0, if (conservar) z.y1 + 24f else z.y0, max(z.ancho * 1.12f, 320f).coerceAtMost(h.papel.ancho - z.x0 - 20f).coerceAtLeast(200f), z.alto, tamano = tamano, color = color)
+        val listo = pintor.medir(apoyado(l))
+        if (conservar) poner(listo.copy(id = nuevoId())) else reemplazar(renglones.flatMap { (r, _) -> r.map { it.id } }.toSet(), listo)
+    }
+
+    /** Una imagen de algunos elementos, sobre el color de su hoja. */
+    suspend fun recorte(ids: Set<Long>, ancho: Int): Bitmap? = withContext(Dispatchers.Default) {
+        val h = hoja ?: return@withContext null
+        val z = Marco.de(h.elementos.filter { it.id in ids }.map { it.marco })?.mas(14f) ?: return@withContext null
+        val k = min(ancho / z.ancho, 1.6f)
+        Bitmap.createBitmap((z.ancho * k).toInt().coerceAtLeast(1), (z.alto * k).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { pintor.pintar(it, h, k, -z.x0 * k, -z.y0 * k, papel = false, solo = ids) }
+    }
+
+    /** El texto escrito a mano por el motor, con su letra y su punta. Con [asentar], su primer renglón cae en una raya de la hoja. */
+    suspend fun escrito(l: Letrero, asentar: Boolean = false): Letrero? = try {
         val ref = com.typeflow.app.datos.RefTipografia.de(l.fuente)
-        val o = Motor.json("letrero_json", com.typeflow.app.pantallas.refAJson(n, ref), l.texto, l.util.ifEmpty { "grafito:HB" }, l.ancho, l.tamano / 42f, l.calculo)
+        val o = Motor.json("letrero_json", com.typeflow.app.pantallas.refAJson(n, ref), l.texto, l.util.ifEmpty { "grafito:HB" }, l.ancho, l.tamano / 42f, l.calculo, l.renglon)
         val r = o.getJSONArray("rasgos")
         o.optJSONArray("faltan").textos().takeIf { it.isNotEmpty() }?.let { avisar("Esa letra no tiene: ${it.joinToString(" ")}") }
-        l.copy(ancho = max(l.ancho.takeIf { !l.calculo } ?: 0f, o.getDouble("ancho").toFloat()), alto = o.getDouble("alto").toFloat(), rasgos = List(r.length()) { i ->
-            val x = r.getJSONObject(i); val p = x.getJSONArray("p")
-            Rasgo(0, 0, l.util.ifEmpty { "grafito:HB" }, x.optDouble("grosor", 1.0).toFloat(), x.getInt("sem"), FloatArray(p.length()) { q -> p.getInt(q) / when (q % 4) { 0, 1 -> 16f; 2 -> 200f; else -> 100f } })
+        val base = o.getDouble("base").toFloat(); val p = hoja?.papel
+        val y = if (asentar && l.renglon > 0 && p != null) p.superior + kotlin.math.round((l.y + base - p.superior) / p.paso) * p.paso - base else l.y
+        l.copy(y = y, ancho = max(l.ancho.takeIf { !l.calculo } ?: 0f, o.getDouble("ancho").toFloat()), alto = o.getDouble("alto").toFloat(), rasgos = List(r.length()) { i ->
+            val x = r.getJSONObject(i)
+            Rasgo(0, 0, l.util.ifEmpty { "grafito:HB" }, x.optDouble("grosor", 1.0).toFloat(), x.getInt("sem"), Archivo.puntos(x.getJSONArray("p")))
         })
     } catch (e: Exception) { Log.e(TAG, "No se escribió el texto", e); avisar(mensajeDe(e, "No se pudo escribir ese texto.")); null }
 
