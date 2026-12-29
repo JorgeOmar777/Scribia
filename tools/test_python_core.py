@@ -663,44 +663,81 @@ def test_margenes_elegidos_por_la_persona():
 
 
 # ------------------------------------------------------------------ Free Notes
-def test_notas_trazos_borrador_y_texto():
-    r = json.loads(A.nota_crear(str(TMP / "nota"), conf(fondo="puntos", tinta="grafito:HB")))
-    s = json.loads(A.editor_abrir(r["escena"]))
-    vacia = _pix([0, 0, s["ancho"], s["alto"]])
-    x = np.linspace(200, 900, 80)
-    p = np.column_stack([x, 500 + 60 * np.sin(x / 60), np.full(80, -1), np.arange(80) * 12]).ravel().round(1).tolist()
-    z = json.loads(A.nota_trazo(0, json.dumps(p), "grafito:4B", 1.0))["zona"]
-    assert z and np.abs(_pix(z).astype(int) - vacia[z[1]:z[3], z[0]:z[2]]).max() > 60
-    A.nota_trazo(0, json.dumps([300, 900, -1, 0, 800, 900, -1, 300]), "tinta:rojo", 2.0)
-    A.editor_insertar(0, 300, 1200, "Texto dentro de la nota")
-    d = json.loads(A.nota_borrador(0, json.dumps([550, 880, 550, 920]), 12))
-    assert d["zona"]
-    e = json.loads(A.editor_estado(0))
-    assert [r["k"] for r in e["renglones"]] == ["libre", "texto"], [r["k"] for r in e["renglones"]]
-    e = json.loads(A.editor_deshacer(0))["estado"]
-    assert len(e["renglones"]) == 3
-    A.nota_pagina_nueva()
-    g = json.loads(A.editor_guardar())
-    assert len(g["paginas"]) == 2
-    lleno = _pix([0, 0, s["ancho"], s["alto"]])
-    A.nota_fondo(json.dumps({"tipo": "digital", "diseno": "crema"}))
-    assert len(json.loads(A.editor_estado(0))["renglones"]) == 3
-    A.editor_cerrar()
-    A.editor_abrir(r["escena"])
-    assert np.array_equal(lleno, _pix([0, 0, s["ancho"], s["alto"]]))
-    e = json.loads(A.nota_borrar_pagina(0))
-    assert e["paginas"] == 1 and not e["renglones"]
-    A.editor_cerrar()
+def nota_antigua(carpeta, fondo="puntos"):
+    """Una nota como las que hacía la versión anterior: trazos libres y una palabra escrita por el motor."""
+    r = json.loads(A.generar("texto", "Notas de la junta", conf(fondo=fondo, tinta="grafito:HB"), str(carpeta)))
+    esc = E.cargar_escena(r["escena"])
+    rng = np.random.default_rng(5)
+    for k, (util, y) in enumerate((("grafito:4B", 900), ("tinta:rojo", 1200))):
+        x = np.linspace(300, 900, 80)
+        t = T.fijar(T.presion_natural(T.trazo(np.column_stack([x, y + 60 * np.sin(x / 60)])), rng, W.PASO, I.presion_base(util)))
+        esc.paginas[0].renglones.append(E.Renglon("", [E.Palabra("", [E.Letra("", [t], 77 + k, util, "libre")])], base=y, x=300, clase="libre"))
+    esc.paginas.append(E.Pagina([], 99))
+    E.guardar_escena(esc, r["escena"])
+    return r["escena"]
+
+
+def test_convertir_una_nota_anterior():
+    """Lo escrito en la versión anterior se ve igual en Free Notes: mismos trazos, misma punta, mismo papel."""
+    ruta = nota_antigua(TMP / "nota_vieja")
+    A.nota_convertir(ruta, str(TMP / "nota_vieja/imagenes"), str(TMP / "convertida.json"))
+    o = json.loads((TMP / "convertida.json").read_text(encoding="utf-8"))
+    assert len(o["hojas"]) == 2 and not o["hojas"][1]["rasgos"]
+    h = o["hojas"][0]
+    utiles = [r["util"] for r in h["rasgos"]]
+    assert utiles.count("grafito:4B") == 1 and utiles.count("tinta:rojo") == 1 and utiles.count("grafito:HB") > 10
+    assert all((r["grupo"] != 0) == (r["util"] == "grafito:HB") for r in h["rasgos"]), "la palabra se mueve junta; los trazos sueltos, no"
+    papel = np.asarray(Image.open(TMP / "nota_vieja/imagenes" / h["imagen"]).convert("RGB"), np.float32).copy(order="C")
+    assert papel.shape[:2] == (h["h"], h["w"])
+    for r in h["rasgos"]:
+        t = np.asarray(r["p"], np.float32).reshape(-1, 4) / np.array([16, 16, 200, 100], np.float32)
+        t[:, 3] *= r["grosor"]
+        I.aplicar(papel, [(r["util"], [t], [r["sem"]])], (0, 0), h["grano"], 1.0)
+    antes = pintor.pintar(E.cargar_escena(ruta), 0).astype(np.float32)
+    d = np.abs(papel - antes)
+    assert d.mean() < 1.2 and np.percentile(d, 99.5) < 26, (d.mean(), np.percentile(d, 99.5))
+
+
+def test_letrero_manuscrito():
+    o = json.loads(A.letrero_json(json.dumps(JORGE), "Un texto que ocupa varios renglones dentro de la nota", "tinta:azul", 500))
+    assert 300 < o["ancho"] <= 520 and o["alto"] > 150 and not o["faltan"] and len(o["rasgos"]) > 40
+    p = np.concatenate([np.asarray(r["p"]).reshape(-1, 4) for r in o["rasgos"]])
+    assert p[:, 0].min() >= -40 and p[:, 0].max() / 16 <= o["ancho"] + 4 and p[:, 1].max() / 16 <= o["alto"] + 4
+    doble = json.loads(A.letrero_json(json.dumps(JORGE), "Un texto que ocupa varios renglones dentro de la nota", "tinta:azul", 1000, 2.0))
+    assert abs(doble["alto"] / o["alto"] - 2) < 0.12, "a doble tamaño y doble ancho, los mismos renglones"
+    m = json.loads(A.letrero_json(json.dumps(IAN), r"\frac{1}{2} + x^2", "grafito:HB", 600, 1.0, True))
+    assert m["rasgos"] and m["ancho"] < 600
+
+
+def test_papel_como_imagen():
+    A.papel_imagen(json.dumps({"tipo": "digital", "diseno": "cuadros"}), str(TMP / "papel.jpg"))
+    assert Image.open(TMP / "papel.jpg").size == (1700, 2200)
 
 
 # ------------------------------------------------------------------ salida
-def test_exportar_png_y_alta_definicion():
+def _exportada(ruta, p, k=1.0, papel=True):
+    b = A.pagina_pixeles(ruta, p, k, papel)
+    w, h = np.frombuffer(b[:8], "<i4")
+    return np.frombuffer(b[8:], np.uint8).reshape(h, w, 4)
+
+
+def test_exportar_en_alta_definicion_y_sin_papel():
     r = json.loads(A.generar("texto", TEXTO, conf(tipografia=JORGE), str(TMP / "exp")))
-    a = Image.open(A.exportar_png(r["escena"], 0, str(TMP / "a.png")))
-    b = Image.open(A.exportar_png(r["escena"], 0, str(TMP / "b.png"), 1.5))
-    assert a.size == (1700, 2200) and b.size == (2550, 3300)
-    chica = np.asarray(b.resize(a.size, Image.Resampling.BOX).convert("L"), np.float32)
-    assert np.corrcoef(chica.ravel()[::7], np.asarray(a.convert("L"), np.float32).ravel()[::7])[0, 1] > 0.8
+    a, b = _exportada(r["escena"], 0), _exportada(r["escena"], 0, 1.5)
+    assert a.shape == (2200, 1700, 4) and b.shape == (3300, 2550, 4) and b[..., 3].min() == 255
+    gris = lambda x: np.asarray(Image.fromarray(x[..., :3]).convert("L").resize((850, 1100), Image.Resampling.BOX), np.float32).ravel()
+    assert np.corrcoef(gris(a), gris(b))[0, 1] > 0.8
+    # sin papel queda transparente donde no se escribió, y sobre blanco se lee lo mismo
+    s = _exportada(r["escena"], 0, 1.0, False)
+    assert s[..., 3].max() > 150 and (s[..., 3] == 0).mean() > 0.9 and (s[..., :3] <= s[..., 3:]).all(), "color multiplicado por su opacidad"
+    escrito = np.abs(a[..., :3].astype(int) - pagina({"paginas": [r["paginas"][0]]})).max(axis=2) < 40
+    assert escrito.mean() > 0.99
+    # las palabras y su lugar, para que el PDF se pueda buscar
+    d = json.loads(A.pagina_datos(r["escena"], 0))
+    t = [x[0] for x in d["palabras"]]
+    assert (d["ancho"], d["alto"]) == (1700, 2200) and "Hola," in t and "piñas" in t, t
+    x0, y0, x1, y1 = next(x[1:] for x in d["palabras"] if x[0] == "piñas")
+    assert s[int(y0):int(y1), int(x0):int(x1), 3].max() > 150 and x1 > x0 + 40
 
 
 def test_pintar_por_partes_no_se_nota():

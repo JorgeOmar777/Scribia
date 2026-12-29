@@ -156,7 +156,8 @@ internal interface EscaneosDao {
 
 @Dao
 internal interface TrabajosDao {
-    @Query("SELECT * FROM trabajos WHERE borrado = 0 ORDER BY modificado DESC")
+    /** Una nota con cero páginas acaba de abrirse y todavía no tiene nada. */
+    @Query("SELECT * FROM trabajos WHERE borrado = 0 AND paginas > 0 ORDER BY modificado DESC")
     fun todos(): Flow<List<Trabajo>>
 
     @Query("SELECT * FROM trabajos WHERE borrado > 0 ORDER BY borrado DESC")
@@ -180,6 +181,9 @@ internal interface TrabajosDao {
 
     @Update
     suspend fun actualizar(t: Trabajo)
+
+    @Query("UPDATE trabajos SET paginas = :hojas, texto = :texto, modificado = :cuando WHERE id = :id")
+    suspend fun anotar(id: Long, hojas: Int, texto: String, cuando: Long)
 
     @Query("UPDATE trabajos SET abierto = :cuando WHERE id = :id")
     suspend fun abierto(id: Long, cuando: Long)

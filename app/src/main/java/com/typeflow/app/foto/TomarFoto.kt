@@ -76,10 +76,11 @@ private const val TAG = "TypeflowCamara"
 
 /**
  * Tomar una foto o elegirla de la galería. Entrega la imagen ya derecha y a un tamaño manejable; el
- * archivo de la cámara se borra en cuanto se abre.
+ * archivo de la cámara se borra en cuanto se abre. Con [onOriginal] entrega en cambio el archivo tal cual, con toda
+ * su resolución, y quien lo recibe se encarga de borrarlo.
  */
 @Composable
-internal fun TomarFoto(ayuda: String, onFoto: (Bitmap) -> Unit, modifier: Modifier = Modifier) {
+internal fun TomarFoto(ayuda: String, onFoto: (Bitmap) -> Unit, modifier: Modifier = Modifier, onOriginal: ((File) -> Unit)? = null) {
     val context = LocalContext.current
     val alcance = rememberCoroutineScope()
     var permiso by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
@@ -97,14 +98,20 @@ internal fun TomarFoto(ayuda: String, onFoto: (Bitmap) -> Unit, modifier: Modifi
             } finally { abriendo = false }
         }
     }
-    val galeria = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? -> if (uri != null) abrir { Fotos.abrir(context, uri) } }
+    val galeria = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null && onOriginal != null) alcance.launch {
+            val f = File(context.cacheDir, "typeflow_foto_${System.currentTimeMillis()}.jpg")
+            runCatching { withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)!!.use { e -> f.outputStream().use { e.copyTo(it) } } } }.onSuccess { onOriginal(f) }.onFailure { error = describirFalla(it, "No se pudo abrir esa imagen.") }
+        }
+        else if (uri != null) abrir { Fotos.abrir(context, uri) }
+    }
     fun elegir() = galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     LaunchedEffect(Unit) { if (!permiso && !pedido) pedir.launch(Manifest.permission.CAMERA) }
 
     Column(modifier.fillMaxSize().navigationBarsPadding()) {
         Text(ayuda, style = Tf.t.cuerpo, color = Tf.c.suave, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         error?.let { Mensaje(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), error = true) { error = null } }
-        if (permiso) Camara(Modifier.weight(1f).padding(top = 8.dp), abriendo, onError = { error = it }, onGaleria = ::elegir) { f -> abrir { try { Fotos.abrir(f) } finally { f.delete() } } }
+        if (permiso) Camara(Modifier.weight(1f).padding(top = 8.dp), abriendo, onError = { error = it }, onGaleria = ::elegir) { f -> if (onOriginal != null) onOriginal(f) else abrir { try { Fotos.abrir(f) } finally { f.delete() } } }
         else Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("La cámara está desactivada", style = Tf.t.seccion, color = Tf.c.texto)
             Text("Sin ese permiso puedes usar una foto que ya tengas en tu galería.", style = Tf.t.cuerpo, color = Tf.c.suave, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))

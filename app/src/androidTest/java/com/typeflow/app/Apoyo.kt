@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -73,6 +74,8 @@ internal fun Regla.esperar(que: String, segundos: Int = 40, f: () -> Boolean) {
 internal fun Regla.pulsar(que: SemanticsMatcher) {
     val listo = que and hasClickAction() and isEnabled()
     esperar("poder pulsar ${que.description}") { onAllNodes(listo).fetchSemanticsNodes().isNotEmpty() }
+    // si está más abajo en una pantalla que se desplaza, primero se llega hasta él
+    runCatching { onAllNodes(listo).onFirst().performScrollTo() }
     onAllNodes(listo).onFirst().performClick()
     waitForIdle()
 }

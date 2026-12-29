@@ -2,6 +2,9 @@ package com.typeflow.app.datos
 
 import android.content.Context
 import com.typeflow.app.lienzo.Trazo
+import com.typeflow.app.nota.Archivo
+import com.typeflow.app.nota.Ayudas
+import com.typeflow.app.nota.Papel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -128,6 +131,22 @@ internal class Ajustes(context: Context) {
         { p.getString("borrador_$clave", "")!! },
         { t -> p.edit().apply { if (t.isEmpty()) remove("borrador_$clave") else putString("borrador_$clave", t) }.apply() }
     )
+
+    // ------------------------------------------------------------ Free Notes
+    /** Papel de la última hoja que se configuró: con ese empieza la siguiente nota. */
+    var papelNota: Papel
+        get() = p.getString("papel_nota", null)?.let { runCatching { Archivo.papel(JSONObject(it)) }.getOrNull() } ?: Papel()
+        set(v) = p.edit().putString("papel_nota", Archivo.aJson(v).toString()).apply()
+    var ayudasNota: Ayudas
+        get() = p.getString("ayudas_nota", null)?.let { s -> runCatching { JSONObject(s).let { o -> Ayudas(o.getBoolean("c"), o.getDouble("paso").toFloat(), o.getBoolean("ac"), o.getBoolean("m"), false, o.getBoolean("vg"), o.getBoolean("ag"), o.getBoolean("al"), o.getBoolean("f")) } }.getOrNull() } ?: Ayudas()
+        set(v) = p.edit().putString("ayudas_nota", JSONObject().put("c", v.cuadricula).put("paso", v.paso.toDouble()).put("ac", v.ajustarCuadricula).put("m", v.medidas).put("vg", v.verGuias).put("ag", v.ajustarGuias).put("al", v.alinear).put("f", v.formas).toString()).apply()
+    /** Últimas herramientas usadas en notas: digital, real, resaltador, y el grosor de cada una. */
+    fun utilNota(k: String, si: String): String = p.getString("util_$k", si)!!
+    fun guardarUtilNota(k: String, v: String) = p.edit().putString("util_$k", v).apply()
+
+    /** Preferencias sueltas de una sola pantalla. */
+    fun dato(k: String, si: String): String = p.getString("dato_$k", si)!!
+    fun guardarDato(k: String, v: String) = p.edit().putString("dato_$k", v).apply()
 
     // ------------------------------------------------------------ biblioteca
     var ordenBiblioteca: Orden

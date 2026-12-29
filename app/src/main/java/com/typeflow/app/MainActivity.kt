@@ -6,12 +6,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -20,13 +23,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
@@ -48,7 +55,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.typeflow.app.audio.Grabadora
+import com.typeflow.app.audio.Transcrita
+import com.typeflow.app.pantallas.FranjaGrabando
 import com.typeflow.app.pantallas.PantallaAjustes
+import com.typeflow.app.pantallas.PantallaAudio
 import com.typeflow.app.pantallas.PantallaBiblioteca
 import com.typeflow.app.pantallas.PantallaCaptura
 import com.typeflow.app.pantallas.PantallaCrear
@@ -88,6 +99,7 @@ import com.typeflow.app.ui.Raya
 import com.typeflow.app.ui.TemaTypeflow
 import com.typeflow.app.ui.Tf
 import com.typeflow.app.ui.recordarNavegador
+import kotlinx.coroutines.launch
 
 internal val LocalNucleo = staticCompositionLocalOf<Nucleo> { error("Sin núcleo") }
 
@@ -125,12 +137,27 @@ private fun Aplicacion(nav: Navegador) {
         (visitadas - abiertas).forEach { guardado.removeState(it); visitadas -= it }
     }
 
+    val nucleo = LocalNucleo.current
+    LaunchedEffect(nucleo) {
+        nucleo.reproductor.alFallar = { avisar(it) }
+        nucleo.transcriptor.alTerminar = { a, como -> avisar.con(when (como) { "error" -> "No se pudo pasar a texto «${a.nombre}»"; Transcrita.NADA -> "No se entendió nada en «${a.nombre}»"; else -> "«${a.nombre}» ya tiene texto" }, Iconos.Transcribir, "Ver") { nav.ir(Pantalla.Audio, a.id.toString()) } }
+        launch { nucleo.recuperadas.collect { k -> if (k > 0) { nucleo.avisadas(); avisar.con(if (k == 1) "Se recuperó una grabación que había quedado a medias" else "Se recuperaron $k grabaciones que habían quedado a medias", Iconos.Microfono, "Ver") { nav.ir(Pantalla.Notas, "audio") } } } }
+        nucleo.grabadora.sucesos.collect { s -> val a = s.audio; if (a == null) avisar(s.texto) else avisar.con(s.texto, Iconos.Microfono, "Abrir") { nav.ir(Pantalla.Audio, a.id.toString()) } }
+    }
+
     BackHandler(enabled = nav.pila.size > 1) { nav.atras() }
     CompositionLocalProvider(LocalNavegador provides nav, LocalAvisar provides avisar) {
         Row(Modifier.fillMaxSize().background(Tf.c.fondo)) {
             if (ancha && conBarra) Riel(nav)
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                // en cualquier pantalla se ve que el micrófono está abierto, y ahí mismo se detiene
+                val grabando = LocalNucleo.current.grabadora.estado.collectAsState().value.fase != Grabadora.Fase.Nada
+                val aLaVista = grabando && !(nav.actual.pantalla == Pantalla.Notas)
+                AnimatedVisibility(aLaVista, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    Column(Modifier.background(Tf.c.superficie).statusBarsPadding()) { FranjaGrabando { nav.ir(Pantalla.Notas, "audio") }; Raya() }
+                }
+                // la barra de abajo ya deja libre la zona de gestos: lo de arriba no tiene que volver a hacerlo
+                Box(Modifier.weight(1f).fillMaxWidth().then(if (!ancha && conBarra) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier).then(if (aLaVista) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
                     AnimatedContent(
                         targetState = nav.actual, label = "pantalla", contentKey = { it.clave },
                         transitionSpec = {
@@ -179,8 +206,9 @@ private fun Contenido(d: Destino) {
         Pantalla.Fondos -> PantallaFondos()
         Pantalla.FondoDigital -> PantallaFondoDigital(d.dato)
         Pantalla.FondoFoto -> PantallaFondoFoto(d.dato)
-        Pantalla.Notas -> PantallaNotas()
-        Pantalla.Nota -> PantallaNota(d.dato.toLong())
+        Pantalla.Notas -> PantallaNotas(d.dato)
+        Pantalla.Nota -> PantallaNota(d.dato.toLong(), d.extra)
+        Pantalla.Audio -> PantallaAudio(d.dato.toLong())
         Pantalla.Papelera -> PantallaPapelera()
         Pantalla.Licencias -> PantallaLicencias()
     }

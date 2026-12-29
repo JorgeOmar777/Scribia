@@ -110,6 +110,38 @@ internal object Arbol {
     }
 }
 
+/** Dónde caería lo que se lleva en el dedo si se soltara ahora: en una carpeta, junto a otra cosa, o en ningún lado. */
+internal sealed interface Caida {
+    data object Nada : Caida
+    data class Dentro(val carpeta: Long) : Caida
+    data class Junto(val clave: String, val despues: Boolean) : Caida
+
+    companion object {
+        /**
+         * [t]: en qué parte de la pieza está el dedo, de 0 a 1 en el sentido en que se ordenan. [suelto]: lo que se ve no
+         * es una carpeta (una búsqueda, los favoritos), así que no hay un orden que cambiar.
+         */
+        fun sobre(llevadas: List<Cosa>, debajo: Cosa, t: Float, carpetas: List<Carpeta>, suelto: Boolean): Caida {
+            if (llevadas.any { it.clave == debajo.clave }) return Nada
+            val iguales = llevadas.all { (it is Cosa.DeCarpeta) == (debajo is Cosa.DeCarpeta) }
+            val cabe = debajo is Cosa.DeCarpeta && cabe(llevadas, debajo.id, carpetas)
+            // en medio de una carpeta se guarda dentro; en sus orillas se acomoda a su lado
+            return if (cabe && (!iguales || suelto || t in 0.24f..0.76f)) Dentro(debajo.id) else if (iguales && !suelto) Junto(debajo.clave, t > 0.5f) else Nada
+        }
+
+        fun cabe(llevadas: List<Cosa>, destino: Long, carpetas: List<Carpeta>) = llevadas.none { it is Cosa.DeCarpeta && !Arbol.puedeMover(carpetas, it.id, destino) }
+
+        /** Cómo queda lo que se ve al soltar junto a otra cosa; null si no cambia nada. */
+        fun acomodar(visibles: List<Cosa>, llevadas: List<Cosa>, j: Junto): List<Cosa>? {
+            val ids = llevadas.map { it.clave }.toSet()
+            val resto = visibles.filter { it.clave !in ids }
+            val i = resto.indexOfFirst { it.clave == j.clave }.takeIf { it >= 0 } ?: return null
+            val a = if (j.despues) i + 1 else i
+            return (resto.take(a) + visibles.filter { it.clave in ids } + resto.drop(a)).takeIf { l -> l.map { it.clave } != visibles.map { it.clave } }
+        }
+    }
+}
+
 /**
  * La biblioteca: carpetas, lo que hay en ellas y la papelera.
  *
@@ -295,4 +327,20 @@ internal class Biblioteca(private val base: Base, private val trabajos: Trabajos
             return "$nombre $i"
         }
     }
+}
+
+/** Sin acentos ni mayúsculas y con las mismas letras: «Física» y «fisica» se encuentran igual, y las posiciones coinciden. */
+internal fun String.plano(): String {
+    val s = StringBuilder(length)
+    for (x in this) s.append(when (val c = x.lowercaseChar()) { 'á', 'à', 'ä', 'â' -> 'a'; 'é', 'è', 'ë', 'ê' -> 'e'; 'í', 'ì', 'ï', 'î' -> 'i'; 'ó', 'ò', 'ö', 'ô' -> 'o'; 'ú', 'ù', 'ü', 'û' -> 'u'; else -> c })
+    return s.toString()
+}
+
+/** El pedazo de un texto donde aparece lo que se buscó. */
+internal fun fragmento(texto: String, buscado: String): String? {
+    val q = buscado.trim().plano()
+    val i = if (q.isEmpty()) -1 else texto.plano().indexOf(q)
+    if (i < 0) return null
+    val a = if (i < 34) 0 else texto.lastIndexOf(' ', i - 24).let { if (it < 0) 0 else it + 1 }
+    return (if (a > 0) "…" else "") + texto.substring(a, minOf(texto.length, i + 90)).replace('\n', ' ') + if (texto.length > i + 90) "…" else ""
 }

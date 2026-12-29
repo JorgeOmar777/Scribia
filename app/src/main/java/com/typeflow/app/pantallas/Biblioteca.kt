@@ -91,6 +91,8 @@ import androidx.compose.ui.unit.dp
 import com.typeflow.app.LocalNucleo
 import com.typeflow.app.Nucleo
 import com.typeflow.app.datos.Arbol
+import com.typeflow.app.datos.Caida
+import com.typeflow.app.datos.plano
 import com.typeflow.app.datos.Carpeta
 import com.typeflow.app.datos.Cosa
 import com.typeflow.app.datos.Orden
@@ -140,10 +142,9 @@ private class Arrastre {
     /** En coordenadas de la ventana. */
     var dedo by mutableStateOf(Offset.Zero)
     var moviendo by mutableStateOf(false)
+    var caida by mutableStateOf<Caida>(Caida.Nada)
     /** Carpeta sobre la que está; -1 si ninguna. */
-    var sobre by mutableLongStateOf(-1L)
-    /** Pieza junto a la que quedaría y si va después de ella. */
-    var junto by mutableStateOf<Pair<String, Boolean>?>(null)
+    val sobre get() = (caida as? Caida.Dentro)?.carpeta ?: -1L
     var inicio = Offset.Zero
     /** Píxeles por cuadro que corre la lista cuando el dedo está cerca de una orilla. */
     var corre by mutableFloatStateOf(0f)
@@ -154,7 +155,7 @@ private class Arrastre {
 
     val activo get() = cosas.isNotEmpty()
     fun lleva(c: Cosa) = moviendo && cosas.any { it.clave == c.clave }
-    fun soltar() { cosas = emptyList(); moviendo = false; sobre = -1L; junto = null; corre = 0f }
+    fun soltar() { cosas = emptyList(); moviendo = false; caida = Caida.Nada; corre = 0f }
 }
 
 /** Todo lo guardado: carpetas, libretas, notas y documentos, que se acomodan arrastrándolos. */
@@ -184,11 +185,14 @@ internal fun PantallaBiblioteca() {
     val carpetas = dirs ?: emptyList()
     val q = busca.text.trim()
     val general = q.isNotEmpty() || filtro.isNotEmpty()         // se buscan cosas en toda la biblioteca, no en una carpeta
+    val audios by n.audios.todos.collectAsState(emptyList())
+    val sonidos = remember(audios, q, filtro) { if (q.isEmpty() || filtro.isNotEmpty()) emptyList() else q.plano().let { f -> audios.filter { f in it.nombre.plano() || f in it.texto.plano() } } }
     val visibles: List<Cosa> = remember(trabajos, carpetas, lugar, filtro, q, orden) {
         val cs = carpetas.map { Cosa.DeCarpeta(it) }
         val ts = trabajos.map { Cosa.DeTrabajo(it) }
+        val f = q.plano()
         when {
-            q.isNotEmpty() -> Arbol.ordenar(cs.filter { filtro.isEmpty() && it.nombre.contains(q, true) } + ts.filter { cumple(it.t, filtro) && (it.nombre.contains(q, true) || it.t.texto.contains(q, true)) }, if (orden == Orden.Mio) Orden.Modificado else orden)
+            q.isNotEmpty() -> Arbol.ordenar(cs.filter { filtro.isEmpty() && f in it.nombre.plano() } + ts.filter { cumple(it.t, filtro) && (f in it.nombre.plano() || f in it.t.texto.plano()) }, if (orden == Orden.Mio) Orden.Modificado else orden)
             filtro == RECIENTES -> ts.sortedByDescending { maxOf(it.t.abierto, it.modificado) }.take(30)
             filtro == FAVORITOS -> Arbol.ordenar((cs + ts).filter { it.favorito }, if (orden == Orden.Mio) Orden.Modificado else orden)
             filtro.isNotEmpty() -> Arbol.ordenar(ts.filter { cumple(it.t, filtro) }, if (orden == Orden.Mio) Orden.Modificado else orden)
@@ -214,22 +218,10 @@ internal fun PantallaBiblioteca() {
     fun apuntar() {
         val p = llevar.dedo
         val fijo = llevar.destinos.values.firstOrNull { it.first.contains(p) }
-        fun cabe(id: Long) = llevar.cosas.none { it is Cosa.DeCarpeta && !Arbol.puedeMover(carpetas, it.id, id) }
-        var sobre = -1L
-        var junto: Pair<String, Boolean>? = null
-        if (fijo != null) { if (cabe(fijo.second)) sobre = fijo.second }
-        else {
-            val (r, c) = llevar.piezas.values.firstOrNull { (r, _) -> r.contains(p) } ?: (null to null)
-            if (r != null && c != null && llevar.cosas.none { it.clave == c.clave }) {
-                val t = if (enLista) (p.y - r.top) / r.height else (p.x - r.left) / r.width
-                val mismo = llevar.cosas.all { (it is Cosa.DeCarpeta) == (c is Cosa.DeCarpeta) }
-                if (c is Cosa.DeCarpeta && cabe(c.id) && (!mismo || general || t in 0.24f..0.76f)) sobre = c.id
-                else if (mismo && !general) junto = c.clave to (t > 0.5f)
-            }
-        }
-        if (sobre != llevar.sobre && sobre >= 0) vibrar.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        llevar.sobre = sobre
-        llevar.junto = junto
+        val nueva = if (fijo != null) { if (Caida.cabe(llevar.cosas, fijo.second, carpetas)) Caida.Dentro(fijo.second) else Caida.Nada }
+        else llevar.piezas.values.firstOrNull { it.first.contains(p) }?.let { (r, c) -> Caida.sobre(llevar.cosas, c, if (enLista) (p.y - r.top) / r.height else (p.x - r.left) / r.width, carpetas, general) } ?: Caida.Nada
+        if (nueva != llevar.caida && nueva is Caida.Dentro) vibrar.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        llevar.caida = nueva
         val orilla = with(densidad) { 74.dp.toPx() }
         val alto = rejilla.layoutInfo.viewportSize.height
         val y = p.y - arribaDeLaRejilla(llevar)
@@ -237,31 +229,29 @@ internal fun PantallaBiblioteca() {
     }
     fun soltar() {
         val cosas = llevar.cosas
-        val sobre = llevar.sobre
-        val junto = llevar.junto
+        val caida = llevar.caida
         val movio = llevar.moviendo
         llevar.soltar()
         if (!movio) { cosas.firstOrNull()?.let { if (elegidas.isEmpty()) elegidas = setOf(it.clave) }; return }
-        if (sobre >= 0) alcance.launch {
-            val k = n.biblioteca.mover(cosas, sobre)
-            elegidas = emptySet()
-            if (k > 0) avisar.con(
-                (if (k == 1) "Movido a " else "$k cosas movidas a ") + (carpetas.firstOrNull { it.id == sobre }?.let { "«${it.nombre}»" } ?: "la biblioteca"), Iconos.Carpeta, "Deshacer"
-            ) { alcance.launch { n.biblioteca.regresar(cosas) } }
-        } else if (junto != null) {
-            val llevadas = cosas.map { it.clave }.toSet()
-            val resto = visibles.filter { it.clave !in llevadas }
-            val i = resto.indexOfFirst { it.clave == junto.first }.takeIf { it >= 0 } ?: return
-            val a = if (junto.second) i + 1 else i
-            val nuevoOrden = resto.take(a) + visibles.filter { it.clave in llevadas } + resto.drop(a)
-            if (nuevoOrden.map { it.clave } == visibles.map { it.clave }) return
-            val antes = orden
-            alcance.launch {
-                n.biblioteca.acomodar(nuevoOrden)
-                orden = Orden.Mio; n.ajustes.ordenBiblioteca = Orden.Mio
+        when (caida) {
+            is Caida.Dentro -> n.alcance.launch {
+                val k = n.biblioteca.mover(cosas, caida.carpeta)
                 elegidas = emptySet()
-                if (antes != Orden.Mio) avisar.con("Ahora se ve en tu orden", null, "Deshacer") { orden = antes; n.ajustes.ordenBiblioteca = antes; alcance.launch { n.biblioteca.regresar(visibles) } }
+                if (k > 0) avisar.con(
+                    (if (k == 1) "Movido a " else "$k cosas movidas a ") + (carpetas.firstOrNull { it.id == caida.carpeta }?.let { "«${it.nombre}»" } ?: "la biblioteca"), Iconos.Carpeta, "Deshacer"
+                ) { n.alcance.launch { n.biblioteca.regresar(cosas) } }
             }
+            is Caida.Junto -> Caida.acomodar(visibles, cosas, caida)?.let { nuevoOrden ->
+                val antes = orden
+                val como = visibles
+                n.alcance.launch {
+                    n.biblioteca.acomodar(nuevoOrden)
+                    orden = Orden.Mio; n.ajustes.ordenBiblioteca = Orden.Mio
+                    elegidas = emptySet()
+                    if (antes != Orden.Mio) avisar.con("Ahora se ve en tu orden", null, "Deshacer") { orden = antes; n.ajustes.ordenBiblioteca = antes; n.alcance.launch { n.biblioteca.regresar(como) } }
+                }
+            }
+            Caida.Nada -> Unit
         }
     }
     val alApuntar by rememberUpdatedState(::apuntar)
@@ -326,16 +316,27 @@ internal fun PantallaBiblioteca() {
                             "Aquí se guarda lo que escribas", "Cada nota, texto y cálculo queda con su letra, su lápiz y su hoja. Puedes ordenarlos en carpetas y libretas.",
                             icono = Iconos.Trabajos
                         )
-                        visibles.isEmpty() -> Vacio(
+                        visibles.isEmpty() && sonidos.isEmpty() -> Vacio(
                             when { q.isNotEmpty() -> "Nada con «$q»"; filtro == FAVORITOS -> "Sin favoritos todavía"; filtro.isNotEmpty() -> "Todavía no hay de este tipo"; else -> "Carpeta vacía" },
-                            when { q.isNotEmpty() -> "Se busca en los títulos y en lo que está escrito."; filtro == FAVORITOS -> "Marca con una estrella lo que abres seguido."; filtro.isNotEmpty() -> "Aparecerán aquí cuando los crees."; else -> "Crea algo aquí o arrastra hasta ella lo que quieras guardar." },
+                            when { q.isNotEmpty() -> "Se busca en los títulos, en lo que está escrito y en lo que se dijo en tus grabaciones."; filtro == FAVORITOS -> "Marca con una estrella lo que abres seguido."; filtro.isNotEmpty() -> "Aparecerán aquí cuando los crees."; else -> "Crea algo aquí o arrastra hasta ella lo que quieras guardar." },
                             icono = if (q.isNotEmpty()) Iconos.Buscar else Iconos.Carpeta
                         )
-                        else -> Contenido(visibles, enLista, rejilla, llevar, elegidas, carpetas, trabajos, general, n, onAbrir = { if (elegidas.isEmpty()) abrir(it) else elegir(it) }, onLevantar = { c ->
-                            vibrar.performHapticFeedback(HapticFeedbackType.LongPress)
-                            llevar.inicio = llevar.dedo
-                            llevar.cosas = if (c.clave in elegidas) visibles.filter { it.clave in elegidas } else listOf(c)
-                        }, opciones = { c -> opcionesDe(c, dialogo, n, n.alcance, avisar) })
+                        else -> Column(Modifier.fillMaxSize()) {
+                            if (sonidos.isNotEmpty()) {
+                                com.typeflow.app.ui.Subtitulo("Grabaciones", Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+                                androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(horizontal = 16.dp).heightIn(max = if (visibles.isEmpty()) 2000.dp else 232.dp)) {
+                                    items(sonidos.size, key = { sonidos[it].id }) { i -> FilaDeAudio(sonidos[i], { nav.ir(Pantalla.Audio, sonidos[i].id.toString()) }, buscado = q); Raya() }
+                                }
+                                if (visibles.isNotEmpty()) com.typeflow.app.ui.Subtitulo("Notas y documentos", Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp))
+                            }
+                            if (visibles.isNotEmpty()) Box(Modifier.weight(1f)) {
+                                Contenido(visibles, enLista, rejilla, llevar, elegidas, carpetas, trabajos, general, n, onAbrir = { if (elegidas.isEmpty()) abrir(it) else elegir(it) }, onLevantar = { c ->
+                                    vibrar.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    llevar.inicio = llevar.dedo
+                                    llevar.cosas = if (c.clave in elegidas) visibles.filter { it.clave in elegidas } else listOf(c)
+                                }, opciones = { c -> opcionesDe(c, dialogo, n, n.alcance, avisar) })
+                            }
+                        }
                     }
                 }
                 Pie { BotonLapiz("Nuevo", { nuevo = true }, Modifier.weight(1f).testTag("nuevo"), Iconos.Crear) }
@@ -348,7 +349,7 @@ internal fun PantallaBiblioteca() {
                 Modifier.offset { IntOffset((llevar.dedo.x - origen.x - 62.dp.toPx()).roundToInt(), (llevar.dedo.y - origen.y - 104.dp.toPx()).roundToInt()) }.width(124.dp)
                     .graphicsLayer { scaleX = k; scaleY = k; rotationZ = -3f; alpha = 0.93f }
             ) {
-                Box(Modifier.shadow(12.dp, com.typeflow.app.ui.Hoja)) { Dibujado(c, n, Modifier.fillMaxWidth().aspectRatio(0.9f), 0) }
+                Box(if (c is Cosa.DeCarpeta) Modifier else Modifier.shadow(12.dp, com.typeflow.app.ui.Hoja)) { Dibujado(c, n, Modifier.fillMaxWidth().aspectRatio(0.9f), 0) }
                 if (llevar.cosas.size > 1) Etiqueta("${llevar.cosas.size}", Modifier.align(Alignment.TopEnd).offset(8.dp, (-8).dp), Color.White, Tf.c.azul)
             }
         }
@@ -483,7 +484,7 @@ private fun Contenido(
                 val levantada = llevar.lleva(c)
                 val a by animateFloatAsState(if (levantada) 0.28f else 1f, label = "hueco")
                 val k by animateFloatAsState(if (llevar.sobre == c.id && c is Cosa.DeCarpeta) 1.07f else if (llevar.activo && !llevar.moviendo && llevar.cosas.any { it.clave == c.clave }) 0.95f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "atrae")
-                val junto = llevar.junto?.takeIf { it.first == c.clave }
+                val junto = (llevar.caida as? Caida.Junto)?.takeIf { it.clave == c.clave }
                 Box(
                     Modifier.animateItem().onGloballyPositioned { llevar.piezas[c.clave] = it.boundsInWindow() to c }.graphicsLayer { alpha = a; scaleX = k; scaleY = k }
                         .testTag("cosa_${c.nombre}").semantics { selected = elegida }
@@ -491,7 +492,7 @@ private fun Contenido(
                     val toque = Modifier.combinedClickable(onLongClickLabel = "Mover o elegir", onLongClick = { onLevantar(c) }, onClick = { onAbrir(c) })
                     val donde = if (conRuta) Arbol.ruta(carpetas, c.lugar).joinToString(" › ") { it.nombre }.ifEmpty { null } else null
                     if (enLista) Renglon(c, n, toque, dentro[c.id] ?: 0, elegida, elegidas.isNotEmpty(), donde, opciones(c)) else Tarjeta(c, n, toque, dentro[c.id] ?: 0, elegida, elegidas.isNotEmpty(), donde, opciones(c))
-                    if (junto != null) Marca(enLista, junto.second)
+                    if (junto != null) Marca(enLista, junto.despues)
                 }
             }
         }
@@ -501,9 +502,13 @@ private fun Contenido(
 /** Raya que enseña dónde va a quedar lo que se está moviendo. */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.Marca(enLista: Boolean, despues: Boolean) {
-    val m = if (enLista) Modifier.align(if (despues) Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth().height(4.dp)
-    else Modifier.align(if (despues) Alignment.CenterEnd else Alignment.CenterStart).offset(x = if (despues) 10.dp else (-10).dp).fillMaxHeight().width(4.dp)
-    Box(m.clip(CircleShape).background(Tf.c.azul))
+    val color = Tf.c.azul
+    // se dibuja sobre la pieza entera: en una lista que se desplaza no hay un alto al cual estirarse
+    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+        val g = 4.dp.toPx(); val r = androidx.compose.ui.geometry.CornerRadius(g / 2)
+        if (enLista) drawRoundRect(color, Offset(0f, if (despues) size.height - g / 2 else -g / 2), androidx.compose.ui.geometry.Size(size.width, g), r)
+        else drawRoundRect(color, Offset(if (despues) size.width + 8.dp.toPx() - g / 2 else -8.dp.toPx() - g / 2, 0f), androidx.compose.ui.geometry.Size(g, size.height), r)
+    }
 }
 
 @Composable
@@ -690,7 +695,7 @@ internal fun Dialogos(d: DialogosDeCosas, carpetas: List<Carpeta>, alTerminar: (
             if (!creando) {
                 creando = true
                 alcance.launch {
-                    runCatching { n.trabajos.crearNota(n.ajustes.estilo.value, donde, v.trim(), color) }
+                    runCatching { n.trabajos.crearNota(donde, v.trim(), color) }
                         .onSuccess { d.nuevaLibretaEn = null; nav.ir(Pantalla.Nota, it.id.toString()) }
                         .onFailure { d.nuevaLibretaEn = null; avisar(com.typeflow.app.motor.mensajeDe(it, "No se pudo crear la libreta.")) }
                 }
@@ -732,7 +737,7 @@ private fun PanelNuevo(onCerrar: () -> Unit, lugar: Long, onCarpeta: () -> Unit,
         Grupo {
             Fila("Nota", {
                 onCerrar()
-                alcance.launch { runCatching { n.trabajos.crearNota(n.ajustes.estilo.value, lugar) }.onSuccess { nav.ir(Pantalla.Nota, it.id.toString()) }.onFailure { avisar(com.typeflow.app.motor.mensajeDe(it, "No se pudo crear la nota.")) } }
+                alcance.launch { runCatching { n.trabajos.crearNota(lugar) }.onSuccess { nav.ir(Pantalla.Nota, it.id.toString()) }.onFailure { avisar(com.typeflow.app.motor.mensajeDe(it, "No se pudo crear la nota.")) } }
             }, icono = Iconos.Nota, detalle = "Hoja libre para escribir y dibujar a mano")
             Raya()
             Fila("Libreta", { onCerrar(); onLibreta() }, icono = Iconos.Libreta, detalle = "Con portada, para juntar muchas hojas")

@@ -98,6 +98,30 @@ def imagen(escena: E.Escena, p: int, escala: float = 1.0) -> Image.Image:
     return Image.fromarray(pintar(escena, p, escala))
 
 
+def sin_papel(escena: E.Escena, p: int, escala: float = 1.0) -> np.ndarray:
+    """uint8 (alto, ancho, 4): solo lo escrito, sobre transparente y con el color ya multiplicado por su opacidad."""
+    pag = escena.paginas[p]
+    proy = F.proyeccion(escena.fondo, escala)
+    W, H = proy.tamano
+    lista, base = grupos(pag, escena.tinta, proy, None, None)
+    out = np.zeros((H, W, 4), np.uint8)
+    m = int(MARGEN * max(1.0, escala))
+    for y0 in range(0, H, FRANJA):
+        y1 = min(H, y0 + FRANJA)
+        b0, b1 = max(0, y0 - m), min(H, y1 + m)
+        color, alfa = np.zeros((b1 - b0, W, 3), np.float32), np.zeros((b1 - b0, W), np.float32)
+        for ident, trs, sems, *resto in lista:
+            cerca = [i for i, t in enumerate(trs) if t[:, 1].max() > b0 - m and t[:, 1].min() < b1 + m]
+            if not cerca:
+                continue
+            cob, c = I.material([trs[i] for i in cerca], [sems[i] for i in cerca], [resto[0][i] for i in cerca] if resto else None, ident, (b1 - b0, W), (0, b0), pag.semilla, base)
+            color = c * cob[..., None] + color * (1 - cob[..., None])
+            alfa = cob + alfa * (1 - cob)
+        out[y0:y1, :, :3] = np.clip(color + 0.5, 0, 255)[y0 - b0:y1 - b0]
+        out[y0:y1, :, 3] = np.clip(alfa * 255 + 0.5, 0, 255)[y0 - b0:y1 - b0]
+    return out
+
+
 def rgba(a: np.ndarray) -> bytes:
     """Bytes RGBA listos para Bitmap.copyPixelsFromBuffer en Android."""
     h, w = a.shape[:2]

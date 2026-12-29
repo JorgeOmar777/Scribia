@@ -3,6 +3,7 @@ package com.typeflow.app
 import com.typeflow.app.datos.Arbol
 import com.typeflow.app.datos.Biblioteca
 import com.typeflow.app.datos.Borrador
+import com.typeflow.app.datos.Caida
 import com.typeflow.app.datos.Carpeta
 import com.typeflow.app.datos.Colores
 import com.typeflow.app.datos.Cosa
@@ -47,6 +48,24 @@ class BibliotecaTest {
         val l = listOf("a", "b", "c", "d")
         assertEquals(listOf("b", "c", "a", "d"), Arbol.mover(l, 0, 3)); assertEquals(listOf("d", "a", "b", "c"), Arbol.mover(l, 3, 0)); assertEquals(l, Arbol.mover(l, 1, 1))
         assertEquals("Cálculo 3", Biblioteca.nombreLibre("Cálculo", listOf("cálculo", "Cálculo 2", "Historia")))
+    }
+
+    @Test
+    fun dondeCaeLoQueSeArrastra() {
+        val cs = arbol.map { Cosa.DeCarpeta(it) }
+        fun hoja(id: Long) = Cosa.DeTrabajo(com.typeflow.app.datos.Trabajo(id, "Hoja $id", "texto", "", "", "", "", "", "", "", "", 1, "c$id", id, id))
+        val uni = cs[0]; val rec = cs[5]
+        assertEquals("en medio de una carpeta, dentro", Caida.Dentro(6), Caida.sobre(listOf(uni), rec, 0.5f, arbol, false))
+        assertEquals("en su orilla, a un lado", Caida.Junto("c6", false), Caida.sobre(listOf(uni), rec, 0.08f, arbol, false)); assertEquals(Caida.Junto("c6", true), Caida.sobre(listOf(uni), rec, 0.93f, arbol, false))
+        assertEquals("una hoja entra a la carpeta en cualquier parte", Caida.Dentro(1), Caida.sobre(listOf(hoja(9)), uni, 0.05f, arbol, false))
+        assertEquals("una carpeta no entra en lo que ella contiene", Caida.Junto("c3", false), Caida.sobre(listOf(uni), cs[2], 0.4f, arbol, false))
+        assertEquals("en una búsqueda no hay orden que cambiar", Caida.Nada, Caida.sobre(listOf(hoja(9)), hoja(8), 0.1f, arbol, true))
+        assertEquals("sobre sí misma no pasa nada", Caida.Nada, Caida.sobre(listOf(uni), uni, 0.5f, arbol, false))
+        val v = listOf(rec, uni, hoja(1), hoja(2), hoja(3))
+        fun claves(l: List<Cosa>?) = l?.map { it.clave }
+        assertEquals(listOf("c1", "c6", "t1", "t2", "t3"), claves(Caida.acomodar(v, listOf(uni), Caida.Junto("c6", false))))
+        assertEquals("varias a la vez conservan su orden", listOf("c6", "c1", "t2", "t1", "t3"), claves(Caida.acomodar(v, listOf(hoja(1), hoja(3)), Caida.Junto("t2", true))))
+        assertNull("soltar donde ya estaba no cambia nada", Caida.acomodar(v, listOf(uni), Caida.Junto("c6", true)))
     }
 
     @Test

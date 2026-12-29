@@ -176,13 +176,32 @@ def generar(modo: str, texto: str, config_json: str, carpeta: str, avance=None) 
         return _resultado(esc, destino, rutas, avisos)
 
 
-def exportar_png(escena: str, pagina: int, destino: str, escala: float = 1.0) -> str:
-    """Pinta una página sin pérdida; escala 1.5 equivale a 300 puntos por pulgada."""
+def pagina_datos(escena: str, pagina: int) -> str:
+    """Tamaño de una página a 200 puntos por pulgada y dónde está cada palabra, para que en el PDF se pueda buscar."""
     with _CANDADO:
         esc = _cargar_escena(escena)
-        ppp = int(round(200 * float(escala)))
-        pintor.imagen(esc, int(pagina), float(escala)).save(destino, "PNG", dpi=(ppp, ppp), compress_level=3)
-        return destino
+        proy = F.proyeccion(esc.fondo)
+        W, H = proy.tamano
+        palabras = []
+        for r in esc.paginas[int(pagina)].renglones:
+            c = [(p.texto, E.caja_palabra(p)) for p in r.palabras]
+            # en matemáticas las palabras no siempre llevan su texto: entonces vale el del renglón completo
+            if r.texto.strip() and not any(t.strip() for t, _ in c):
+                c = [(r.texto, E.caja_renglon(r))]
+            for t, k in c:
+                if t.strip() and k is not None:
+                    e = proy.a_imagen([[k[0], k[1]], [k[2], k[1]], [k[2], k[3]], [k[0], k[3]]]) if not proy.identidad else np.asarray([[k[0], k[1]], [k[2], k[3]]]) * proy.escala
+                    palabras.append([t, *np.round([e[:, 0].min(), e[:, 1].min(), e[:, 0].max(), e[:, 1].max()], 1).tolist()])
+        return _js({"ancho": W, "alto": H, "palabras": palabras, "texto": "\n".join(r.texto for r in esc.paginas[int(pagina)].renglones)})
+
+
+def pagina_pixeles(escena: str, pagina: int, escala: float = 1.0, papel: bool = True) -> bytes:
+    """Una página pintada desde la escena, en RGBA y con el ancho y el alto delante. Sin papel, solo lo escrito."""
+    with _CANDADO:
+        esc = _cargar_escena(escena)
+        a = pintor.pintar(esc, int(pagina), float(escala)) if papel else pintor.sin_papel(esc, int(pagina), float(escala))
+        b = pintor.rgba(a) if papel else a.tobytes()
+        return np.asarray(a.shape[1::-1], "<i4").tobytes() + b
 
 
 def resumen_escena_json(escena: str) -> str:
@@ -322,6 +341,13 @@ def _jpeg(im: Image.Image, calidad=88) -> bytes:
 def miniatura_fondo(fondo_json: str, ancho: int = 360) -> bytes:
     with _CANDADO:
         return _jpeg(F.miniatura(fondo_json, int(ancho)))
+
+
+def papel_imagen(fondo_json: str, ruta: str) -> str:
+    """Una hoja de «Mis fondos» pintada en limpio, para usarla como papel en Free Notes."""
+    with _CANDADO:
+        Image.fromarray(F.imagen_base(F.completar(json.loads(fondo_json)), 7, 1.0)[0]).save(ruta, "JPEG", quality=94, subsampling=0)
+        return ruta
 
 
 def detectar_renglones_json(fondo_json: str) -> str:
@@ -520,7 +546,7 @@ def editor_guardar() -> str:
         (carpeta / PENDIENTE).unlink(missing_ok=True)
         texto = "\n".join(r.texto for q in m.escena.paginas for r in q.renglones)
         d = json.loads(_resultado(m.escena, carpeta, rutas))
-        return _js(dict(d, texto=texto, vacia=nota_vacia()))
+        return _js(dict(d, texto=texto))
 
 
 def editor_guardar_rapido() -> None:
@@ -548,26 +574,62 @@ def editor_cerrar(sesion: int = 0) -> None:
 
 
 # ------------------------------------------------------------------ Free Notes
-def nota_vacia() -> bool:
-    """Si en la nota abierta no hay nada escrito en ninguna hoja."""
-    return not any(x.trazos for q in _m().escena.paginas for r in q.renglones for x in r.letras())
+def _enteros(t, k=1.0, dx=0.0, dy=0.0) -> list:
+    """Puntos (x, y, presión, grosor) como los guarda Free Notes: dieciseisavos de píxel, 1/200 y 1/100."""
+    q = np.empty_like(t, np.float64)
+    q[:, 0], q[:, 1] = (t[:, 0] + dx) * k * 16, (t[:, 1] + dy) * k * 16
+    q[:, 2], q[:, 3] = np.clip(t[:, 2] * 200, 0, 280), np.clip(t[:, 3] * 100, 1, 1200)
+    return np.rint(q).astype(int).ravel().tolist()
 
 
-def nota_crear(carpeta: str, config_json: str) -> str:
-    """Cuaderno nuevo: una hoja vacía con el fondo elegido, en el mismo formato que los documentos."""
+def nota_convertir(escena: str, imagenes: str, destino: str) -> None:
+    """Pasa una nota de versiones anteriores al formato de Free Notes: el papel de cada hoja como imagen y los trazos tal cual."""
     with _CANDADO:
-        c = W.preparar(json.loads(config_json or "{}"))
-        geo = c["geometria"]
-        esc = E.Escena(int(geo["ancho"]), int(geo["alto"]), c["fondo"], c["tinta"], c["semilla"], "nota", c,
-                       [E.Pagina([], W.semilla_de_pagina(c["semilla"], 1))])
-        destino = Path(carpeta)
-        destino.mkdir(parents=True, exist_ok=True)
-        _guardar_escena(esc, destino / "escena.npz")
-        return _resultado(esc, destino, [_guardar_pagina(esc, 0, destino)])
+        esc = _cargar_escena(escena)
+        proy = F.proyeccion(esc.fondo, 1.0)
+        Path(imagenes).mkdir(parents=True, exist_ok=True)
+        hojas, grupo = [], 0
+        for i, pag in enumerate(esc.paginas):
+            fondo, _ = F.imagen_base(esc.fondo, pag.semilla, 1.0)
+            nombre = f"papel_{pag.semilla & 0xFFFFFFFF:08x}_{i}.jpg"
+            Image.fromarray(fondo).save(Path(imagenes) / nombre, "JPEG", quality=93, subsampling=0)
+            base = pintor.grupos(E.Pagina([], pag.semilla), esc.tinta, proy)[1]
+            rasgos = []
+            for r in pag.renglones:
+                for p in r.palabras:
+                    grupo += 1
+                    for x in p.letras:
+                        for k, t in enumerate(x.trazos):
+                            if len(t):
+                                rasgos.append({"util": I.normalizar_id(x.tinta or esc.tinta), "grosor": round(base, 4), "sem": int(x.sem + 101 * k), "grupo": 0 if r.clase == "libre" else grupo,
+                                               "p": _enteros(proy.trazo(t, base))})
+            hojas.append({"w": fondo.shape[1], "h": fondo.shape[0], "imagen": nombre, "grano": int(pag.semilla) & 0x7FFFFFFF, "rasgos": rasgos})
+        Path(destino).write_text(_js({"hojas": hojas}), encoding="utf-8")
 
 
-def nota_pagina_nueva() -> str:
-    """Agrega una hoja al final del cuaderno abierto y pasa a ella."""
+def letrero_json(tipografia_json: str, texto: str, util: str, ancho: float, k: float = 1.0, calculo: bool = False) -> str:
+    """Un texto escrito a mano para ponerlo en una nota: sus trazos, medidos desde la esquina de arriba a la izquierda."""
+    with _CANDADO:
+        k = float(np.clip(k, 0.2, 12))
+        conf = W.preparar({"tipografia": json.loads(tipografia_json), "tinta": util, "fondo": "blanca", "semilla": 1 + sum(map(ord, texto)) % 9973})
+        conf["geometria"].update(izq=2, der=2, ancho=max(120, float(ancho) / k), alto=60000, primera=70, inf=0, interlineado=62)
+        if calculo:
+            r = M.MathRenderer(conf)
+            renglones, faltan = [x for p in r.render_page(texto.replace("\r", "")) for x in p], sorted(r.missing)
+        else:
+            e = W.escritor_de(conf)
+            renglones, faltan = [x for p in e.renderizar(texto.replace("\r", "")) for x in p], sorted(e.faltan)
+        trs, sems, _ = _trazos_de(renglones)
+        c = T.caja(trs, 4)
+        if c is None:
+            raise ValueError("Esa letra no tiene ninguno de esos signos.")
+        dx, dy = -min(0.0, float(c[0])) if not calculo else -float(c[0]), -float(c[1])
+        return _js({"ancho": round((float(c[2]) + dx) * k, 1), "alto": round((float(c[3]) + dy) * k, 1), "faltan": faltan,
+                    "rasgos": [{"sem": int(s), "p": _enteros(t, k, dx, dy)} for t, s in zip(trs, sems) if len(t)]})
+
+
+def editor_pagina_nueva() -> str:
+    """Agrega una hoja al final del documento abierto y pasa a ella."""
     with _CANDADO:
         m = _m()
         n = len(m.escena.paginas) + 1
@@ -576,91 +638,3 @@ def nota_pagina_nueva() -> str:
         m.tocadas.add(n - 1)
         m.guardada = True                # una hoja nueva es un cambio aunque todavía esté vacía
         return _js(m.estado(n - 1))
-
-
-def nota_borrar_pagina(p) -> str:
-    with _CANDADO:
-        m, p = _m(), int(p)
-        if len(m.escena.paginas) <= 1:
-            m._registrar(0)
-            m.escena.paginas[0].renglones.clear()
-            return _js(m.estado(0))
-        del m.escena.paginas[p]
-        del m.inicial[p]
-        # el historial de otras páginas ya no apunta a la hoja correcta
-        m._deshacer.clear()
-        m._rehacer.clear()
-        for f in _Sesion.ruta.parent.glob("pagina_*.jpg"):
-            f.unlink(missing_ok=True)
-        m.tocadas = set(range(len(m.escena.paginas)))
-        return _js(m.estado(min(p, len(m.escena.paginas) - 1)))
-
-
-def nota_trazo(p, puntos_json: str, tinta: str, grosor: float = 1.0) -> str:
-    """Agrega un trazo hecho a mano. puntos: [x, y, presión, ms, ...] en píxeles de la imagen."""
-    with _CANDADO:
-        m, p = _m(), int(p)
-        a = np.asarray(json.loads(puntos_json), np.float32).reshape(-1, 4)
-        if len(a) == 0:
-            return _cambio(p, None)
-        ident = I.normalizar_id(tinta)
-        t = np.empty((len(a), 4), np.float32)
-        t[:, :2] = m.proy.a_hoja(a[:, :2]) if not m.proy.identidad else a[:, :2] / m.proy.escala
-        medida = np.all(a[:, 2] >= 0) and float(a[:, 2].std()) > 0.01
-        t[:, 2] = np.clip(a[:, 2], 0.02, 1.0) if medida else np.nan
-        t[:, 3] = float(np.clip(grosor, 0.4, 6.0))
-        if T.largo(t) < 1.5:
-            c = t[:, :2].mean(axis=0)
-            t = T.trazo([[c[0] - 0.8, c[1] - 0.5], [c[0] + 0.8, c[1] + 0.5]], grosor=1.4 * float(grosor))
-        t = T.suavizar(T.remuestrear(t, W.PASO), 1.6)
-        rng = np.random.default_rng([m.escena.semilla, len(m.renglones(p)), len(a)])
-        t = T.fijar(T.presion_natural(t, rng, W.PASO, I.presion_base(ident)))
-        m._registrar(p)
-        letra = E.Letra("", [t], int(rng.integers(1, W.SEMILLA_MAX)), None if ident == m.escena.tinta else ident, "libre")
-        r = E.Renglon("", [E.Palabra("", [letra])], base=float(t[:, 1].max()), x=float(t[:, 0].min()), clase="libre")
-        m.escena.paginas[p].renglones.append(r)
-        return _js({"zona": m.zona(E.caja_letra(letra, 3)), "deshacer": True, "rehacer": False})
-
-
-def nota_borrador(p, puntos_json: str, radio: float) -> str:
-    """Borra los trazos que toca el borrador. puntos: [x, y, ...] en píxeles de la imagen."""
-    with _CANDADO:
-        m, p = _m(), int(p)
-        q = m.proy.a_hoja(np.asarray(json.loads(puntos_json), np.float64).reshape(-1, 2))
-        r = float(radio) / max(float(np.median(m.proy.escala_en(q))), 1e-3)
-        q = T.remuestrear(T.trazo(q), max(1.0, r / 2))[:, :2] if len(q) > 1 else q      # un gesto rápido no deja huecos
-        pag = m.escena.paginas[p]
-        fuera, cajas = [], []
-        for i, ren in enumerate(pag.renglones):
-            if ren.clase != "libre":
-                continue
-            c = E.caja_renglon(ren)
-            if c is None or c[2] < q[:, 0].min() - r or c[0] > q[:, 0].max() + r or c[3] < q[:, 1].min() - r or c[1] > q[:, 1].max() + r:
-                continue
-            pts = np.concatenate([t[:, :2] for x in ren.letras() for t in x.trazos])
-            d = np.hypot(pts[:, None, 0] - q[None, :, 0], pts[:, None, 1] - q[None, :, 1])
-            if float(d.min()) < r:
-                fuera.append(i)
-                cajas.append(c)
-        if not fuera:
-            return _js({"zona": None, "deshacer": bool(m._deshacer), "rehacer": bool(m._rehacer)})
-        m._registrar(p)
-        for i in reversed(fuera):
-            del pag.renglones[i]
-        return _js({"zona": m.zona(*cajas), "deshacer": True, "rehacer": False})
-
-
-def nota_fondo(fondo_json: str) -> str:
-    """Cambia la hoja de todo el cuaderno sin tocar lo escrito."""
-    with _CANDADO:
-        m = _m()
-        f = F.completar(json.loads(fondo_json))
-        geo = F.geometria(f)
-        m.escena.fondo = f
-        m.escena.config["fondo"] = f
-        m.escena.config["geometria"] = {k: round(float(v), 2) for k, v in geo.items()}
-        m.escena.ancho, m.escena.alto = int(geo["ancho"]), int(geo["alto"])
-        m.proy = F.proyeccion(f)
-        m._escritor = m._mate = None
-        m.tocadas = set(range(len(m.escena.paginas)))
-        return _js(m.estado(0))

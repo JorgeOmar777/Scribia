@@ -1,5 +1,8 @@
 package com.typeflow.app.nota
 
+import com.typeflow.app.motor.Motor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -125,11 +128,14 @@ internal object Archivo {
             "audio" -> MarcaDeAudio(id, c, o.getLong("audio"), o.optString("nombre"), x, y, g)
             "texto" -> Letrero(
                 id, c, o.getString("texto"), x, y, w, h, r, o.f("tam", 42f), o.getInt("color"), o.optString("fuente", "sans"), o.optBoolean("b"), o.optBoolean("i"), valor(o, "al", Alineado.Izquierda), o.optInt("fondo"),
-                o.optString("util"), o.optBoolean("calculo"), o.optJSONArray("rasgos")?.let { a -> List(a.length()) { i -> elemento(a.getJSONObject(i)) as Rasgo } }.orEmpty(), g
+                o.optString("util"), o.optBoolean("calculo"), o.optJSONArray("rasgos")?.let { a -> List(a.length()) { i -> elemento(a.getJSONObject(i)) as Rasgo } }.orEmpty(), o.f("renglon"), g
             )
-            else -> { val p = o.getJSONArray("p"); Rasgo(id, c, o.getString("util"), o.f("grosor", 1f), o.getInt("sem"), FloatArray(p.length()) { i -> p.getInt(i) / when (i % 4) { 0, 1 -> 16f; 2 -> 200f; else -> 100f } }, o.f("desde"), g) }
+            else -> Rasgo(id, c, o.getString("util"), o.f("grosor", 1f), o.getInt("sem"), puntos(o.getJSONArray("p")), o.f("desde"), g)
         }
     }
+
+    /** Puntos como los entrega el motor, en enteros. */
+    fun puntos(p: JSONArray) = FloatArray(p.length()) { i -> p.getInt(i) / when (i % 4) { 0, 1 -> 16f; 2 -> 200f; else -> 100f } }
 
     private inline fun <reified T : Enum<T>> valor(o: JSONObject, k: String, si: T): T = enumValues<T>().firstOrNull { it.name == o.optString(k) } ?: si
 }
@@ -217,5 +223,23 @@ internal class CarpetaNota(val raiz: File) {
     companion object {
         const val INDICE = "nota.json"
         fun nuevoId(): String = java.util.UUID.randomUUID().toString().take(8)
+
+        /** Las hojas de algo hecho con el motor (un documento, o una nota de versiones anteriores), con sus mismos trazos y su mismo papel. */
+        suspend fun convertir(escena: String, imagenes: File): List<Hoja> = withContext(Dispatchers.IO) {
+            val f = File(imagenes.parentFile, "convertida.json")
+            Motor.usar { it.callAttr("nota_convertir", escena, imagenes.absolutePath, f.absolutePath) }
+            val a = JSONObject(f.readText()).getJSONArray("hojas"); f.delete()
+            var i = 1L
+            List(a.length()) { k ->
+                val h = a.getJSONObject(k); val r = h.getJSONArray("rasgos")
+                Hoja(
+                    nuevoId(), Papel(ancho = h.getDouble("w").toFloat(), alto = h.getDouble("h").toFloat(), patron = Patron.Blanco, margen = false, imagen = h.getString("imagen")), grano = h.getInt("grano"),
+                    elementos = List(r.length()) { j ->
+                        val x = r.getJSONObject(j)
+                        Rasgo(i++, 1, x.getString("util"), x.getDouble("grosor").toFloat(), x.getInt("sem"), Archivo.puntos(x.getJSONArray("p")), grupo = x.getLong("grupo").let { if (it == 0L) 0L else it + 1_000_000L })
+                    }
+                )
+            }
+        }
     }
 }

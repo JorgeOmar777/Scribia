@@ -12,7 +12,7 @@ internal enum class Pantalla {
     Inicio, Trabajos, Crear, MiLetra, Ajustes,
     CrearTexto, CrearCalculo, Escritura, Documento, Editor, Escanear, Escaneos, VerEscaneo,
     Tipografias, NuevaTipografia, Perfil, PracticarLetras, PracticarMate, Captura, FormatoRespuesta,
-    Fondos, FondoDigital, FondoFoto, Notas, Nota, Papelera, Licencias;
+    Fondos, FondoDigital, FondoFoto, Notas, Nota, Audio, Papelera, Licencias;
 
     companion object {
         val PESTANAS = listOf(Inicio, Trabajos, Crear, MiLetra, Ajustes)

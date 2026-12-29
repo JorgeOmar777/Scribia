@@ -84,6 +84,10 @@ dependencies {
     implementation("androidx.camera:camera-view:1.7.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // transcribe grabaciones en el teléfono, con un modelo que se baja una sola vez
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    // lee la escritura a mano en el teléfono, con un paquete por idioma que se baja una sola vez
+    implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")

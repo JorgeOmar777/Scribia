@@ -5,6 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.util.LruCache
+import androidx.core.content.res.ResourcesCompat
+import com.typeflow.app.audio.Audios
+import com.typeflow.app.audio.Grabadora
+import com.typeflow.app.audio.Paquetes
+import com.typeflow.app.audio.Reproductor
+import com.typeflow.app.audio.Transcriptor
 import com.typeflow.app.datos.Ajustes
 import com.typeflow.app.datos.Base
 import com.typeflow.app.datos.Biblioteca
@@ -17,14 +23,21 @@ import com.typeflow.app.datos.Respaldo
 import com.typeflow.app.datos.Tipografias
 import com.typeflow.app.datos.Trabajos
 import com.typeflow.app.foto.Escaner
+import com.typeflow.app.lienzo.Nativo
 import com.typeflow.app.lienzo.Trazo
 import com.typeflow.app.motor.Generador
 import com.typeflow.app.motor.Motor
+import com.typeflow.app.nota.Copiado
+import com.typeflow.app.nota.Fuentes
+import com.typeflow.app.nota.Pintor
+import com.typeflow.app.nota.Plantillas
+import com.typeflow.app.nota.Rasgo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -57,7 +70,7 @@ internal class Tinta(val id: String, val nombre: String, val color: Int, val per
 }
 
 /** Todo lo que vive mientras la app está abierta: datos, motor y catálogos. */
-internal class Nucleo(app: Application) {
+internal class Nucleo(private val app: Application) {
     val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val raiz = File(app.filesDir, "typeflow")
     private val base = Base.abrir(app)
@@ -71,7 +84,13 @@ internal class Nucleo(app: Application) {
     val trabajos = Trabajos(raiz, base.trabajos(), tipografias, fondos, ajustes)
     val biblioteca = Biblioteca(base, trabajos, File(raiz, "audios"))
     val colores = Colores(base.colores(), alcance)
-    val exportar = Exportar(app, trabajos)
+    val plantillas = Plantillas(raiz)
+    val audios = Audios(raiz, base.audios(), ajustes)
+    val grabadora = Grabadora(app, alcance, audios)
+    val reproductor = Reproductor(app, alcance, audios)
+    val paquetes = Paquetes(app, raiz, alcance)
+    val transcriptor = Transcriptor(alcance, audios, paquetes)
+    val exportar = Exportar(app, trabajos) { pintor(it) }
     val generador = Generador(alcance, trabajos, tipografias)
     val escaner = Escaner(alcance, escaneos)
     val respaldo = Respaldo(app, raiz, base, tipografias, fondos)
@@ -83,6 +102,14 @@ internal class Nucleo(app: Application) {
     private val _error = MutableStateFlow<String?>(null)
     /** Falla al arrancar el motor: sin él no se puede escribir, así que se avisa en Inicio. */
     val errorMotor: StateFlow<String?> = _error
+
+    private val _recuperadas = MutableStateFlow(0)
+    /** Grabaciones que se rescataron al abrir. La pantalla lo avisa una vez. */
+    val recuperadas: StateFlow<Int> = _recuperadas
+    fun avisadas() { _recuperadas.value = 0 }
+
+    /** Hace sonar una grabación por su número: la que se tocó en una hoja. */
+    fun reproducir(id: Long, alFaltar: () -> Unit = {}) { alcance.launch { val a = audios.uno(id)?.takeIf { it.borrado == 0L }; if (a == null) alFaltar() else reproductor.alternar(a) } }
 
     /** Imágenes que cuesta pintar y se repiten: muestras de tipografía y miniaturas de fondos. */
     private val imagenes = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
@@ -97,6 +124,7 @@ internal class Nucleo(app: Application) {
         alcance.launch(Dispatchers.IO) { ordenarVistas() }
         alcance.launch { tipografias.cargar() }
         alcance.launch { fondos.cargar() }
+        alcance.launch { plantillas.cargar() }
         alcance.launch {
             runCatching {
                 val c = Motor.json("catalogos_json")
@@ -108,6 +136,11 @@ internal class Nucleo(app: Application) {
             }.onFailure { _error.value = "No arrancó el motor de escritura. Cierra la app y vuelve a abrirla; si sigue igual, reinstálala." }
             runCatching { biblioteca.caducar() }
             trabajos.limpiar()
+        }
+        alcance.launch {
+            // lo que se estaba grabando o transcribiendo si la app se cerró de golpe
+            runCatching { grabadora.recuperar() }.getOrNull()?.let { if (it.isNotEmpty()) _recuperadas.value = it.size }
+            runCatching { audios.ordenar(); audios.limpiar() }
         }
     }
 
@@ -121,10 +154,28 @@ internal class Nucleo(app: Application) {
         }
     }
 
-    /** La herramienta de un identificador, también si es un color elegido por la persona («tinta:#1D8F6E»). */
-    fun tinta(id: String): Tinta = _tintas.value.firstOrNull { it.id == id }
-        ?: id.substringAfter("tinta:#", "").toIntOrNull(16)?.let { rgb -> _tintas.value.first { it.id == "tinta:azul" }.conColor(id, id.substringAfter(':'), rgb or 0xFF000000.toInt()) }
-        ?: _tintas.value.first { it.id == "grafito:HB" }
+    /**
+     * La herramienta de un identificador, también si es un color elegido por la persona («tinta:#1D8F6E») o un
+     * resaltador («marcador:#FFE14D»), que solo existe en Free Notes.
+     */
+    fun tinta(id: String): Tinta {
+        _tintas.value.firstOrNull { it.id == id }?.let { return it }
+        val rgb = id.substringAfter('#', "").toIntOrNull(16)?.or(0xFF000000.toInt()) ?: return _tintas.value.first { it.id == "grafito:HB" }
+        if (id.startsWith("marcador:")) return Tinta(id, "Resaltador", rgb, floatArrayOf(2f, 13f, Color.red(rgb).toFloat(), Color.green(rgb).toFloat(), Color.blue(rgb).toFloat(), 0.02f, 9f, 0.86f, 1f, 1f, 0f, 0f, 0f, 0f, 0f))
+        return _tintas.value.first { it.id == "tinta:azul" }.conColor(id, id.substringAfter(':'), rgb)
+    }
+
+    /** Espera a que el motor haya entregado las puntas y el papel: antes no se puede pintar un trazo. */
+    suspend fun tintaLista() {
+        tintas.first { it.first().perfil.isNotEmpty() }
+        if (!Nativo.listo()) Motor.usar { it.callAttr("calentar") }
+        Rasgo.radioDe = { tinta(it).radio }
+    }
+
+    private val fuentes by lazy { Fuentes(ResourcesCompat.getFont(app, R.font.fira_sans_regular)!!, ResourcesCompat.getFont(app, R.font.fira_sans_semibold)!!) }
+    fun pintor(imagenes: File) = Pintor(imagenes, fuentes) { tinta(it).perfil }
+    /** Lo copiado en Free Notes, para pegarlo en cualquier hoja. */
+    var copiado: Copiado? = null
 
     /** Imagen guardada en memoria, o pintada por el motor la primera vez. */
     suspend fun imagen(clave: String, pintar: suspend () -> Bitmap?): Bitmap? =

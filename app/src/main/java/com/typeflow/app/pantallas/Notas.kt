@@ -1,37 +1,19 @@
 package com.typeflow.app.pantallas
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,399 +21,68 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.typeflow.app.LocalNucleo
-import com.typeflow.app.Nucleo
-import com.typeflow.app.datos.Biblioteca
-import com.typeflow.app.datos.Fondo
 import com.typeflow.app.datos.Tipo
-import com.typeflow.app.datos.Trabajo
-import com.typeflow.app.datos.Trabajos
-import com.typeflow.app.lienzo.LienzoTinta
-import com.typeflow.app.lienzo.Trazo
-import com.typeflow.app.motor.Motor
-import com.typeflow.app.motor.Zona
 import com.typeflow.app.motor.mensajeDe
-import com.typeflow.app.motor.textos
-import com.typeflow.app.ui.Avisador
 import com.typeflow.app.ui.Barra
-import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.BotonLapiz
-import com.typeflow.app.ui.Cargando
-import com.typeflow.app.ui.DialogoConfirmar
-import com.typeflow.app.ui.DialogoTexto
+import com.typeflow.app.ui.BotonLinea
 import com.typeflow.app.ui.Iconos
 import com.typeflow.app.ui.LocalAvisar
 import com.typeflow.app.ui.LocalNavegador
-import com.typeflow.app.ui.Menu
-import com.typeflow.app.ui.OpcionMenu
-import com.typeflow.app.ui.Panel
 import com.typeflow.app.ui.Pantalla
 import com.typeflow.app.ui.Pie
-import com.typeflow.app.ui.Raya
-import com.typeflow.app.ui.Tf
+import com.typeflow.app.ui.Segmentos
 import com.typeflow.app.ui.Vacio
-import com.typeflow.app.ui.alcanceDePantalla
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
 
-/** Free Notes: cuadernos para escribir y dibujar a mano, con los mismos lápices, tintas, hojas y letra. */
+/** Free Notes: por un lado las notas y libretas, por otro las grabaciones. Los dos apartados pesan lo mismo. */
 @Composable
-internal fun PantallaNotas() {
+internal fun PantallaNotas(apartado: String = "") {
+    val nav = LocalNavegador.current
+    var cual by rememberSaveable { mutableStateOf(apartado.ifEmpty { "notas" }) }
+    Column(Modifier.fillMaxSize()) {
+        Barra("Free Notes", { nav.atras() })
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Segmentos(listOf("notas" to "Notas", "audio" to "Audio"), cual, { cual = it }, Modifier.widthIn(max = 460.dp).padding(horizontal = 20.dp, vertical = 6.dp), iconos = listOf(Iconos.Nota, Iconos.Microfono))
+        }
+        AnimatedContent(cual, Modifier.weight(1f), label = "apartado", transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(90)) }) { c ->
+            if (c == "audio") ApartadoAudio(Modifier.fillMaxSize()) else ApartadoNotas(Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun ApartadoNotas(modifier: Modifier) {
     val n = LocalNucleo.current
     val nav = LocalNavegador.current
     val avisar = LocalAvisar.current
     val alcance = rememberCoroutineScope()
     val todos by n.trabajos.todos.collectAsState(null)
-    val estilo by n.ajustes.estilo.collectAsState()
+    val carpetas by n.biblioteca.carpetas.collectAsState(emptyList())
+    val dialogo = remember { DialogosDeCosas() }
     var creando by remember { mutableStateOf(false) }
     fun nueva() {
         if (creando) return
         creando = true
         alcance.launch {
-            runCatching { n.trabajos.crearNota(estilo) }.onSuccess { nav.ir(Pantalla.Nota, it.id.toString()) }.onFailure { avisar(mensajeDe(it, "No se pudo crear la nota.")) }
+            runCatching { n.trabajos.crearNota() }.onSuccess { nav.ir(Pantalla.Nota, it.id.toString()) }.onFailure { avisar(mensajeDe(it, "No se pudo crear la nota.")) }
             creando = false
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        Barra("Free Notes", { nav.atras() })
-        val notas = todos?.filter { it.tipo == Tipo.NOTA } ?: return@Column
-        if (notas.isEmpty()) Vacio("Una hoja libre para lo que quieras", "Escribe y dibuja con el dedo o con lápiz táctil. También puedes poner texto con tu propia letra.", Modifier.weight(1f), Iconos.Nota)
-        else RejillaTrabajos(notas, Modifier.weight(1f).padding(top = 8.dp))
-        Pie { BotonLapiz("Nueva nota", ::nueva, Modifier.weight(1f).testTag("nueva"), Iconos.PaginaNueva, ocupado = creando) }
-    }
-}
-
-private enum class Util { Lapiz, Goma, Mano, Texto }
-
-/** Un cuaderno abierto. Los trazos se ven al instante y el motor los repinta con su material en cuanto puede. */
-private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val alcance: CoroutineScope, private val avisar: (String) -> Unit) {
-    var imagen by mutableStateOf<Bitmap?>(null)
-        private set
-    var pagina by mutableStateOf(0)
-        private set
-    var paginas by mutableStateOf(1)
-        private set
-    var puedeDeshacer by mutableStateOf(false)
-        private set
-    var puedeRehacer by mutableStateOf(false)
-        private set
-    var falla by mutableStateOf<String?>(null)
-        private set
-    /** Trazos que ya se hicieron y el motor todavía no pinta. */
-    val enCamino = mutableStateListOf<Trazo>()
-    var vista: LienzoTinta? = null
-
-    private val hojas = LinkedHashMap<Int, Bitmap>()
-    private val atrasadas = HashSet<Int>()
-    private val candado = Mutex()
-    private var numero = 0
-    private var pausa: Job? = null
-    private var cambios = false
-    private var vacia = false
-    private var tuvoAlgo = false
-    private var ancho = 0
-    private var alto = 0
-
-    suspend fun abrir() = seguro("No se pudo abrir la nota.") {
-        val o = Motor.json("editor_abrir", n.trabajos.escena(nota).absolutePath)
-        numero = o.optInt("sesion")
-        paginas = o.getInt("paginas")
-        vacia = Motor.usar { it.callAttr("nota_vacia").toBoolean() }
-        tuvoAlgo = !vacia
-        if (o.optBoolean("atrasada")) { atrasadas += 0 until paginas; cambios = true }
-        mostrar(o)
-    }
-
-    private suspend fun mostrar(o: JSONObject) {
-        val p = o.getInt("pagina")
-        ancho = o.getInt("ancho"); alto = o.getInt("alto")
-        paginas = o.getInt("paginas")
-        puedeDeshacer = o.getBoolean("deshacer"); puedeRehacer = o.getBoolean("rehacer")
-        imagen = hojas[p] ?: cargar(p)
-        pagina = p
-    }
-
-    private suspend fun cargar(p: Int): Bitmap {
-        val guardada = if (p in atrasadas) null else withContext(Dispatchers.IO) {
-            File(n.trabajos.carpeta(nota), "pagina_${p + 1}.jpg").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inMutable = true }) }
-        }?.takeIf { it.width == ancho && it.height == alto && it.isMutable }
-        val b = guardada ?: checkNotNull(Motor.zona(p, Zona(0, 0, ancho, alto))) { "No se pudo pintar la página." }
-        while (hojas.size >= 3) hojas.remove(hojas.keys.first())
-        hojas[p] = b
-        return b
-    }
-
-    private suspend fun parchar(p: Int, o: JSONObject) {
-        Zona.deJson(o)?.let { z -> Motor.zona(p, z)?.let { parche -> hojas[p]?.let { Canvas(it).drawBitmap(parche, z.x0.toFloat(), z.y0.toFloat(), Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }) } } }
-        vista?.invalidate()
-    }
-
-    fun trazo(t: Trazo, tinta: String, grosor: Float) {
-        enCamino += t
-        val p = pagina
-        lanzar {
-            try {
-                val o = Motor.json("nota_trazo", p, t.aJson().toString(), tinta, grosor)
-                parchar(p, o)
-                puedeDeshacer = true; puedeRehacer = false
-                tocada(p)
-            } finally { enCamino.remove(t) }
+    Column(modifier) {
+        val notas = todos?.filter { it.tipo == Tipo.NOTA }
+        when {
+            notas == null -> Box(Modifier.weight(1f))
+            notas.isEmpty() -> Vacio("Una hoja libre para lo que quieras", "Escribe y dibuja con el dedo o con lápiz táctil, pon fotos, figuras y textos, y guarda junto a ellos lo que se dijo en clase.", Modifier.weight(1f), Iconos.Nota)
+            else -> RejillaTrabajos(notas, Modifier.weight(1f).padding(top = 8.dp))
+        }
+        Pie {
+            BotonLinea("Libreta", { dialogo.nuevaLibretaEn = 0L }, Modifier.weight(0.8f), Iconos.Libreta)
+            BotonLapiz("Nueva nota", ::nueva, Modifier.weight(1.4f).testTag("nueva"), Iconos.PaginaNueva, ocupado = creando)
         }
     }
-
-    fun borrar(puntos: FloatArray, radio: Float) {
-        val p = pagina
-        lanzar {
-            val a = JSONArray().apply { puntos.forEach { put(Math.round(it * 10) / 10.0) } }
-            val o = Motor.json("nota_borrador", p, a.toString(), radio)
-            if (!o.isNull("zona")) { parchar(p, o); puedeDeshacer = true; puedeRehacer = false; tocada(p) }
-        }
-    }
-
-    fun historial(funcion: String) = lanzar {
-        val o = Motor.json(funcion, pagina)
-        val p = o.optInt("pagina", pagina)
-        if (p != pagina) mostrar(o.getJSONObject("estado"))
-        parchar(p, o)
-        o.getJSONObject("estado").let { puedeDeshacer = it.getBoolean("deshacer"); puedeRehacer = it.getBoolean("rehacer") }
-        tocada(p)
-    }
-
-    fun texto(x: Float, y: Float, texto: String, calculo: Boolean, tinta: String) = lanzar {
-        val o = Motor.json("editor_insertar", pagina, x, y, texto, calculo, tinta)
-        parchar(pagina, o)
-        puedeDeshacer = true; puedeRehacer = false
-        val faltan = o.optJSONArray("faltan").textos()
-        if (faltan.isNotEmpty()) avisar("Tu letra no tiene: ${faltan.joinToString(" ")}")
-        tocada(pagina)
-    }
-
-    fun irA(p: Int) = lanzar { mostrar(Motor.json("editor_estado", p)) }
-
-    fun hojaNueva() = lanzar {
-        val o = Motor.json("nota_pagina_nueva")
-        atrasadas += o.getInt("pagina")
-        mostrar(o)
-        tocada(o.getInt("pagina"))
-    }
-
-    fun quitarHoja() = lanzar {
-        val o = Motor.json("nota_borrar_pagina", pagina)
-        hojas.clear()
-        atrasadas += 0 until o.getInt("paginas")
-        mostrar(o)
-        tocada(pagina)
-    }
-
-    fun fondo(f: Fondo) = lanzar {
-        val d = JSONObject(f.datos.toString())
-        if (f.esFoto) {
-            // la nota guarda su propia copia: borrar el fondo después no la deja sin hoja
-            val copia = File(n.trabajos.carpeta(nota), "fondo_${System.currentTimeMillis()}.jpg")
-            withContext(Dispatchers.IO) { File(d.getString("imagen")).copyTo(copia, overwrite = true) }
-            d.put("imagen", copia.absolutePath)
-        }
-        val o = Motor.json("nota_fondo", d.toString())
-        n.trabajos.cambiarFondo(nota.id, f.nombre)
-        hojas.clear()
-        atrasadas += 0 until paginas
-        mostrar(Motor.json("editor_estado", pagina.coerceAtMost(o.getInt("paginas") - 1)))
-        tocada(pagina)
-    }
-
-    /** Cada pausa deja lo escrito en el teléfono; las imágenes de las páginas se rehacen al salir. */
-    private fun tocada(p: Int) {
-        cambios = true
-        atrasadas += p
-        pausa?.cancel()
-        pausa = n.alcance.launch { delay(900); runCatching { candado.withLock { Motor.usar { it.callAttr("editor_guardar_rapido") } } } }
-    }
-
-    suspend fun guardar() {
-        pausa?.cancel()
-        candado.withLock {
-            if (!cambios) return
-            val r = Motor.json("editor_guardar")
-            n.trabajos.editado(nota.id, r, contar = false)
-            vacia = r.optBoolean("vacia")
-            if (!vacia) tuvoAlgo = true
-            cambios = false
-            atrasadas.clear()
-        }
-    }
-
-    /** Al salir se guarda, y una hoja en la que no quedó nada no deja una nota vacía en la biblioteca. */
-    fun salir(sigueAbierta: Boolean, avisar: Avisador) {
-        val s = numero
-        n.alcance.launch {
-            runCatching { guardar() }
-            runCatching { Motor.usar { it.callAttr("editor_cerrar", s) } }
-            if (!vacia || sigueAbierta) return@launch
-            val t = n.trabajos.uno(nota.id)?.takeIf { it.borrado == 0L && it.titulo == Trabajos.SIN_TITULO && !it.esLibreta } ?: return@launch
-            // si nunca tuvo nada no hay qué recuperar; si lo tuvo, pasa por la papelera
-            if (tuvoAlgo) n.eliminarConAviso(t, avisar) else n.trabajos.eliminar(t.id)
-        }
-    }
-
-    private fun lanzar(bloque: suspend () -> Unit) { alcance.launch { candado.withLock { seguro(null, bloque) } } }
-
-    private suspend fun seguro(alAbrir: String?, bloque: suspend () -> Unit) {
-        try { bloque() } catch (e: CancellationException) { throw e } catch (e: Throwable) {
-            android.util.Log.e("TypeflowNotas", "Falló un cambio", e)
-            if (alAbrir != null) falla = mensajeDe(e, alAbrir) else avisar(mensajeDe(e, "No se pudo hacer ese cambio."))
-        }
-    }
-}
-
-@Composable
-internal fun PantallaNota(id: Long) {
-    val n = LocalNucleo.current
-    val nav = LocalNavegador.current
-    var nota by remember(id) { mutableStateOf<Trabajo?>(null) }
-    var buscado by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id) { nota = n.trabajos.uno(id); buscado = true }
-    val t = nota
-    if (t == null) {
-        Column(Modifier.fillMaxSize()) { Barra("Nota", { nav.atras() }); if (buscado) Vacio("Esta nota ya no existe", "Puede que la hayas eliminado.", icono = Iconos.Nota) }
-        return
-    }
-    val alcance = alcanceDePantalla(id)
-    val avisar = LocalAvisar.current
-    val s = remember(id) { SesionNota(n, t, alcance, avisar) }
-    LaunchedEffect(s) { alcance.launch { s.abrir() } }
-    DisposableEffect(s) { onDispose { s.salir(nav.pila.any { it.pantalla == Pantalla.Nota && it.dato == id.toString() }, avisar) } }
-    LaunchedEffect(id) { n.trabajos.abierto(id) }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { n.alcance.launch { runCatching { s.guardar() } } }
-    Cuaderno(s)
-}
-
-@Composable
-private fun Cuaderno(s: SesionNota) {
-    val n = LocalNucleo.current
-    val nav = LocalNavegador.current
-    val avisar = LocalAvisar.current
-    val alcance = rememberCoroutineScope()
-    val titulo by remember(s) { n.trabajos.observar(s.nota.id) }.collectAsState(s.nota)
-    val tintas by n.tintas.collectAsState()
-    var util by rememberSaveable { mutableStateOf(Util.Lapiz) }
-    var tinta by rememberSaveable { mutableStateOf(s.nota.tinta) }
-    var grosor by rememberSaveable { mutableFloatStateOf(1.2f) }
-    var soloLapiz by rememberSaveable { mutableStateOf(n.ajustes.soloLapiz) }
-    var paleta by rememberSaveable { mutableStateOf(false) }
-    var hoja by rememberSaveable { mutableStateOf(false) }
-    var exportar by remember { mutableStateOf<Trabajo?>(null) }
-    var renombrar by remember { mutableStateOf(false) }
-    var eliminar by remember { mutableStateOf(false) }
-    var quitar by remember { mutableStateOf(false) }
-    var escribirEn by remember { mutableStateOf<Pair<Float, Float>?>(null) }
-    BackHandler(paleta) { paleta = false }
-
-    Column(Modifier.fillMaxSize()) {
-        Barra(titulo?.titulo ?: s.nota.titulo, { nav.atras() }, if (s.paginas > 1) "Hoja ${s.pagina + 1} de ${s.paginas}" else null) {
-            BotonIcono(Iconos.Deshacer, "Deshacer", { s.historial("editor_deshacer") }, habilitado = s.puedeDeshacer)
-            BotonIcono(Iconos.Rehacer, "Rehacer", { s.historial("editor_rehacer") }, habilitado = s.puedeRehacer)
-            Menu(
-                listOf(
-                    OpcionMenu("Exportar", Iconos.Compartir) { alcance.launch { runCatching { s.guardar() }; exportar = n.trabajos.uno(s.nota.id) } },
-                    OpcionMenu("Acomodar en el editor", Iconos.Mover) { alcance.launch { runCatching { s.guardar() }; nav.ir(Pantalla.Editor, s.nota.id.toString(), s.pagina.toString()) } },
-                    OpcionMenu("Cambiar la hoja", Iconos.Fondo) { hoja = true },
-                    OpcionMenu("Agregar hoja", Iconos.PaginaNueva) { s.hojaNueva() },
-                    OpcionMenu(if (s.paginas > 1) "Quitar esta hoja" else "Vaciar esta hoja", Iconos.Goma) { quitar = true },
-                    OpcionMenu(if (soloLapiz) "Escribir también con el dedo" else "Escribir solo con lápiz táctil", Iconos.Lapiz) {
-                        soloLapiz = !soloLapiz; n.ajustes.soloLapiz = soloLapiz
-                        avisar(if (soloLapiz) "Los dedos solo mueven la hoja" else "Ya puedes escribir con el dedo")
-                    },
-                    OpcionMenu("Renombrar", Iconos.Renombrar) { renombrar = true },
-                    OpcionMenu("Eliminar nota", Iconos.Eliminar, peligro = true) { eliminar = true }
-                )
-            )
-        }
-        if (s.falla != null) { Vacio("No se pudo abrir", s.falla.orEmpty(), icono = Iconos.Aviso); return@Column }
-        Box(Modifier.weight(1f).fillMaxWidth().background(Tf.c.hundido)) {
-            val t = tintas.firstOrNull { it.id == tinta } ?: n.tinta(tinta)
-            val im = s.imagen
-            val enCamino = s.enCamino.toList()
-            AndroidView(
-                factory = { ctx -> LienzoTinta(ctx).also { it.contentDescription = "Hoja para escribir"; it.movible = true; s.vista = it } },
-                modifier = Modifier.fillMaxSize().testTag("nota"),
-                update = { v ->
-                    v.ponerHoja(im)
-                    v.modo = when (util) { Util.Lapiz -> LienzoTinta.Modo.Escribir; Util.Goma -> LienzoTinta.Modo.Borrar; Util.Mano -> LienzoTinta.Modo.Mover; Util.Texto -> LienzoTinta.Modo.Tocar }
-                    v.tinta = t.color
-                    v.grafito = t.esGrafito
-                    v.radio = t.radio * grosor
-                    v.radioGoma = 30f
-                    v.soloLapiz = soloLapiz
-                    v.trazos = enCamino
-                    v.alTerminar = { x -> s.trazo(x, tinta, grosor) }
-                    v.alBorrar = { p -> s.borrar(p, 30f) }
-                    v.alTocar = { x, y -> escribirEn = x to y }
-                    v.alUsarLapiz = {
-                        if (!soloLapiz) { soloLapiz = true; n.ajustes.soloLapiz = true; avisar("Detecté tu lápiz: ahora solo él escribe y los dedos mueven la hoja") }
-                    }
-                }
-            )
-            if (im == null) Cargando(Modifier.align(Alignment.Center), "Abriendo la nota")
-        }
-        DisposableEffect(s) { onDispose { s.vista = null } }
-        Raya()
-        Column(Modifier.fillMaxWidth().background(Tf.c.superficie).navigationBarsPadding()) {
-            AnimatedVisibility(paleta) {
-                Column(Modifier.padding(top = 14.dp)) {
-                    SelectorTinta(tinta, { tinta = it; util = Util.Lapiz })
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Grosor", style = Tf.t.nota, color = Tf.c.suave)
-                        listOf(0.8f to "fino", 1.2f to "medio", 1.8f to "grueso", 2.8f to "muy grueso").forEach { (g, nombre) ->
-                            Box(
-                                Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(if (g == grosor) Tf.c.azulTinte else Color.Transparent).border(1.dp, if (g == grosor) Tf.c.azul else Tf.c.linea, RoundedCornerShape(10.dp))
-                                    .clickable { grosor = g }.semantics { contentDescription = "Trazo $nombre" }, contentAlignment = Alignment.Center
-                            ) { Box(Modifier.size((3 + g * 5).dp).clip(CircleShape).background(Color(n.tinta(tinta).color))) }
-                        }
-                    }
-                }
-            }
-            // ocho botones que caben también en un teléfono angosto
-            Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                val m = Modifier.weight(1f)
-                BotonIcono(Iconos.Lapiz, "Escribir", { util = Util.Lapiz }, m, activo = util == Util.Lapiz)
-                BotonIcono(Iconos.Goma, "Borrar trazos", { util = Util.Goma }, m, activo = util == Util.Goma)
-                BotonIcono(Iconos.Texto, "Poner texto con mi letra", { util = Util.Texto; avisar("Toca la hoja donde quieras el texto") }, m, activo = util == Util.Texto)
-                BotonIcono(Iconos.Mover, "Mover la hoja", { util = Util.Mano }, m, activo = util == Util.Mano)
-                Box(
-                    m.height(48.dp).clip(RoundedCornerShape(12.dp)).background(if (paleta) Tf.c.azulTinte else Color.Transparent).clickable { paleta = !paleta }.semantics { contentDescription = "Lápiz, tinta y grosor" },
-                    contentAlignment = Alignment.Center
-                ) { Box(Modifier.size(27.dp).border(1.5.dp, Tf.c.linea, CircleShape).padding(3.5.dp).clip(CircleShape).background(Color(n.tinta(tinta).color))) }
-                BotonIcono(Iconos.Atras, "Hoja anterior", { s.irA(s.pagina - 1) }, m, habilitado = s.pagina > 0)
-                BotonIcono(if (s.pagina < s.paginas - 1) Iconos.Adelante else Iconos.PaginaNueva, if (s.pagina < s.paginas - 1) "Hoja siguiente" else "Agregar hoja", { if (s.pagina < s.paginas - 1) s.irA(s.pagina + 1) else s.hojaNueva() }, m)
-            }
-        }
-    }
-    escribirEn?.let { (x, y) -> DialogoInsertar(calculoInicial = false, permiteCalculo = true, { t, calculo -> escribirEn = null; s.texto(x, y, t, calculo, tinta) }, { escribirEn = null }) }
-    if (hoja) Panel("Cambiar la hoja", { hoja = false }) {
-        val fondos by n.fondos.todos.collectAsState()
-        SelectorHoja(fondos.firstOrNull { it.nombre == titulo?.fondo }?.id.orEmpty(), { id -> hoja = false; n.fondos.buscar(id)?.let { s.fondo(it) } }, borde = 0)
-    }
-    exportar?.let { t -> PanelExportar(t, s.pagina) { exportar = null } }
-    if (renombrar) DialogoTexto("Renombrar nota", titulo?.titulo ?: "", "Título", "Renombrar", { v -> renombrar = false; alcance.launch { n.trabajos.renombrar(s.nota.id, v) } }, { renombrar = false })
-    if (quitar) DialogoConfirmar(if (s.paginas > 1) "¿Quitar esta hoja?" else "¿Vaciar esta hoja?", if (s.paginas > 1) "Se borra todo lo que tiene y no se puede deshacer." else "Se borra todo lo escrito. Puedes deshacerlo.", if (s.paginas > 1) "Quitar" else "Vaciar", { quitar = false; s.quitarHoja() }, { quitar = false })
-    if (eliminar) DialogoConfirmar("¿Eliminar esta nota?", "Podrás recuperarla desde la papelera durante ${Biblioteca.DIAS} días.", "Eliminar", { eliminar = false; nav.atras(); n.eliminarConAviso(titulo ?: s.nota, avisar) }, { eliminar = false })
+    Dialogos(dialogo, carpetas)
 }

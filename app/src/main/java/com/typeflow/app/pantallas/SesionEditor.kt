@@ -247,7 +247,7 @@ internal class SesionEditor(private val n: Nucleo, val trabajo: Trabajo, private
     fun restablecer() = operar("editor_restablecer", estado?.pagina ?: 0)
 
     fun agregarHoja() = lanzar {
-        val e = EstadoHoja.de(Motor.json("nota_pagina_nueva"))
+        val e = EstadoHoja.de(Motor.json("editor_pagina_nueva"))
         sinGuardar += e.pagina
         ir(e.pagina)
     }

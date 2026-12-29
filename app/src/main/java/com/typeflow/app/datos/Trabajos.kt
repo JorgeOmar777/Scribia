@@ -64,19 +64,21 @@ internal class Trabajos(
         }
     }
 
-    /** Nota nueva. Con [portada] es una libreta. */
-    suspend fun crearNota(estilo: Estilo, lugar: Long = 0, titulo: String = "", portada: String = ""): Trabajo {
-        val nombre = UUID.randomUUID().toString().take(12)
-        val c = File(base, nombre)
-        try {
-            val r = Motor.json("nota_crear", c.absolutePath, configuracion(estilo, c, congelar = true).toString())
-            val t = registro(Tipo.NOTA, "", estilo, r, nombre).copy(titulo = titulo.ifEmpty { SIN_TITULO }, lugar = lugar, portada = portada)
-            return t.copy(id = dao.agregar(t))
-        } catch (e: Throwable) {
-            withContext(Dispatchers.IO) { c.deleteRecursively() }
-            throw e
-        }
+    /**
+     * Nota nueva. Con [portada] es una libreta. Una nota suelta no aparece en la biblioteca hasta que tiene algo: con
+     * cero páginas todavía no cuenta (ver TrabajosDao.todos).
+     */
+    suspend fun crearNota(lugar: Long = 0, titulo: String = "", portada: String = ""): Trabajo {
+        val ahora = System.currentTimeMillis()
+        val t = Trabajo(
+            titulo = titulo.ifEmpty { SIN_TITULO }, tipo = Tipo.NOTA, texto = "", tipografia = "", perfil = Perfil.MOLDE, fondo = "", tinta = "", margenes = "{}", mate = "{}", config = "{}",
+            paginas = if (portada.isEmpty()) 0 else 1, carpeta = UUID.randomUUID().toString().take(12), creado = ahora, modificado = ahora, abierto = ahora, lugar = lugar, portada = portada
+        )
+        return t.copy(id = dao.agregar(t))
     }
+
+    /** Deja al día el registro de una nota después de guardarla. */
+    suspend fun anotar(id: Long, hojas: Int, texto: String) = dao.anotar(id, hojas, texto, System.currentTimeMillis())
 
     private fun registro(tipo: String, texto: String, estilo: Estilo, r: JSONObject, carpeta: String): Trabajo {
         val conf = r.getJSONObject("config")
@@ -143,8 +145,9 @@ internal class Trabajos(
         Unit
     }
 
-    /** Borra carpetas que quedaron a medias porque el teléfono cerró la app mientras generaba. */
+    /** Quita lo que quedó a medias porque el teléfono cerró la app: carpetas sin registro y notas que nunca tuvieron nada. */
     suspend fun limpiar() = withContext(Dispatchers.IO) {
+        dao.lista().filter { it.tipo == Tipo.NOTA && it.paginas == 0 && !File(carpeta(it), "nota.json").isFile && !escena(it).isFile }.forEach { dao.eliminar(it.id) }
         val vivas = dao.carpetas().toSet()
         val limite = System.currentTimeMillis() - 6 * 3600_000L
         base.listFiles { f -> f.isDirectory && f.name !in vivas && f.lastModified() < limite }?.forEach { it.deleteRecursively() }
