@@ -181,6 +181,15 @@ class NotaTest {
     }
 
     @Test
+    fun losSignosVanPegadosASuPalabra() {
+        fun une(s: String) = TextoConTiempos.asentar(palabras(s)).joinToString(" ") { it.texto }
+        assertEquals("¿Qué es, entonces, una (derivada)?", une("¿ Qué es , entonces, una ( derivada ) ?"))
+        assertEquals("un signo suelto al final no se escribe", "bien.", une(". bien. ¿"))
+        val l = TextoConTiempos.asentar(palabras("¿ cierto ?"))
+        assertEquals(listOf(0L, 1300L), listOf(l.single().ms, l.single().fin))
+    }
+
+    @Test
     fun lasPalabrasDudosasDejanDeSerloAlCorregirlas() {
         val t = TextoConTiempos.VACIO.mas(listOf(TextoConTiempos.Palabra("la", 0, 100, 0.9f), TextoConTiempos.Palabra("intejral", 200, 700, 0.3f), TextoConTiempos.Palabra("doble", 800, 1100, 0.4f)), 1200)
         assertEquals(listOf("intejral", "doble"), t.dudosas.map { t.texto.substring(it.first, it.last + 1) })

@@ -1,4 +1,4 @@
-"""Puerta al núcleo nativo (cpp/tinta.c), que es quien pinta cada píxel de grafito y de tinta.
+"""Puerta al núcleo nativo: cpp/tinta.c pinta cada píxel de grafito y de tinta, y cpp/letras.c revisa las fotos de letras.
 
 En el teléfono la app ya cargó la biblioteca y entrega la dirección de cada función (conectar). En un
 equipo de escritorio se compila con tools/compilar_nativo.sh y se abre desde build/nativo.
@@ -18,6 +18,15 @@ _FIRMAS = {
     "tf_papel": (ct.c_int, [_F] * 5),
     "tf_material": (ct.c_int, [_F, _I, _I, _B, ct.c_int, _F, ct.c_int, ct.c_int, ct.c_int, ct.c_int, ct.c_uint32, ct.c_float, _F, _F]),
     "tf_aplicar_f32": (ct.c_int, [_F, ct.c_int, ct.c_int, ct.c_int, ct.c_int, _F, _I, _I, _B, ct.c_int, _F, ct.c_uint32, ct.c_float, _F]),
+    # letras.c
+    "tf_distancia": (ct.c_int, [_B, ct.c_int, ct.c_int, _F]),
+    "tf_esqueleto": (ct.c_int, [_B, ct.c_int, ct.c_int]),
+    "tf_piezas": (ct.c_int, [_B, ct.c_int, ct.c_int, _I, _I, ct.c_int]),
+    "tf_oscuro": (ct.c_int, [_B, ct.c_int, ct.c_int, ct.c_int, _B]),
+    "tf_sin_rayas": (ct.c_int, [_B, ct.c_int, ct.c_int, ct.c_int, ct.c_int]),
+    "tf_marcar": (ct.c_int, [_B, ct.c_int, ct.c_int, ct.c_int, ct.c_int, _B]),
+    "tf_recortes": (ct.c_int, [_B, _I, ct.c_int, ct.c_int, ct.c_int, _I, _I, _I, ct.c_int, ct.c_int, ct.c_int, _B]),
+    "tf_red": (ct.c_int, [_F, _I, _B, ct.c_int, _F]),
 }
 FUNCIONES = list(_FIRMAS)          # el orden en que la app entrega las direcciones
 _f: dict = {}

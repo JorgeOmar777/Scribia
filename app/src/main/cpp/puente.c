@@ -3,15 +3,20 @@
 #include <android/bitmap.h>
 #include <stdlib.h>
 
+#include "letras.h"
 #include "tinta.h"
 
 #define FN(nombre) Java_com_typeflow_app_lienzo_Nativo_##nombre
 
 /* El motor en Python llama a estas mismas funciones: recibe sus direcciones en el orden de nativo.FUNCIONES. */
 JNIEXPORT jlongArray JNICALL FN(direcciones)(JNIEnv *e, jobject yo) {
-    jlong d[3] = {(jlong)(intptr_t)tf_papel, (jlong)(intptr_t)tf_material, (jlong)(intptr_t)tf_aplicar_f32};
-    jlongArray a = (*e)->NewLongArray(e, 3);
-    if (a) (*e)->SetLongArrayRegion(e, a, 0, 3, d);
+    const void *f[] = {(void *)tf_papel, (void *)tf_material, (void *)tf_aplicar_f32, (void *)tf_distancia, (void *)tf_esqueleto, (void *)tf_piezas,
+                       (void *)tf_oscuro, (void *)tf_sin_rayas, (void *)tf_marcar, (void *)tf_recortes, (void *)tf_red};
+    enum { N = sizeof f / sizeof *f };
+    jlong d[N];
+    for (int i = 0; i < N; i++) d[i] = (jlong)(intptr_t)f[i];
+    jlongArray a = (*e)->NewLongArray(e, N);
+    if (a) (*e)->SetLongArrayRegion(e, a, 0, N, d);
     return a;
 }
 

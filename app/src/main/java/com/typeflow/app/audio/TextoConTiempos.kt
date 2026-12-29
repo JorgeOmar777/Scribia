@@ -133,6 +133,23 @@ internal class TextoConTiempos(
         val VACIO = TextoConTiempos("")
         /** Por debajo de esta seguridad una palabra se señala. */
         const val DUDA = 0.5f
+
+        /** Los signos van pegados a su palabra: los que cierran a la de antes y los que abren a la siguiente. */
+        fun asentar(l: List<Palabra>): List<Palabra> {
+            val r = ArrayList<Palabra>(l.size); var abre: Palabra? = null
+            for (p in l) {
+                val q = abre?.let { Palabra(it.texto + p.texto, it.ms, p.fin, p.seguridad) } ?: p
+                abre = null
+                val antes = r.lastOrNull()
+                when {
+                    q.texto.all { it in "¿¡(«" } -> abre = q
+                    antes != null && p.texto.all { it in ".,;:!?…%)»" } -> r[r.lastIndex] = Palabra(antes.texto + q.texto, antes.ms, q.fin, antes.seguridad)
+                    q.texto.any { it.isLetterOrDigit() } -> r += q
+                }
+            }
+            return r
+        }
+
         private fun fin(t: TextoConTiempos) = (t.tiempos.lastOrNull() ?: 0).toLong() + 400
 
         fun deJson(s: String): TextoConTiempos = if (s.isEmpty()) VACIO else runCatching {

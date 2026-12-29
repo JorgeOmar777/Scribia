@@ -203,7 +203,7 @@ internal class Oido(val idioma: String, modelo: File, private val letras: List<S
         for (i in 0 until cuadros) {
             var m = 0; val o = i * v
             for (j in 1 until v) if (y[o + j] > y[o + m]) m = j
-            if (m != antes && m != v - 1) {
+            if (m != antes && m != v - 1 && m != 0) {        // el cero es «desconocido»: no se escribe
                 val l = letras.getOrElse(m) { "" }
                 if (l.startsWith("▁")) { cerrar(); a = i * cada }
                 else if (s.isEmpty()) a = i * cada
@@ -212,7 +212,7 @@ internal class Oido(val idioma: String, modelo: File, private val letras: List<S
             antes = m
         }
         cerrar()
-        return sale.filter { it.ms <= inicio + muestras * 1000L / Voz.HZ }
+        return TextoConTiempos.asentar(sale.filter { it.ms <= inicio + muestras * 1000L / Voz.HZ })
     }
 
     override fun close() = sesion.close()
