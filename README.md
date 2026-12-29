@@ -99,7 +99,14 @@ El proceso ejecuta las pruebas y genera un APK de depuración. Si termina correc
 
 El APK de depuración sirve para instalar y probar la aplicación; no es todavía una versión firmada de producción para Google Play.
 
-La firma de pruebas se conserva entre compilaciones en la caché privada de Actions. Si GitHub la borra por falta de uso, la siguiente versión no se podrá instalar encima de la anterior: guarda antes una copia desde Ajustes → Guardar una copia, desinstala, instala y recupérala.
+Los APK de prueba se instalan como una app aparte, «TypeFlow 2» (`com.typeflow.app.prueba`): no quitan ni tocan la TypeFlow 1.0 que haya en el teléfono. Para traer sus datos: en la 1.0, Ajustes → Guardar una copia; en la nueva, Ajustes → Recuperar una copia.
+
+### La llave de firma
+
+Android solo instala una versión encima de otra si las dos están firmadas con la misma llave. Si la llave se pierde, hay que guardar una copia, desinstalar, instalar y recuperar la copia. Las notas del release dicen siempre cuál de los dos casos es.
+
+- El lugar seguro es un secreto del repositorio: Settings → Secrets and variables → Actions → New repository secret, con el nombre `TYPEFLOW_FIRMA` y, como valor, el archivo `debug.keystore` en base64.
+- Mientras el secreto no exista, la llave vive en la caché de Actions. GitHub la borra si pasa una semana sin usarse o si la caché del repositorio pasa de 10 GB.
 
 ## Compilar localmente
 
@@ -135,7 +142,7 @@ La APK de prueba se genera en `app/build/outputs/apk/debug/app-debug.apk`.
 ## Identidad de la aplicación
 
 - Nombre: TypeFlow
-- `applicationId`: `com.typeflow.app`
+- `applicationId`: `com.typeflow.app`; en los APK de prueba, `com.typeflow.app.prueba`, con el nombre «TypeFlow 2»
 - Versión de prueba: `2.0.0-prueba`
 - `minSdk`: 29
 - ABI: `arm64-v8a`

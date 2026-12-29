@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -101,12 +102,13 @@ internal fun PantallaEscritura(calculo: Boolean) {
                 Modifier.align(Alignment.CenterHorizontally).padding(vertical = 22.dp)
             )
         }
-        // la muestra siempre está a la vista: arriba, o al lado si la pantalla está acostada
-        if (pantallaBaja()) Row(Modifier.fillMaxSize()) {
+        // la muestra siempre está a la vista: arriba, o al lado si la pantalla está acostada, en un teléfono o en una tableta
+        val pantalla = LocalConfiguration.current
+        if (pantallaBaja() || pantalla.screenWidthDp >= 720 && pantalla.screenWidthDp > pantalla.screenHeightDp) Row(Modifier.fillMaxSize()) {
             VistaDelEstilo(estilo, calculo, Modifier.weight(0.42f).fillMaxHeight())
             Column(Modifier.weight(0.58f).fillMaxHeight().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, content = controles)
         } else {
-            VistaDelEstilo(estilo, calculo, Modifier.fillMaxWidth().height(176.dp))
+            VistaDelEstilo(estilo, calculo, Modifier.fillMaxWidth().height(if (pantalla.screenWidthDp >= 600) 240.dp else 176.dp))
             Raya()
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, content = controles)
         }

@@ -139,6 +139,8 @@ internal class LienzoTeclado(context: Context) : VistaHoja(context) {
             val p = q.copyOf(); aPantalla.mapPoints(p)
             canvas.drawPath(Path().apply { moveTo(p[0], p[1]); lineTo(p[2], p[3]); lineTo(p[4], p[5]); lineTo(p[6], p[7]); close() }, relleno)
         }
+        // mientras se acomodan la hoja y sus márgenes se ve la página completa, en chico: ahí el cursor y los tiradores solo tapan
+        if (guias != null) return
         if (seleccion.isEmpty()) {
             val c = actual() ?: return
             val a = enPantalla(c[0], c[1]); val b = enPantalla(c[2], c[3])

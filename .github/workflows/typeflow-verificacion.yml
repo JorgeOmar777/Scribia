@@ -50,7 +50,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.5.0"
-          cache-read-only: false
+          # solo lee la caché de main: si cada avance guardara la suya, el repositorio se llenaría y GitHub borraría la llave de firma
+          cache-read-only: true
       - name: Compilar Kotlin y el núcleo nativo
         run: gradle --no-daemon -q :app:compileDebugKotlin :app:externalNativeBuildDebug
       - name: Pruebas locales
@@ -98,7 +99,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.5.0"
-          cache-read-only: false
+          # solo lee la caché de main: si cada avance guardara la suya, el repositorio se llenaría y GitHub borraría la llave de firma
+          cache-read-only: true
       - name: Armar la app para el emulador
         run: gradle --no-daemon -PtypeflowAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Activar la aceleración del emulador

@@ -130,6 +130,7 @@ internal fun PantallaInicio() {
             Presentacion(n)
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 error?.let { Mensaje(it, Modifier.padding(top = 16.dp), error = true) }
+                TraerDeLaAnterior(Modifier.padding(top = 16.dp))
                 Spacer(Modifier.height(18.dp))
                 Caminos(caminos, enFila = ancha)
             }

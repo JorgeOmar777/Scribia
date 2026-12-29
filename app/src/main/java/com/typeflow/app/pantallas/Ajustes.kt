@@ -56,14 +56,7 @@ internal fun PantallaAjustes() {
             runCatching { n.respaldo.guardar(uri) }.onSuccess { avisar("Copia guardada") }.onFailure { avisar(mensajeDe(it, "No se pudo guardar la copia. Revisa que haya espacio libre.")) }
         }
     }
-    val recuperar = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) n.alcance.launch {
-            avisar("Recuperando la copia…")
-            runCatching { n.respaldo.recuperar(uri) }
-                .onSuccess { r -> avisar(if (r.vacio) "Todo lo de esa copia ya estaba aquí" else loQueVolvio(r)) }
-                .onFailure { avisar(if (it is IllegalArgumentException) it.message.orEmpty() else mensajeDe(it, "No se pudo leer ese archivo.")) }
-        }
-    }
+    val recuperar = recordarRecuperacion()
     Column(Modifier.fillMaxSize()) {
         Barra("Ajustes")
         Desplazable {
@@ -89,7 +82,7 @@ internal fun PantallaAjustes() {
                 Raya()
                 Fila("Guardar una copia", { guardar.launch("TypeFlow copia ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip") }, icono = Iconos.Descargar, detalle = "Letras, hojas, trabajos, grabaciones e historial en un archivo")
                 Raya()
-                Fila("Recuperar una copia", { recuperar.launch(arrayOf("application/zip", "application/octet-stream")) }, icono = Iconos.Reiniciar, detalle = "Agrega lo que falte sin borrar lo que ya tienes")
+                Fila("Recuperar una copia", { if (!recuperar.enCurso) recuperar.elegir() }, icono = Iconos.Reiniciar, detalle = "Agrega lo que falte sin borrar lo que ya tienes")
             }
             Text(
                 "Tus trabajos, notas y grabaciones viven solo en este teléfono. Lo único que TypeFlow manda a Internet es la parte de la foto que pides leer al escanear, y no se guarda. Si usas la copia de seguridad de Android, tus tipografías, tus hojas y los ajustes van en ella.",
@@ -125,10 +118,4 @@ internal fun PantallaLicencias() {
             }
         }
     }
-}
-
-private fun loQueVolvio(r: com.typeflow.app.datos.Respaldo.Resumen): String {
-    val l = listOf(Triple(r.tipografias, "tipografía", "tipografías"), Triple(r.fondos, "hoja", "hojas"), Triple(r.trabajos, "trabajo", "trabajos"), Triple(r.audios, "grabación", "grabaciones"), Triple(r.escaneos, "escaneo", "escaneos"))
-        .filter { it.first > 0 }.map { (n, uno, varios) -> "$n ${if (n == 1) uno else varios}" }
-    return "Recuperado: " + if (l.size < 2) l.joinToString() else l.dropLast(1).joinToString() + " y " + l.last()
 }
