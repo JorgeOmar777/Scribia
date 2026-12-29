@@ -26,4 +26,15 @@ jobs:
           "$B/apksigner" verify --print-certs app-debug.apk | sed 's/^/APK /'
           ls "$ANDROID_HOME/ndk" | sed 's/^/NDK /'
           ls "$ANDROID_HOME/cmake" | sed 's/^/CMAKE /'
-          gh cache list -R "$GITHUB_REPOSITORY" --limit 80 | cut -c1-150 | sed 's/^/CACHE /' || true
+          echo "BUSCADA:"; gh cache list -R "$GITHUB_REPOSITORY" --key typeflow --limit 100 | sed 's/^/CACHE /' || true
+          gh cache list -R "$GITHUB_REPOSITORY" --limit 1000 --json key,ref,sizeInBytes,lastAccessedAt,createdAt > todas.json || true
+          python3 - <<'PY'
+          import json, collections
+          l = json.load(open('todas.json')); print('TOTAL', len(l), round(sum(x['sizeInBytes'] for x in l) / 1e9, 2), 'GB')
+          print('MAS VIEJA', min(x['lastAccessedAt'] for x in l), ' creada', min(x['createdAt'] for x in l))
+          r = collections.Counter()
+          for x in l: r[x['ref']] += x['sizeInBytes']
+          for k, v in r.most_common(): print('REF', k, round(v / 1e9, 2), 'GB')
+          for x in l:
+              if 'gradle' not in x['key']: print('OTRA', x['key'], x['ref'], x['sizeInBytes'], x['createdAt'], x['lastAccessedAt'])
+          PY
