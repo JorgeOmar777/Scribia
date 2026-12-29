@@ -306,12 +306,18 @@ class Cursiva:
 
     def _del_modelo(self, ch):
         if ch not in self._respaldo:
-            m = self.modelo.m.get(L.slug(ch))
-            if not m:
-                return None
-            q = m[0].escalada(self.k_modelo)
-            # misma inclinación que la mano de la persona
-            extra = math.tan(math.radians(self.inclinacion)) - G.INCLINACION
+            # la referencia que eligió en «Completar con», si también es cursiva; si no, el modelo
+            ref = self.g.respaldo if self.g.respaldo is not None and self.g.respaldo.propia and self.g.respaldo.perfil.get("estilo") == "cursiva" else None
+            m = ref.m.get(L.slug(ch)) if ref is not None else None
+            if m:
+                q, extra = m[0].escalada(self.k_modelo * self.modelo.xh / ref.xh), 0.0
+            else:
+                m = self.modelo.m.get(L.slug(ch))
+                if not m:
+                    return None
+                q = m[0].escalada(self.k_modelo)
+                # misma inclinación que la mano de la persona
+                extra = math.tan(math.radians(self.inclinacion)) - G.INCLINACION
             ts = T.mover(q.trazos, 0, -q.base)
             ts = T.transformar(ts, 1.0, inclinacion=float(np.clip(extra, -0.5, 0.5)))
             self._respaldo[ch] = [Forma(ch, ts, propia=False)]

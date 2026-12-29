@@ -50,6 +50,13 @@ MATE = {
     "Φ": "uPhi", "Ψ": "uPsi", "Ω": "uOmega",
 }
 NAMES.update(MATE)
+# Letras con acento dibujadas completas (sin muestra propia se arman con la letra y su marca) y otros signos de teclado
+NAMES.update({
+    "á": "acento_a", "é": "acento_e", "í": "acento_i", "ó": "acento_o", "ú": "acento_u",
+    "Á": "acento_may_a", "É": "acento_may_e", "Í": "acento_may_i", "Ó": "acento_may_o", "Ú": "acento_may_u",
+    "ñ": "virgulilla_n", "Ñ": "virgulilla_may_n", "ü": "dieresis_u", "Ü": "dieresis_may_u",
+    "@": "at", "$": "dollar", "€": "euro", "&": "ampersand", "#": "hash", "_": "underscore",
+})
 NAME_TO_CHAR = {v: k for k, v in NAMES.items()}
 
 

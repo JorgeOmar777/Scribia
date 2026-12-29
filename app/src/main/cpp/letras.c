@@ -187,29 +187,22 @@ int tf_oscuro(const uint8_t *g, int w, int h, int celda, uint8_t *o) {
 }
 
 // Mínimo y luego máximo a lo largo de una recta con pendiente: lo que queda son las rayas largas del cuaderno.
-static void abrir_linea(const uint8_t *s, int w, int h, int largo, float pend, uint8_t *m, uint8_t *t1, uint8_t *t2, int16_t *corr) {
-    int medio = largo / 2;
+static void abrir_linea(const uint8_t *s, int w, int h, int largo, float pend, uint8_t *m, uint8_t *t, uint8_t *z, int16_t *corr) {
     for (int x = 0; x < w; x++) corr[x] = (int16_t) lroundf(pend * (x - w / 2.f));
     // la imagen se endereza por columnas, se abre por renglones con ventanas que se doblan y se regresa
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int q = y + corr[x]; t1[(size_t) y * w + x] = q < 0 || q >= h ? 0 : s[(size_t) q * w + x]; }
-    for (int op = 0; op < 2; op++) {
-        for (int y = 0; y < h; y++) {
-            uint8_t *r = t1 + (size_t) y * w, *z = t2 + (size_t) y * w;
-            memcpy(z, r, w);
-            int k = 1;
-            while (k * 2 <= largo) {                             // ventana de tamaño 2k a partir de dos de tamaño k
-                for (int x = 0; x + k < w; x++) z[x] = op ? MAX(z[x], z[x + k]) : MIN(z[x], z[x + k]);
-                if (!op) for (int x = w - k; x < w; x++) z[x] = 0;
-                k *= 2;
-            }
-            int d = largo - k;
-            if (d > 0) for (int x = 0; x + d < w; x++) z[x] = op ? MAX(z[x], z[x + d]) : MIN(z[x], z[x + d]);
-            // la ventana empieza en x: se centra. Al volver, el máximo mira hacia el otro lado
-            int corre = op ? largo - 1 - medio : medio;
-            for (int x = 0; x < w; x++) { int q = x - corre; r[x] = q < 0 || q >= w ? 0 : z[q]; }
-        }
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int q = y + corr[x]; t[(size_t) y * w + x] = q < 0 || q >= h ? 0 : s[(size_t) q * w + x]; }
+    for (int y = 0; y < h; y++) {
+        uint8_t *r = t + (size_t) y * w;
+        int k = 1;
+        // r[x]: lo menos oscuro desde x hasta x + largo. En la orilla derecha basta con media raya
+        for (; k * 2 <= largo; k *= 2) { memcpy(z, r, w); for (int x = 0; x + k < w; x++) r[x] = MIN(z[x], z[x + k]); }
+        if (largo > k) { memcpy(z, r, w); int d = largo - k; for (int x = 0; x + d < w; x++) r[x] = MIN(z[x], z[x + d]); }
+        for (int x = MAX(0, w - largo / 2); x < w; x++) r[x] = 0;
+        // y de regreso: cada punto toma la raya más oscura que pasa por él
+        for (k = 1; k * 2 <= largo; k *= 2) { memcpy(z, r, w); for (int x = k; x < w; x++) r[x] = MAX(z[x], z[x - k]); }
+        if (largo > k) { memcpy(z, r, w); int d = largo - k; for (int x = d; x < w; x++) r[x] = MAX(z[x], z[x - d]); }
     }
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int q = y - corr[x]; uint8_t v = q < 0 || q >= h ? 0 : t1[(size_t) q * w + x]; uint8_t *p = m + (size_t) y * w + x; if (v > *p) *p = v; }
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int q = y - corr[x]; uint8_t v = q < 0 || q >= h ? 0 : t[(size_t) q * w + x]; uint8_t *p = m + (size_t) y * w + x; if (v > *p) *p = v; }
 }
 
 // Quita las rayas o cuadros impresos. o: oscuridad (se modifica). horizontales y verticales: largo mínimo de una raya, o 0.

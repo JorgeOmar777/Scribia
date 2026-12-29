@@ -102,6 +102,32 @@ class Escritor:
         ts = T.transformar(ts, 1.0, angulo=ang, centro=(m.w * k / 2, (m.h / 2 - m.base) * k))
         return ts, m.w * k
 
+    def _lados(self, ts, adv):
+        """Cuánto aire deja un carácter a su izquierda y a su derecha, por franjas de altura (px de la hoja)."""
+        h, tope = self.cap / 10, 0.45 * self.cap
+        p = np.concatenate([t[:, :2] for t in ts])
+        b = np.clip(((p[:, 1] + 1.2 * self.cap) / h).astype(int), 0, 17)
+        lados = []
+        for v in (p[:, 0], adv - p[:, 0]):
+            q = np.full(18, tope)
+            np.minimum.at(q, b, v)
+            for i in range(1, 18):                 # una franja vacía junto a una con tinta no es un hueco de verdad
+                q[i] = min(q[i], q[i - 1] + 1.1 * h)
+            for i in range(16, -1, -1):
+                q[i] = min(q[i], q[i + 1] + 1.1 * h)
+            lados.append(np.maximum(q, 0))
+        return lados
+
+    def _acercar(self, der, izq):
+        """Ajuste entre dos letras según el hueco que se ve entre ellas: «AV», «To» y «LT» se acercan, «nn» se queda igual."""
+        aire = der + izq
+        con = (der < 0.44 * self.cap) | (izq < 0.44 * self.cap)
+        if not con.any():
+            return 0.0
+        sobra = float(np.minimum(aire[con], 0.5 * self.cap).mean()) - 0.13 * self.cap
+        libre = float(aire[con].min())
+        return -float(np.clip(0.6 * sobra, 0, min(0.28 * self.cap, max(0.0, libre - 0.01 * self.cap))))
+
     @property
     def escala_letra(self):
         """Factor de muestra a hoja de los caracteres sueltos (también signos dentro de cursiva)."""
@@ -112,7 +138,7 @@ class Escritor:
     def palabra(self, txt: str) -> Pieza:
         """Forma una palabra. En cursiva, las letras seguidas salen en un solo recorrido."""
         partes, x, fines = [], 0.0, []
-        continuo = False
+        continuo, antes = False, None
         i = 0
         while i < len(txt):
             j = i
@@ -129,7 +155,7 @@ class Escritor:
                     partes.append((i + n, clase, [q]))
                 fines += [x + v * k for v in fs]
                 x += ancho * k + 0.10 * self.cap
-                continuo = True
+                continuo, antes = True, None
                 i = j
                 continue
             s = self._suelto(txt[i])
@@ -138,6 +164,13 @@ class Escritor:
                 i += 1
                 continue
             ts, adv = s
+            if txt[i].isalpha():
+                izq, der = self._lados(ts, adv)
+                if antes is not None:
+                    x += self._acercar(antes, izq)
+                antes = der
+            else:                                      # cifras y signos conservan su aire: un punto pegado a un 7 se pierde
+                antes = None
             partes.append((i, "suelta", T.mover(ts, x, 0)))
             x += adv + 0.12 * self.cap * float(self.a["espaciado"]) * (1 + self.rng.uniform(-0.35, 0.35))
             fines.append(x)

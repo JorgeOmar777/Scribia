@@ -11,7 +11,11 @@ está en y = 0 y la y crece hacia abajo. Formato de cada archivo de muestras:
   {"clave": "lower_a", "muestras": [
       {"id": "k3f", "pos": "", "texto": "", "lapiz": true, "trazos": [[x, y, presión, ms, ...], ...]}]}
 
-presión = -1 cuando la pantalla no la mide (dedo). `pos` es aislada, inicial, media o final en cursiva.
+presión = -1 cuando la pantalla no la mide (dedo). `pos` es aislada, inicial, media o final en cursiva. Una muestra que
+salió de una fotografía lleva "foto": true, y en lugar de la presión trae el grosor de la tinta (1 = el habitual de esa pluma).
+
+Lo que una persona todavía no ha escrito se completa con una referencia («Completar con»): otra de sus tipografías o uno de los
+dos modelos de guias.py, el de molde y el de cursiva.
 """
 from __future__ import annotations
 
@@ -28,6 +32,8 @@ import trazos as T
 
 RAIZ = Path(__file__).resolve().parent / "tipografias"
 PREDETERMINADA = "Ian"
+VERSIONES_DEL_MODELO = 5
+_MODELOS: dict = {}
 XH_REF = 48.0            # px por altura de «a» al pasar una muestra propia a píxeles
 R_NOM = 2.6              # radio de punta supuesto en esas muestras (px)
 
@@ -73,6 +79,11 @@ def leer_trazos_propios(m) -> list:
         a = np.empty((len(q), 4), np.float32)
         a[:, :2] = q[:, :2] * XH_REF
         a[:, 3] = 1.0
+        if m.get("foto"):                    # de una fotografía: el recorrido ya viene limpio y el grosor es el de la tinta
+            a[:, 2], a[:, 3] = np.nan, np.clip(q[:, 2], 0.80, 1.22) if len(q) > 3 else np.clip(q[:, 2], 1.0, 1.7)
+            a = T.remuestrear(a, 1.5) if T.largo(a) > 3 else a
+            res.append(T.suavizar(a, 1.0) if len(a) > 6 else a)
+            continue
         medida = bool(m.get("lapiz")) and np.all(q[:, 2] >= 0) and float(q[:, 2].std()) > 0.01
         if medida:
             a[:, 2] = np.clip(q[:, 2], 0.02, 1.0)
@@ -125,8 +136,42 @@ class Glifos:
         ruta = RAIZ / (nombre or PREDETERMINADA) / "glyphs"
         if not (ruta / "trazos.json").is_file():
             raise ValueError(f"No existe la tipografía «{nombre}» en los recursos incluidos.")
-        g = cls(ruta)
+        g = cls(ruta, cls.modelo("molde"))      # los signos que su plantilla no tenía (@, $, #...) salen con el modelo
         g.perfil["nombre"] = nombre
+        return g
+
+    @classmethod
+    def modelo(cls, estilo="molde"):
+        """Uno de los dos modelos de referencia. Cada letra sale en varias versiones apenas distintas: una mano nunca repite."""
+        clave = ("modelo", estilo)
+        if clave not in _MODELOS:
+            import guias as G
+            g = cls()
+            g.perfil = {"nombre": f"modelo de {estilo}", "estilo": "molde", "config": {}}
+            r = np.random.default_rng(11)
+            tablas = ([G.CURSIVA] if estilo == "cursiva" else []) + [G.MOLDE, G.MATE]
+            for ch in dict.fromkeys(c for t in tablas for c in t):
+                de = "cursiva" if estilo == "cursiva" and ch in G.CURSIVA else "molde" if ch in G.MOLDE else "mate"
+                if not L.tiene_slug(ch):
+                    continue
+                lista = []
+                for v in range(VERSIONES_DEL_MODELO):
+                    ts = []
+                    fase, am = r.uniform(0, 6.28, 4), r.normal(0, 0.022, 4) if v else np.zeros(4)
+                    for q in G.modelo(de, ch):
+                        q = q.copy()
+                        x, y = q[:, 0].copy(), q[:, 1].copy()
+                        q[:, 0] += am[0] * np.sin(3.1 * y + fase[0]) + am[1] * np.sin(2.3 * x + fase[1])
+                        q[:, 1] += am[2] * np.sin(2.7 * x + fase[2]) + am[3] * np.sin(3.7 * y + fase[3])
+                        t = T.trazo(q * XH_REF)
+                        ts.append(T.trazo(t[:, :2], grosor=1.45) if len(t) <= 2 else T.remuestrear(t, 1.6))
+                    lista.append(muestra_de_trazos(ts))
+                g.m[L.slug(ch)] = lista
+            g.propia = True
+            g.preparar()
+            _MODELOS[clave] = g
+        g = _MODELOS[clave]
+        g.bolsas, g.ultimo, g.prestados = {}, {}, set()
         return g
 
     def _cargar_incluida(self):
@@ -389,19 +434,37 @@ def firma(carpeta) -> str:
     return h.hexdigest()
 
 
+def referencia(cual, estilo="molde") -> Glifos | None:
+    """Con qué se completa lo que falta: «modelo:molde», «modelo:cursiva», «propia:<carpeta>», el nombre de una incluida o
+    «ninguna». Si esa tipografía ya no existe se usa el modelo del mismo estilo."""
+    cual = str(cual or "")
+    if cual == "ninguna":
+        return None
+    if cual.startswith("propia:"):
+        c = Path(cual.split(":", 1)[1])
+        if (c / "perfil.json").is_file() and any((c / "muestras").glob("*.json")):
+            de = json.loads((c / "perfil.json").read_text(encoding="utf-8")).get("estilo", "molde")
+            return Glifos(c, Glifos.modelo("cursiva" if de == "cursiva" else "molde"))
+    elif cual and not cual.startswith("modelo:") and (RAIZ / cual / "glyphs" / "trazos.json").is_file():
+        return Glifos.incluida(cual)
+    return Glifos.modelo("cursiva" if (cual.split(":", 1)[-1] if cual.startswith("modelo:") else estilo) == "cursiva" else "molde")
+
+
 def abrir(tipografia) -> Glifos:
     """Abre la tipografía de una configuración: nombre de una incluida, ruta de una propia o
-    {"tipo": "incluida"|"propia", "nombre": .., "ruta": .., "respaldo": ..}."""
+    {"tipo": "incluida"|"propia"|"modelo", "nombre": .., "ruta": .., "respaldo": ..} (ver referencia())."""
     if isinstance(tipografia, str):
         tipografia = {"tipo": "propia", "ruta": tipografia} if "/" in tipografia else {"tipo": "incluida", "nombre": tipografia}
+    if tipografia.get("tipo") == "modelo":
+        return Glifos.modelo(tipografia.get("nombre") or "molde")
     if tipografia.get("tipo", "incluida") == "incluida":
         return Glifos.incluida(tipografia.get("nombre") or PREDETERMINADA)
     ruta = Path(tipografia["ruta"])
     if not (ruta / "perfil.json").is_file():
         raise FileNotFoundError("Esta tipografía ya no existe. Elige otra en Mis tipografías.")
-    conf = json.loads((ruta / "perfil.json").read_text(encoding="utf-8")).get("config", {})
-    nombre = tipografia.get("respaldo") or conf.get("respaldo") or PREDETERMINADA
-    respaldo = None if nombre == "ninguna" else Glifos.incluida(nombre)
+    datos = json.loads((ruta / "perfil.json").read_text(encoding="utf-8"))
+    conf, conf_estilo = datos.get("config", {}), datos.get("estilo", "molde")
+    respaldo = referencia(tipografia.get("respaldo") or conf.get("respaldo"), conf_estilo)
     g = Glifos(ruta, respaldo)
     g.firma = firma(ruta)
     return g
