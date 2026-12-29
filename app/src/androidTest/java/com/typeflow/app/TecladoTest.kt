@@ -324,14 +324,6 @@ class TecladoTest {
         regla.pausa(1500)
     }
 
-    /** Lleva un control deslizante a esa parte de su largo, con el dedo. */
-    private fun deslizar(etiqueta: String, hasta: Float) {
-        val nodo = regla.onNode(hasContentDescription("$etiqueta:", substring = true))
-        nodo.performScrollTo()
-        nodo.performTouchInput { down(Offset(width * 0.3f, centerY)); for (i in 1..12) moveTo(Offset(width * (0.3f + (hasta - 0.3f) * i / 12), centerY), 24); up() }
-        regla.waitForIdle()
-    }
-
     @Test
     fun b1_hojaTamanoYMargenesDeLoYaEscrito() {
         val (t, _) = generar(
@@ -350,7 +342,7 @@ class TecladoTest {
         // los márgenes se mueven con el dedo y la hoja se acomoda sola
         pulsar("Usar los de la hoja")
         regla.esperar("controles") { hay("Izquierdo") }
-        deslizar("Izquierdo", 0.8f)
+        regla.deslizar("Izquierdo", 0.8f)
         regla.esperar("más adentro y con más renglones") { orilla() > izq + 200 && renglones().size > cuantos }
         assertEquals("el texto es el mismo", ini, junto())
         regla.captura("92b_teclado_margenes", 700)

@@ -32,6 +32,7 @@ import com.typeflow.app.nota.Nota
 import com.typeflow.app.nota.Papel
 import com.typeflow.app.nota.Patron
 import com.typeflow.app.nota.Rasgo
+import com.typeflow.app.nota.mm
 import com.typeflow.app.ui.Pantalla
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -161,6 +162,16 @@ class NotasTest {
         icono("Girar 90 grados")
         icono("Eliminar"); assertEquals(1, hoja().elementos.size)
         icono("Deshacer"); assertEquals(2, hoja().elementos.size)
+        // con los dos elegidos se decide cuánto aire queda entre ellos
+        if (!hay("Elegir todo")) icono("Dejar de elegir")
+        boton("Elegir todo"); regla.esperar("los dos elegidos") { lienzoElegidos() == 2 }
+        icono("Alinear y repartir"); boton("A la izquierda")
+        icono("Alinear y repartir")
+        regla.deslizar("Separación", 0.5f)
+        regla.captura("n3b_separacion", 500)
+        val (arriba, abajo) = hoja().elementos.map { it.marco }.sortedBy { it.y0 }
+        assertEquals("a la par", arriba.x0, abajo.x0, 1f)
+        assertTrue("separados ${(abajo.y0 - arriba.y1) / mm(1f)} mm", (abajo.y0 - arriba.y1) / mm(1f) in 24f..36f)
     }
     private fun lienzoElegidos() = regla.runOnIdle { lienzo.seleccion.size }
 

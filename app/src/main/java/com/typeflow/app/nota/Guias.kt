@@ -75,13 +75,17 @@ internal object Iman {
     fun redondo(v: Float, paso: Float) = (v / paso).roundToInt() * paso
 }
 
+/** Las piezas que se acomodan entre sí. Lo agrupado cuenta como una; un conector no cuenta, porque sigue a lo que une. */
+private fun piezas(elementos: List<Elemento>) =
+    elementos.filterNot { it is Linea && it.esConector }.groupBy { if (it.grupo != 0L) -it.grupo else it.id }.values.map { l -> l to Marco.de(l.map { it.marco })!! }
+
 /** Acomodar varios objetos entre sí. */
 internal enum class Alinear(val nombre: String) {
     Izquierda("A la izquierda"), CentroH("Centrar a lo ancho"), Derecha("A la derecha"), Arriba("Arriba"), CentroV("Centrar a lo alto"), Abajo("Abajo"), RepartirH("Repartir a lo ancho"), RepartirV("Repartir a lo alto");
 
     /** Cuánto hay que mover cada elemento. Lo que está agrupado se mueve junto. */
     fun mover(elementos: List<Elemento>): Map<Long, Afin> {
-        val piezas = elementos.groupBy { if (it.grupo != 0L) -it.grupo else it.id }.values.map { l -> l to Marco.de(l.map { it.marco })!! }
+        val piezas = piezas(elementos)
         if (piezas.size < 2) return emptyMap()
         val t = Marco.de(piezas.map { it.second })!!
         val r = HashMap<Long, Afin>()
@@ -105,6 +109,35 @@ internal enum class Alinear(val nombre: String) {
                 var y = t.y0
                 o.forEach { (l, m) -> poner(l, 0f, y - m.y0); y += m.alto + aire }
             }
+        }
+        return r
+    }
+}
+
+/** El aire que hay entre un objeto y el que sigue, en fila o en columna. */
+internal object Separacion {
+    /** Si lo elegido está acomodado de arriba abajo; si no, de izquierda a derecha. */
+    fun enColumna(l: List<Elemento>): Boolean {
+        val p = piezas(l).map { it.second }
+        return p.isNotEmpty() && p.maxOf { it.cy } - p.minOf { it.cy } >= p.maxOf { it.cx } - p.minOf { it.cx }
+    }
+
+    private fun enOrden(l: List<Elemento>, columna: Boolean) = piezas(l).sortedBy { if (columna) it.second.cy else it.second.cx }
+
+    /** Cuánto hay ahora, en promedio: menos de cero si se enciman. Null si no hay al menos dos cosas. */
+    fun de(l: List<Elemento>, columna: Boolean): Float? = enOrden(l, columna).takeIf { it.size > 1 }
+        ?.zipWithNext { (_, a), (_, b) -> if (columna) b.y0 - a.y1 else b.x0 - a.x1 }?.average()?.toFloat()
+
+    /** Cuánto hay que mover cada elemento para que quede ese aire. El primero no se mueve de su lugar. */
+    fun mover(l: List<Elemento>, aire: Float, columna: Boolean): Map<Long, Afin> {
+        val p = enOrden(l, columna)
+        if (p.size < 2) return emptyMap()
+        val r = HashMap<Long, Afin>()
+        var en = p[0].second.let { if (columna) it.y0 else it.x0 }
+        p.forEach { (pieza, m) ->
+            val d = en - if (columna) m.y0 else m.x0
+            if (d != 0f) pieza.forEach { r[it.id] = if (columna) Afin.mover(0f, d) else Afin.mover(d, 0f) }
+            en += (if (columna) m.alto else m.ancho) + aire
         }
         return r
     }

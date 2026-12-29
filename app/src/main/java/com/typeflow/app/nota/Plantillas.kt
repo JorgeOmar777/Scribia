@@ -57,7 +57,7 @@ internal class Plantillas(raiz: File) {
 
     companion object {
         val INCLUIDAS: List<Plantilla> = listOf(
-            "semana" to "Planificador semanal", "calendario" to "Calendario del mes", "tareas" to "Lista de tareas", "escolar" to "Apuntes escolares", "universidad" to "Apuntes universitarios", "cornell" to "Método Cornell",
+            "semana" to "Planificador semanal", "calendario" to "Calendario del mes", "tareas" to "Lista de tareas", "escolar" to "Apuntes escolares", "universidad" to "Apuntes universitarios", "cornell" to "Método Cornell", "grabada" to "Clase grabada",
             "mate" to "Matemáticas", "flujo" to "Diagrama de flujo", "organizador" to "Organizador gráfico", "mapa" to "Mapa conceptual", "estudio" to "Hoja de estudio", "comparar" to "Cuadro comparativo", "tiempo" to "Línea del tiempo"
         ).map { (id, nombre) -> Plantilla(id, nombre, 1, null) { Incluidas.hacer(id) } }
     }
@@ -91,7 +91,7 @@ private object Incluidas {
     private val DIAS = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
 
     fun hacer(id: String): Hoja = when (id) {
-        "semana" -> semana(); "calendario" -> calendario(); "tareas" -> tareas(); "escolar" -> escolar(); "universidad" -> universidad(); "cornell" -> cornell(); "mate" -> mate()
+        "semana" -> semana(); "calendario" -> calendario(); "tareas" -> tareas(); "escolar" -> escolar(); "universidad" -> universidad(); "cornell" -> cornell(); "grabada" -> grabada(); "mate" -> mate()
         "flujo" -> flujo(); "organizador" -> organizador(); "mapa" -> mapa(); "estudio" -> estudio(); "comparar" -> comparar(); else -> tiempo()
     }
 
@@ -154,6 +154,20 @@ private object Incluidas {
         linea(90f, 270f, w - 90f, 270f, 4f, AZUL); linea(x, 270f, x, y, 4f, AZUL); linea(90f, y, w - 90f, y, 4f, AZUL)
         texto("Resumen", 110f, y + 26f, 500f, 30f, AZUL, true)
         for (i in 0..4) linea(110f, y + 130f + i * 63f, w - 110f, y + 130f + i * 63f, 1.7f, 0xFFB9CDE6.toInt())
+        hoja()
+    }
+
+    /** Para tomar apuntes mientras se graba: el momento a la izquierda y, abajo, lo que hay que volver a oír. En el recuadro cabe la marca de la grabación. */
+    private fun grabada() = Taller(CARTA.copy(patron = Patron.Rayas, margen = false, superior = 480f, inferior = 480f)).run {
+        val m = 110f; val x = 340f; val y = h - 460f; val c = w - m - 440f
+        texto("Clase", m, 96f, 160f, 30f, SUAVE); linea(210f, 134f, c - 50f, 134f)
+        texto("Tema", m, 178f, 160f, 30f, SUAVE); linea(210f, 216f, c - 50f, 216f)
+        texto("Fecha", m, 260f, 160f, 30f, SUAVE); linea(210f, 298f, c - 50f, 298f)
+        caja(c, 92f, 440f, 208f, relleno = AZULITO, c = 0xFFB9CDE6.toInt()); texto("Grabación", c + 30f, 112f, 380f, 30f, AZUL, true)
+        texto("Minuto", m, 364f, 220f, 30f, AZUL, true); texto("Lo importante", x + 36f, 364f, 600f, 30f, AZUL, true)
+        linea(90f, 420f, w - 90f, 420f, 4f, AZUL); linea(x, 420f, x, y, 4f, AZUL); linea(90f, y, w - 90f, y, 4f, AZUL)
+        texto("Lo que quiero volver a oír o preguntar", m, y + 26f, 900f, 30f, AZUL, true)
+        for (i in 0..4) linea(m, y + 130f + i * 63f, w - m, y + 130f + i * 63f, 1.7f, 0xFFB9CDE6.toInt())
         hoja()
     }
 

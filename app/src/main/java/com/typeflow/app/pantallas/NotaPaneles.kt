@@ -96,6 +96,7 @@ import com.typeflow.app.nota.Pintor
 import com.typeflow.app.nota.Plantilla
 import com.typeflow.app.nota.Plantillas
 import com.typeflow.app.nota.Rasgo
+import com.typeflow.app.nota.Separacion
 import com.typeflow.app.nota.SesionNota
 import com.typeflow.app.nota.mm
 import com.typeflow.app.ui.BotonIcono
@@ -443,6 +444,15 @@ internal fun FilaDeEleccion(s: SesionNota, u: Utiles, onTexto: (Letrero) -> Unit
             BotonIcono(Iconos.Alinear, "Alinear y repartir", { alinear = true })
             DropdownMenu(alinear, { alinear = false }, containerColor = Tf.c.superficie, shape = RoundedCornerShape(12.dp)) {
                 Alinear.entries.forEach { a -> Text(a.nombre, style = Tf.t.fuerte, color = Tf.c.texto, modifier = Modifier.fillMaxWidth().clickable { alinear = false; s.alinear(a) }.padding(horizontal = 18.dp, vertical = 11.dp)) }
+                // hacia dónde están acomodados se decide al abrir: al juntarlos podría parecer lo contrario
+                val columna = remember { Separacion.enColumna(l) }
+                Separacion.de(l, columna)?.let { aire ->
+                    val hay = (aire / PX_MM).roundToInt()
+                    Raya(Modifier.padding(vertical = 4.dp))
+                    Column(Modifier.width(246.dp).padding(horizontal = 18.dp, vertical = 6.dp)) {
+                        Deslizador("Separación", (aire / PX_MM).coerceIn(0f, 60f), 0f..60f, if (hay < 0) "encimados" else "$hay mm", { s.separar(mm(it.roundToInt().toFloat()), columna) })
+                    }
+                }
             }
         }
     }

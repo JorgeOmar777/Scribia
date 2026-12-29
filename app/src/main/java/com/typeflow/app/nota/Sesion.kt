@@ -324,7 +324,9 @@ internal class SesionNota(private val n: Nucleo, val id: Long, private val avisa
     fun alFondo() = enHoja { h -> val (a, b) = h.elementos.partition { it.id in seleccion }; h.copy(elementos = a + b) }
     fun agrupar() { val g = nuevoId(); editar { it.copia(grupo = g) } }
     fun desagrupar() = editar { it.copia(grupo = 0) }
-    fun alinear(a: Alinear) { val m = a.mover(elegidos); if (m.isNotEmpty()) enHoja { h -> h.cambiar(h.elementos.filter { it.id in m }.associate { it.id to it.mover(m.getValue(it.id)) }) } }
+    fun alinear(a: Alinear) = correr(a.mover(elegidos))
+    fun separar(aire: Float, columna: Boolean) = correr(Separacion.mover(elegidos, aire, columna), "separar")
+    private fun correr(m: Map<Long, Afin>, g: Any? = null) { if (m.isNotEmpty()) enHoja(g) { h -> h.cambiar(h.elementos.filter { it.id in m }.associate { it.id to it.mover(m.getValue(it.id)) }) } }
     fun girar(grados: Float) { val m = Marco.de(elegidos.map { it.marco }) ?: return; editar { it.mover(Afin.girar(grados, m.cx, m.cy)) } }
 
     // ------------------------------------------------------------ insertar

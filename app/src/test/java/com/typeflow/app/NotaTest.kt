@@ -13,6 +13,7 @@ import com.typeflow.app.nota.Alinear
 import com.typeflow.app.nota.Ayudas
 import com.typeflow.app.nota.Capa
 import com.typeflow.app.nota.Clase
+import com.typeflow.app.nota.Elemento
 import com.typeflow.app.nota.Figura
 import com.typeflow.app.nota.Formas
 import com.typeflow.app.nota.Goma
@@ -24,6 +25,7 @@ import com.typeflow.app.nota.Linea
 import com.typeflow.app.nota.Marco
 import com.typeflow.app.nota.Rasgo
 import com.typeflow.app.nota.Renglones
+import com.typeflow.app.nota.Separacion
 import com.typeflow.app.nota.cambio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,6 +101,27 @@ class NotaTest {
         val l = listOf(cuadro(1, 100f, 100f), cuadro(2, 260f, 400f), cuadro(3, 700f, 220f))
         val m = Alinear.Arriba.mover(l)
         assertTrue(l.all { e -> val t = m[e.id]; abs(e.y + (t?.f ?: 0f) - 100f) < 0.01f })
+    }
+
+    @Test
+    fun separarLoElegido() {
+        fun con(l: List<Elemento>, aire: Float, columna: Boolean) = Separacion.mover(l, aire, columna).let { m -> l.map { e -> m[e.id]?.let { e.mover(it) } ?: e } }
+        // en columna y desordenados: el de arriba se queda, los demás quedan a la misma distancia
+        val l = listOf(cuadro(1, 100f, 700f), cuadro(2, 160f, 100f), cuadro(3, 120f, 420f))
+        assertTrue(Separacion.enColumna(l))
+        val r = con(l, 40f, true).associateBy { it.id }
+        assertEquals(100f, (r.getValue(2) as Figura).y, 0.01f)
+        assertEquals(40f, r.getValue(3).marco.y0 - r.getValue(2).marco.y1, 0.01f); assertEquals(40f, r.getValue(1).marco.y0 - r.getValue(3).marco.y1, 0.01f)
+        assertEquals("a lo ancho no cambia nada", l.map { (it as Figura).x }, listOf(1L, 2L, 3L).map { (r.getValue(it) as Figura).x })
+        assertEquals(40f, Separacion.de(r.values.toList(), true)!!, 0.01f)
+        // en fila; lo agrupado se mueve junto y el conector no cuenta como pieza
+        val c = Linea(9, 1, 200f, 140f, 500f, 140f, -1, 4f, desde = 1, hasta = 2)
+        val f = listOf(cuadro(1, 100f, 100f), cuadro(2, 500f, 110f), cuadro(3, 640f, 100f).copia(grupo = 7), cuadro(4, 700f, 130f).copia(grupo = 7), c)
+        assertFalse(Separacion.enColumna(f))
+        val q = con(f, 0f, false).associateBy { it.id }
+        assertEquals(0f, q.getValue(2).marco.x0 - q.getValue(1).marco.x1, 0.01f)
+        assertEquals("el grupo conserva su forma", 60f, (q.getValue(4) as Figura).x - (q.getValue(3) as Figura).x, 0.01f)
+        assertNull(Separacion.de(listOf(cuadro(1, 0f, 0f)), true)); assertTrue(Separacion.mover(listOf(cuadro(1, 0f, 0f)), 5f, true).isEmpty())
     }
 
     @Test
