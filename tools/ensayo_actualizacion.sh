@@ -21,7 +21,10 @@ tarfile.open('antes.tar').extractall('antes', filter='data')
 c = sqlite3.connect('antes/databases/typeflow.db'); c.row_factory = sqlite3.Row
 s = {k: [dict(r) for r in c.execute(f'select * from {k}')] for k in ('trabajos', 'escaneos')}
 for t in s['trabajos']:
-    t['huella'] = hashlib.sha1(open(f"antes/files/trabajos/{t['carpeta']}/escena.npz", 'rb').read()).hexdigest()
+    d = f"antes/files/trabajos/{t['carpeta']}"
+    hay = os.path.isfile(d + '/escena.npz')
+    t['huella'] = hashlib.sha1(open(d + '/escena.npz', 'rb').read()).hexdigest() if hay else ''
+    if not hay: print('SIN ESCENA:', t['tipo'], repr(t['titulo']), 'texto', repr(t['texto']), 'páginas', t['paginas'], 'archivos', os.listdir(d) if os.path.isdir(d) else 'no hay carpeta')
 T = 'antes/files/tipografias'
 def muestras(d):
     m = f'{T}/{d}/muestras'

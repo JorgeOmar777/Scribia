@@ -51,14 +51,18 @@ class DespuesDeActualizarTest {
         val viejos = filas("trabajos")
         android.util.Log.i("TypeflowPrueba", "antes había ${viejos.size} trabajos: ${viejos.joinToString { it.getString("tipo") + " «" + it.getString("titulo") + "»" }}")
         assertTrue("había ${viejos.size}", viejos.size >= 5)
-        for (v in viejos) {
+        // un registro sin nada guardado detrás no se podía abrir ni en la versión anterior
+        val sinNada = viejos.filter { it.getString("huella").isEmpty() }
+        for (v in sinNada) assertTrue("«${v.getString("titulo")}» tenía texto y no archivo: ${v.getString("texto")}", v.getString("texto").isBlank())
+        for (v in viejos - sinNada.toSet()) {
             val t = ahora[v.getString("carpeta")] ?: throw AssertionError("Se perdió «${v.getString("titulo")}» (${v.getString("tipo")}, ${v.getInt("paginas")} páginas, texto «${v.getString("texto")}»)")
             for ((k, x) in listOf("titulo" to t.titulo, "tipo" to t.tipo, "texto" to t.texto, "tipografia" to t.tipografia, "fondo" to t.fondo, "tinta" to t.tinta, "config" to t.config, "margenes" to t.margenes, "mate" to t.mate))
                 assertEquals("${v.getString("titulo")}: $k", v.getString(k), x)
             assertEquals(v.getInt("paginas"), t.paginas); assertEquals(v.getLong("creado"), t.creado); assertEquals(v.getInt("ediciones"), t.ediciones); assertEquals(0L, t.lugar); assertEquals(0L, t.borrado)
             assertEquals("${t.titulo}: su archivo no se toca", v.getString("huella"), huella(nucleo.trabajos.escena(t)))
         }
-        assertEquals("no aparece nada de más", viejos.size, ahora.size)
+        android.util.Log.i("TypeflowPrueba", "sin nada detrás: ${sinNada.size}; de esos siguen a la vista ${sinNada.count { it.getString("carpeta") in ahora }}")
+        assertTrue("no aparece nada de más", ahora.keys.all { c -> viejos.any { it.getString("carpeta") == c } })
         val e = runBlocking { nucleo.escaneos.todos.first() }
         assertEquals(filas("escaneos").map { listOf(it.getString("titulo"), it.getString("original"), it.getString("tipo")) }.toSet(), e.map { listOf(it.titulo, it.original, it.tipo) }.toSet())
         val letras = antes.getJSONObject("tipografias")
