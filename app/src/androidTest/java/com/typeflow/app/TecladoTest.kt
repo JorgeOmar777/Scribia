@@ -327,7 +327,7 @@ class TecladoTest {
     @Test
     fun b1_hojaTamanoYMargenesDeLoYaEscrito() {
         val (t, _) = generar(
-            Tipo.TEXTO, "Un párrafo largo, para que ocupe varios renglones y se note cómo se reparte otra vez cuando la hoja cambia de tamaño o cuando se mueven sus márgenes.\nOtro más corto.",
+            Tipo.TEXTO, "Un párrafo largo, para que ocupe varios renglones y se note cómo se reparte otra vez cuando la hoja cambia de tamaño o cuando se mueven sus márgenes. Con esta frase de más ya no le queda lugar libre al último renglón, así que lo que no cabe baja.\nOtro más corto.",
             Estilo(tipografia = RefTipografia(false, "Jorge"), fondo = "rayas", tinta = "tinta:negro")
         )
         ir(Pantalla.Editor, t.id.toString(), AlAbrir.TECLADO)
