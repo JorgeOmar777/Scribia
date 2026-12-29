@@ -98,6 +98,12 @@ internal class Nucleo(private val app: Application) {
     val generador = Generador(alcance, trabajos, tipografias)
     val escaner = Escaner(alcance, escaneos)
     val respaldo = Respaldo(app, raiz, base, tipografias, fondos)
+    private var letras: com.typeflow.app.foto.LetrasDeFotos? = null
+    /** Las fotos que se están revisando para una tipografía. Al empezar con otra se suelta la anterior. */
+    fun letrasDeFotos(perfil: String): com.typeflow.app.foto.LetrasDeFotos = letras?.takeIf { it.perfil == perfil } ?: run {
+        letras?.limpiar()
+        com.typeflow.app.foto.LetrasDeFotos(perfil, alcance, File(app.cacheDir, "letras_" + perfil)).also { letras = it }
+    }
 
     private val _incluidas = MutableStateFlow(listOf("Ian", "Jorge"))
     val incluidas: StateFlow<List<String>> = _incluidas

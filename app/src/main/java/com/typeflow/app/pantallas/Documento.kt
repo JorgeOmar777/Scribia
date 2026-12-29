@@ -225,7 +225,7 @@ private fun PanelDatos(t: Trabajo, onCerrar: () -> Unit) {
     fun mm(k: String) = Math.round(geo.optDouble(k, 0.0) * 215.9 / 1700)
     Panel("Datos del trabajo", onCerrar) {
         Grupo {
-            Fila("Tipografía", null, dato = t.tipografia + if (t.perfil == "cursiva") ", cursiva" else ", molde")
+            Fila("Tipografía", null, dato = n.trabajos.letraDe(t) + if (t.perfil == "cursiva") ", cursiva" else ", molde")
             Raya()
             Fila("Lápiz o tinta", null, dato = nombreTinta(n.tinta(t.tinta)))
             Raya()

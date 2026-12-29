@@ -120,7 +120,7 @@ internal fun PantallaPracticarLetras() {
         Barra("Practicar letras", { nav.atras() })
         if (perfiles.isEmpty()) {
             Vacio(
-                "Primero crea una tipografía", "Vas a dibujar cada letra cinco veces y la app escribirá con esas formas. Puedes parar cuando quieras: lo que lleves se guarda solo.",
+                "Primero crea una tipografía", "Vas a dibujar cada letra varias veces y la app escribirá con esas formas. Puedes parar cuando quieras: lo que lleves se guarda solo.",
                 icono = Iconos.Practicar, accion = "Crear tipografía", onAccion = { nav.ir(Pantalla.NuevaTipografia) }
             )
             return@Column
@@ -186,7 +186,7 @@ internal fun PantallaPracticarMate() {
 
 /** Casillas con cada signo: con tu trazo si ya lo dibujaste, con el modelo tenue si no. */
 @Composable
-internal fun RejillaPractica(p: Perfil, modifier: Modifier = Modifier, encabezado: LazyGridScope.() -> Unit) {
+internal fun RejillaPractica(p: Perfil, modifier: Modifier = Modifier, filtro: Avance? = null, completar: Boolean = false, encabezado: LazyGridScope.() -> Unit) {
     val n = LocalNucleo.current
     val nav = LocalNavegador.current
     val portadas by produceState(emptyMap<String, Muestra>(), p.id, p.modificado) { value = n.tipografias.portadas(p.id) }
@@ -197,19 +197,21 @@ internal fun RejillaPractica(p: Perfil, modifier: Modifier = Modifier, encabezad
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         encabezado()
-        Practica.grupos(p.estilo).forEach { g ->
+        Practica.grupos(p).forEach { entero ->
+            val g = if (filtro == null) entero else entero.copy(ejercicios = entero.ejercicios.filter { it.obligatorio && Practica.estado(p, it) == filtro }, detalle = null)
+            if (g.ejercicios.isEmpty()) return@forEach
             item(key = "g_" + g.id, span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(top = 14.dp)) {
-                    val listos = g.ejercicios.count { Practica.completo(p, it) }
+                    val listos = entero.ejercicios.count { Practica.completo(p, it) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(g.nombre, style = Tf.t.seccion, color = Tf.c.texto, modifier = Modifier.weight(1f))
-                        Text("$listos de ${g.ejercicios.size}", style = Tf.t.nota, color = Tf.c.suave)
+                        Text("$listos de ${entero.ejercicios.size}", style = Tf.t.nota, color = Tf.c.suave)
                     }
                     g.detalle?.let { Text(it, style = Tf.t.nota, color = Tf.c.suave, modifier = Modifier.padding(top = 2.dp)) }
                 }
             }
             items(g.ejercicios, key = { g.id + it.clave }, span = { GridItemSpan(if (!it.esTexto || it.signo.length <= 2) 1 else if (it.signo.length <= 9) minOf(2, maxLineSpan) else minOf(4, maxLineSpan)) }) { e ->
-                Casilla(p, e, portadas[e.clave]?.trazos, if (e.guia == p.estilo) propio[e.signo] ?: molde[e.signo] else molde[e.signo]) { nav.ir(Pantalla.Captura, p.id, e.clave) }
+                Casilla(p, e, portadas[e.clave]?.trazos, if (e.guia == p.estilo) propio[e.signo] ?: molde[e.signo] else molde[e.signo]) { nav.ir(Pantalla.Captura, p.id, e.clave + if (completar) COMPLETAR else "") }
             }
         }
     } }
@@ -229,8 +231,8 @@ private fun Casilla(p: Perfil, e: Ejercicio, mia: List<Trazo>?, modelo: List<Tra
             else if (e.esTexto) Text(e.signo, style = Tf.t.etiqueta, color = c.tenue, textAlign = TextAlign.Center)
             else if (modelo != null) DibujoTrazos(modelo, Modifier.fillMaxSize(), c.tenue.copy(alpha = 0.55f))
         }
-        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            repeat(e.muestras) { i -> Box(Modifier.size(width = 7.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(if (i < hechas) c.lapiz else c.linea)) }
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(if (e.muestras > 5) 1.dp else 3.dp)) {
+            repeat(e.muestras) { i -> Box(Modifier.size(width = if (e.muestras > 5) 4.dp else 7.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(if (i < hechas) c.lapiz else c.linea)) }
         }
     }
 }
@@ -264,6 +266,22 @@ internal fun DrawScope.pintarTrazos(trazos: List<Trazo>, x0: Float, base: Float,
 }
 
 // ---------------------------------------------------------------- captura
+/** Qué tan cerca se ve la hoja de dibujo y hacia dónde está corrida. Cambia el espacio para escribir, nunca la forma de la letra. */
+internal data class Espacio(val k: Float = 1f, val dx: Float = 0f, val dy: Float = 0f) {
+    fun acercar(x: Float, y: Float, f: Float, w: Float, h: Float): Espacio {
+        val n = (k * f).coerceIn(MIN, MAX); val r = n / k
+        // el punto bajo los dedos se queda en su lugar
+        return Espacio(n, (x - w / 2) * (1 - r) + dx * r, (y - h / 2) * (1 - r) + dy * r).dentro(w, h)
+    }
+    fun mover(x: Float, y: Float, w: Float, h: Float) = copy(dx = dx + x, dy = dy + y).dentro(w, h)
+    private fun dentro(w: Float, h: Float) = copy(dx = dx.coerceIn(-w * 0.5f * k, w * 0.5f * k), dy = dy.coerceIn(-h * 0.5f * k, h * 0.5f * k))
+
+    companion object {
+        const val MIN = 0.4f; const val MAX = 3f
+        val Guardar = androidx.compose.runtime.saveable.listSaver<Espacio, Float>({ listOf(it.k, it.dx, it.dy) }, { Espacio(it[0], it[1], it[2]) })
+    }
+}
+
 private val SaverTrazos = Saver<List<Trazo>, String>(
     save = { l -> JSONArray().also { a -> l.forEach { a.put(it.aJson()) } }.toString() },
     restore = { s -> JSONArray(s).let { a -> (0 until a.length()).map { Trazo.deJson(a.getJSONArray(it)) } } }
@@ -271,11 +289,14 @@ private val SaverTrazos = Saver<List<Trazo>, String>(
 
 private class Guia(val partes: List<Pair<List<Trazo>, Float>>, val referencia: List<Trazo>)
 
-private suspend fun Nucleo.guiaDe(e: Ejercicio): Guia = if (e.esTexto) {
+/** El modelo que se ve detrás. Con [referencia] es la letra de esa tipografía, si ya la tiene; si no, el modelo de siempre. */
+private suspend fun Nucleo.guiaDe(e: Ejercicio, referencia: String = "", indice: Int = 0): Guia = if (e.esTexto) {
     Guia(e.signo.split(" ").map { guiaPalabra(it) }, emptyList())
 } else {
-    val g = guias(e.guia)
-    val t = g[e.signo].orEmpty()
+    val suyas = if (referencia.startsWith(Tipografias.PROPIA)) tipografias.muestras(referencia.removePrefix(Tipografias.PROPIA), e.clave) else emptyList()
+    val suya = suyas.getOrNull(indice % maxOf(1, suyas.size))?.trazos?.let { l -> cajaDe(l)?.let { c -> l.map { t -> t.transformar { x, y -> x - c.x0 to y } } } }
+    val g = guias(if (suya == null && referencia.startsWith(Tipografias.MODELO)) (referencia.removePrefix(Tipografias.MODELO).takeIf { e.guia != Perfil.MATE && guias(it).containsKey(e.signo) } ?: e.guia) else e.guia)
+    val t = suya ?: g[e.signo].orEmpty().ifEmpty { guias(Perfil.MOLDE)[e.signo].orEmpty() }
     val ref = g["ref:" + e.signo].orEmpty()
     val ancho = cajaDe(t + ref)?.x1 ?: 1f
     Guia(listOf(t to ancho), ref)
@@ -286,9 +307,17 @@ internal val ALTO_PRACTICA = 120.dp
 
 private val PUNTOS = setOf(".", ",", ":", ";", "·", "…", "′", "'", "´", "\"")
 
-/** Dibujar las muestras de un signo, una tras otra. Cada OK guarda y pasa a la siguiente. */
+/** Al final de la clave: se vino a completar una tipografía, no a practicar. */
+internal const val COMPLETAR = "|completar"
+
+/**
+ * Dibujar las muestras de un signo, una tras otra. Cada OK guarda y pasa a la siguiente. Al [completar] una tipografía solo se
+ * piden las que faltan, y se puede elegir de qué letra sale la guía.
+ */
 @Composable
-internal fun PantallaCaptura(id: String, claveInicial: String) {
+internal fun PantallaCaptura(id: String, dato: String) {
+    val completar = dato.endsWith(COMPLETAR)
+    val claveInicial = dato.removeSuffix(COMPLETAR)
     val n = LocalNucleo.current
     val nav = LocalNavegador.current
     val avisar = LocalAvisar.current
@@ -301,8 +330,8 @@ internal fun PantallaCaptura(id: String, claveInicial: String) {
         Column { Barra("Practicar", { nav.atras() }); Vacio("Esta tipografía ya no existe", "Puede que la hayas eliminado.") }
         return
     }
-    var clave by rememberSaveable { mutableStateOf(claveInicial.ifEmpty { Practica.siguiente(perfil)?.clave ?: Practica.grupos(perfil.estilo)[0].ejercicios[0].clave }) }
-    val e = Practica.ejercicio(perfil.estilo, clave) ?: Practica.grupos(perfil.estilo)[0].ejercicios[0]
+    var clave by rememberSaveable { mutableStateOf(claveInicial.ifEmpty { Practica.siguiente(perfil)?.clave ?: Practica.grupos(perfil)[0].ejercicios[0].clave }) }
+    val e = Practica.ejercicio(perfil, clave) ?: Practica.grupos(perfil)[0].ejercicios[0]
     var muestras by remember(clave) { mutableStateOf<List<Muestra>?>(null) }
     var indice by rememberSaveable(clave) { mutableIntStateOf(-1) }
     var trazos by rememberSaveable(clave, stateSaver = SaverTrazos) { mutableStateOf(emptyList<Trazo>()) }
@@ -310,7 +339,10 @@ internal fun PantallaCaptura(id: String, claveInicial: String) {
     var conGuia by rememberSaveable { mutableStateOf(n.ajustes.practicarGuia) }
     var guardando by remember { mutableStateOf(false) }
     var terminado by remember { mutableStateOf(false) }
-    val guia by produceState<Guia?>(null, clave) { value = null; value = runCatching { n.guiaDe(e) }.getOrNull() }
+    var elegirGuia by remember { mutableStateOf(false) }
+    val referencia = if (completar) n.tipografias.referencia(perfil) else ""
+    val guia by produceState<Guia?>(null, clave, referencia, if (referencia.startsWith(Tipografias.PROPIA)) indice else 0) { value = runCatching { n.guiaDe(e, referencia, indice.coerceAtLeast(0)) }.getOrNull() }
+    var espacio by rememberSaveable(stateSaver = Espacio.Guardar) { mutableStateOf(Espacio()) }
 
     fun elegir(i: Int, lista: List<Muestra>) {
         indice = i
@@ -382,18 +414,26 @@ internal fun PantallaCaptura(id: String, claveInicial: String) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val acostado = maxHeight < 440.dp && maxWidth > maxHeight
             val hoja: @Composable (Modifier) -> Unit = { m ->
-                HojaDeCaptura(e, guia, conGuia, trazos, m, onLapiz = { lapiz = true }) { trazos = trazos + it }
+                HojaDeCaptura(e, guia, conGuia, trazos, m, espacio, { espacio = it }, onLapiz = { lapiz = true }) { trazos = trazos + it }
             }
             val controles: @Composable ColumnScope.() -> Unit = {
                 Casilleros(e, muestras.orEmpty(), indice) { i -> elegir(i, muestras.orEmpty()) }
                 val ya = indice in muestras.orEmpty().indices
+                if (completar && !e.esTexto) Row(
+                    Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).background(Tf.c.superficie).border(1.dp, Tf.c.linea, RoundedCornerShape(10.dp))
+                        .clickable { elegirGuia = true }.padding(horizontal = 12.dp, vertical = 9.dp).testTag("completar_con"), verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Completar con", style = Tf.t.nota, color = Tf.c.suave)
+                    Text(n.tipografias.nombreDe(referencia), style = Tf.t.etiqueta, color = Tf.c.texto, modifier = Modifier.padding(horizontal = 7.dp))
+                    androidx.compose.material3.Icon(Iconos.Abajo, null, Modifier.size(14.dp), tint = Tf.c.suave)
+                }
                 Text(
                     listOfNotNull("Muestra ${indice.coerceAtLeast(0) + 1} de ${e.muestras}", e.posiciones.getOrNull(indice)?.let { Practica.lugar(it) }, if (ya) "ya guardada" else null).joinToString(", "),
                     style = Tf.t.nota, color = Tf.c.suave, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = TextAlign.Center
                 )
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BotonIcono(Iconos.Atras, "Signo anterior", { Practica.vecino(perfil.estilo, clave, -1)?.let { clave = it.clave } }, habilitado = Practica.vecino(perfil.estilo, clave, -1) != null)
-                    BotonIcono(Iconos.Adelante, "Signo siguiente", { Practica.vecino(perfil.estilo, clave, 1)?.let { clave = it.clave } }, habilitado = Practica.vecino(perfil.estilo, clave, 1) != null)
+                    BotonIcono(Iconos.Atras, "Signo anterior", { Practica.vecino(perfil, clave, -1)?.let { clave = it.clave } }, habilitado = Practica.vecino(perfil, clave, -1) != null)
+                    BotonIcono(Iconos.Adelante, "Signo siguiente", { Practica.vecino(perfil, clave, 1)?.let { clave = it.clave } }, habilitado = Practica.vecino(perfil, clave, 1) != null)
                     Spacer(Modifier.weight(1f))
                     BotonIcono(Iconos.Deshacer, "Quitar el último trazo", { trazos = trazos.dropLast(1) }, habilitado = trazos.isNotEmpty())
                     BotonIcono(Iconos.Goma, "Borrar lo dibujado", { trazos = emptyList() }, habilitado = trazos.isNotEmpty())
@@ -410,6 +450,7 @@ internal fun PantallaCaptura(id: String, claveInicial: String) {
             }
         }
     }
+    if (elegirGuia) PanelCompletarCon(perfil) { elegirGuia = false }
     if (terminado) DialogoTerminado(perfil, { terminado = false }) {
         terminado = false
         if (id == Tipografias.SIMBOLOS) nav.reemplazar(Pantalla.PracticarMate) else nav.reemplazar(Pantalla.Perfil, id)
@@ -468,7 +509,7 @@ private fun DrawScope.marcarInicios(ts: List<Trazo>, medidor: TextMeasurer, cifr
 
 /** La hoja: pauta de cuatro líneas, el modelo tenue detrás y, encima, el lienzo donde se dibuja. */
 @Composable
-private fun HojaDeCaptura(e: Ejercicio, guia: Guia?, conGuia: Boolean, trazos: List<Trazo>, modifier: Modifier, onLapiz: () -> Unit, onTrazo: (Trazo) -> Unit) {
+private fun HojaDeCaptura(e: Ejercicio, guia: Guia?, conGuia: Boolean, trazos: List<Trazo>, modifier: Modifier, espacio: Espacio, onEspacio: (Espacio) -> Unit, onLapiz: () -> Unit, onTrazo: (Trazo) -> Unit) {
     val c = Tf.c
     val mayuscula = e.clave.startsWith("upper_")
     val letra = mayuscula || e.clave.startsWith("lower_") || e.esTexto
@@ -477,8 +518,17 @@ private fun HojaDeCaptura(e: Ejercicio, guia: Guia?, conGuia: Boolean, trazos: L
         val w = with(d) { maxWidth.toPx() }
         val h = with(d) { maxHeight.toPx() }
         val tope = with(d) { ALTO_PRACTICA.toPx() }
-        val hoja = remember(guia, w, h) {
+        val entera = remember(guia, w, h) {
             guia?.let { g -> if (e.esTexto) HojaPractica.paraTexto(g.partes.map { it.second }, w, h, tope) else HojaPractica.paraSigno(g.partes[0].second, w, h, tope) }
+        }
+        val hoja = remember(entera, espacio) { entera?.acercada(espacio.k, w / 2, h / 2, espacio.dx, espacio.dy) }
+        // si lo dibujado se acerca a la orilla el espacio crece solo: nada se corta y la letra conserva su forma
+        LaunchedEffect(trazos) {
+            val hp = hoja ?: return@LaunchedEffect
+            val c = cajaDe(trazos.map { hp.aLienzo(it) }) ?: return@LaunchedEffect
+            val aire = 0.05f * minOf(w, h)
+            val fuera = maxOf(aire - c.x0, c.x1 - (w - aire), aire - c.y0, c.y1 - (h - aire))
+            if (fuera > 0) onEspacio(espacio.acercar(w / 2, h / 2, 1f - (fuera + aire) / (minOf(w, h) / 2), w, h))
         }
         val aparece by animateFloatAsState(if (hoja != null && conGuia) 1f else 0f, tween(220), label = "guía")
         val medidor = rememberTextMeasurer()
@@ -511,6 +561,7 @@ private fun HojaDeCaptura(e: Ejercicio, guia: Guia?, conGuia: Boolean, trazos: L
                 }
             }
         }
+        val actual = androidx.compose.runtime.rememberUpdatedState(espacio)
         if (hoja != null) {
             val tinta = Color(0xFF3A3C41).toArgb()
             AndroidView(
@@ -520,9 +571,18 @@ private fun HojaDeCaptura(e: Ejercicio, guia: Guia?, conGuia: Boolean, trazos: L
                     v.radio = 0.05f * hoja.xh
                     v.alTerminar = { t -> onTrazo(hoja.aGuia(t)) }
                     v.alUsarLapiz = onLapiz
+                    v.alAcercar = { x, y, dx, dy, k -> onEspacio(actual.value.mover(dx, dy, w, h).acercar(x, y, k, w, h)) }
                     v.trazos = trazos.map { hoja.aLienzo(it) }
                 }
             )
+        }
+        Column(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.82f)).border(1.dp, Color(0x22000000), RoundedCornerShape(12.dp))) {
+            @Composable fun boton(i: androidx.compose.ui.graphics.vector.ImageVector, d: String, si: Boolean = true, f: () -> Unit) = androidx.compose.material3.Icon(
+                i, d, Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = si, onClick = f).padding(11.dp).size(20.dp), tint = Color(0xFF3A4048).copy(alpha = if (si) 1f else 0.3f)
+            )
+            boton(Iconos.Acercar, "Acercar", espacio.k < Espacio.MAX) { onEspacio(espacio.acercar(w / 2, h / 2, 1.25f, w, h)) }
+            boton(Iconos.Alejar, "Alejar", espacio.k > Espacio.MIN) { onEspacio(espacio.acercar(w / 2, h / 2, 0.8f, w, h)) }
+            if (espacio != Espacio()) boton(Iconos.Ajustada, "Ver la hoja completa") { onEspacio(Espacio()) }
         }
         if (trazos.isEmpty()) AnimatedContent(e.clave, Modifier.align(Alignment.BottomCenter), transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(100)) }, label = "ayuda") { _ ->
             Text(

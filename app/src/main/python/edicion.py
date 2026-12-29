@@ -120,10 +120,35 @@ class ModeloEdicion:
         self._rehacer.clear()
         self.tocadas.add(p)
 
+    def saltar_paso(self, paso, destino, cursor, sucia):
+        """Regresa las hojas de un paso del teclado (teclado.Paso), que puede tocar varias. Devuelve el cursor que tenía."""
+        paginas, vuelta = self.escena.paginas, type(paso)(len(self.escena.paginas), cursor)
+        sobran = paginas[paso.total:]
+        for i in range(len(paginas), paso.total):              # al rehacer vuelven las hojas que se habían agregado
+            paginas.append(E.Pagina([], paso.hojas[i].semilla))
+        for i, q in enumerate(sobran):
+            vuelta.hojas[paso.total + i] = q
+        for p, antes in paso.hojas.items():
+            if p < vuelta.total:
+                vuelta.hojas[p] = paginas[p]
+            for r in _distintos(paginas[p], antes):
+                sucia(p, E.caja_renglon(r))
+            paginas[p] = antes
+            self.tocadas.add(p)
+        del paginas[paso.total:]
+        self.tocadas = {p for p in self.tocadas if p < len(paginas)}
+        destino.append(vuelta)
+        return paso.cursor
+
     def _saltar(self, origen, destino):
         if not origen:
             return None
         self._ultimo = None
+        if not isinstance(origen[-1], tuple):                  # un paso del teclado integrado
+            cajas = {}
+            self.saltar_paso(origen.pop(), destino, None, lambda p, *c: cajas.setdefault(p, []).extend(x for x in c if x is not None))
+            p = min(cajas, default=0)
+            return min(p, self.n_paginas - 1), self.zona(*cajas.get(p, []))
         p, antes = origen.pop()
         actual = self.escena.paginas[p]
         destino.append((p, actual.copia()))

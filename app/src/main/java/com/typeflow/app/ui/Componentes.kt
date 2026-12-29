@@ -341,6 +341,20 @@ internal fun Deslizador(etiqueta: String, valor: Float, rango: ClosedFloatingPoi
     }
 }
 
+/** Un número que sube y baja de uno en uno. */
+@Composable
+internal fun Contador(titulo: String, valor: Int, rango: IntRange, onCambio: (Int) -> Unit, modifier: Modifier = Modifier, detalle: String? = null) {
+    Row(modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(titulo, style = Tf.t.fuerte, color = Tf.c.texto)
+            if (detalle != null) Text(detalle, style = Tf.t.nota, color = Tf.c.suave)
+        }
+        BotonIcono(Iconos.Menos, "$titulo: menos", { onCambio(valor - 1) }, habilitado = valor > rango.first)
+        Text("$valor", style = Tf.t.seccion, color = Tf.c.texto, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(min = 26.dp))
+        BotonIcono(Iconos.Crear, "$titulo: más", { onCambio(valor + 1) }, habilitado = valor < rango.last)
+    }
+}
+
 @Composable
 internal fun Interruptor(titulo: String, activo: Boolean, onCambio: (Boolean) -> Unit, modifier: Modifier = Modifier, detalle: String? = null) {
     val c = Tf.c

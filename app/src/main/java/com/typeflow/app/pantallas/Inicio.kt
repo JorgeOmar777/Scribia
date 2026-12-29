@@ -57,6 +57,7 @@ import com.typeflow.app.Nucleo
 import com.typeflow.app.datos.Cosa
 import com.typeflow.app.datos.Perfil
 import com.typeflow.app.datos.RefTipografia
+import com.typeflow.app.datos.Tipografias
 import com.typeflow.app.datos.Trabajo
 import com.typeflow.app.motor.Motor
 import com.typeflow.app.ui.Barra
@@ -185,15 +186,15 @@ private var yaSaludo = false
 @Composable
 internal fun TiraEscrita(
     n: Nucleo, tipografia: RefTipografia, texto: String, tinta: String, modifier: Modifier = Modifier, renglones: Int = 1,
-    renglon: Dp = 30.dp, margen: Dp = 0.dp, animada: Boolean = false, firma: Any? = null, vacio: String? = null, guardar: Boolean = true
+    renglon: Dp = 30.dp, margen: Dp = 0.dp, animada: Boolean = false, firma: Any? = null, vacio: String? = null, guardar: Boolean = true, comoJson: String? = null
 ) {
     val quieto = LocalSinAnimacion.current
     Papel(modifier.fillMaxWidth().height(renglon * renglones + 14.dp).semantics { contentDescription = texto }, renglon, margen) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(start = margen + 12.dp, end = 8.dp)) {
             val px = (maxWidth.value * 62f / renglon.value).toInt().coerceAtLeast(120)
             val estado by produceState<Pair<Boolean, android.graphics.Bitmap?>>(false to null, tipografia, tinta, px, firma, texto) {
-                val clave = "tira|${tipografia.aTexto()}|$tinta|$px|$firma|$texto|$renglones"
-                val pintar = suspend { Motor.imagen("tira_escrita", refAJson(n, tipografia), texto, tinta, px, renglones) }
+                val clave = "tira|${comoJson ?: tipografia.aTexto()}|$tinta|$px|$firma|$texto|$renglones"
+                val pintar = suspend { Motor.imagen("tira_escrita", comoJson ?: refAJson(n, tipografia), texto, tinta, px, renglones) }
                 value = true to if (guardar) n.imagenGuardada(clave, pintar) else n.imagen(clave, pintar)
             }
             val b = estado.second
@@ -221,9 +222,19 @@ internal fun TiraEscrita(
     }
 }
 
+/** Lo mismo para una referencia de «Completar con»: una tipografía de la persona o uno de los dos modelos. */
+@Composable
+internal fun TiraDeReferencia(n: Nucleo, referencia: String, texto: String) {
+    val propia = referencia.startsWith(Tipografias.PROPIA); val id = referencia.substringAfter(':')
+    TiraEscrita(
+        n, RefTipografia(propia, id), texto, "tinta:negro", firma = if (propia) n.tipografias.buscar(id)?.modificado else null,
+        comoJson = if (referencia.startsWith(Tipografias.MODELO)) JSONObject().put("tipo", "modelo").put("nombre", id).toString() else null
+    )
+}
+
 internal fun refAJson(n: Nucleo, r: RefTipografia): String = if (r.propia) {
     val p = n.tipografias.buscar(r.id)
-    JSONObject().put("tipo", "propia").put("ruta", n.tipografias.carpeta(r.id).absolutePath).put("respaldo", p?.respaldo ?: "Ian").toString()
+    JSONObject().put("tipo", "propia").put("ruta", n.tipografias.carpeta(r.id).absolutePath).put("respaldo", p?.let { n.tipografias.referenciaParaMotor(it) }.orEmpty()).toString()
 } else JSONObject().put("tipo", "incluida").put("nombre", r.id).toString()
 
 private class Camino(val nombre: String, val icono: ImageVector, val ir: () -> Unit)

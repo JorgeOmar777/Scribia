@@ -74,6 +74,8 @@ import com.typeflow.app.pantallas.PantallaFondoFoto
 import com.typeflow.app.pantallas.PantallaFondos
 import com.typeflow.app.pantallas.PantallaFormato
 import com.typeflow.app.pantallas.PantallaInicio
+import com.typeflow.app.pantallas.PantallaComparar
+import com.typeflow.app.pantallas.PantallaLetrasDeFoto
 import com.typeflow.app.pantallas.PantallaLicencias
 import com.typeflow.app.pantallas.PantallaMiLetra
 import com.typeflow.app.pantallas.PantallaNota
@@ -199,6 +201,8 @@ private fun Contenido(d: Destino) {
         Pantalla.Tipografias -> PantallaTipografias()
         Pantalla.NuevaTipografia -> PantallaNuevaTipografia()
         Pantalla.Perfil -> PantallaPerfil(d.dato)
+        Pantalla.LetrasDeFoto -> PantallaLetrasDeFoto(d.dato)
+        Pantalla.Comparar -> PantallaComparar(d.dato)
         Pantalla.PracticarLetras -> PantallaPracticarLetras()
         Pantalla.PracticarMate -> PantallaPracticarMate()
         Pantalla.Captura -> PantallaCaptura(d.dato, d.extra)

@@ -41,6 +41,21 @@ def semilla_de_pagina(semilla, numero) -> int:
     return int(np.random.default_rng([int(semilla), int(numero)]).integers(1, 2 ** 31 - 1))
 
 
+class Fijo(random.Random):
+    """Azar con memoria: para la misma semilla, cada letra de una palabra recibe siempre los mismos números."""
+
+    def __init__(self, semilla):
+        super().__init__(int(semilla))
+        self.semilla = int(semilla)
+
+    def para(self, i, fase):
+        return random.Random((self.semilla * 1000003 + i * 97 + fase) & 0x7FFFFFFFFFFF)
+
+    def turno(self, ch, veces, n):
+        """Qué variante toca: la misma letra repetida en una palabra va cambiando."""
+        return (random.Random(self.semilla * 31 + ord(ch)).randrange(n) + veces) % n
+
+
 # ------------------------------------------------------------------ una palabra antes de colocarla
 class Pieza:
     """Palabra ya formada, con la línea base en y = 0 y empezando en x = 0 (px de la hoja).
@@ -134,6 +149,15 @@ class Escritor:
         if self.cursiva is None:
             return self.escala
         return self.cap / self.g.cap
+
+    def palabra_fija(self, txt: str, semilla: int) -> Pieza:
+        """La misma palabra con la misma semilla sale igual, y con una letra más conserva las que ya tenía."""
+        antes = self.rng, self.nrng
+        self.rng, self.nrng = Fijo(semilla), np.random.default_rng(int(semilla))
+        try:
+            return self.palabra(txt)
+        finally:
+            self.rng, self.nrng = antes
 
     def palabra(self, txt: str) -> Pieza:
         """Forma una palabra. En cursiva, las letras seguidas salen en un solo recorrido."""
@@ -255,7 +279,7 @@ class Escritor:
         a = self.a
         util = float(a["ancho"]) - float(a["izq"]) - float(a["der"])
         sep, piso = float(a["interlineado"]), float(a["alto"]) - float(a["inf"])
-        paginas, estado = [], {"r": [], "y": float(a["primera"])}
+        paginas, estado = [], {"r": [], "y": float(a["primera"]), "sigue": False}
         self.truncado = False
 
         def cerrar():
@@ -275,10 +299,12 @@ class Escritor:
             if linea:
                 r = self.renglon(linea, float(a["izq"]) + self.rng.uniform(0, 5), estado["y"])
                 if r is not None:
+                    r.sigue = estado["sigue"]
                     estado["r"].append(r)
+            estado["sigue"] = True             # hasta que termine el párrafo, lo que venga lo continúa
         try:
             for parrafo in texto.split("\n"):
-                linea, ancho = [], 0.0
+                linea, ancho, estado["sigue"] = [], 0.0, False
                 for pal in parrafo.replace("\t", "    ").split(" "):
                     if pal == "":
                         if linea or ancho:

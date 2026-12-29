@@ -44,6 +44,8 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
     var alBorrar: (FloatArray) -> Unit = {}
     var alTocar: (Float, Float) -> Unit = { _, _ -> }
     var alUsarLapiz: () -> Unit = {}
+    /** Dos dedos en una hoja que no se mueve sola: centro, cuánto se corrió y cuánto se acercó. Quien dibuja la pauta decide qué hacer. */
+    var alAcercar: ((Float, Float, Float, Float, Float) -> Unit)? = null
 
     /** Trazos ya aceptados que se muestran encima del fondo (en la práctica de letras). */
     var trazos: List<Trazo> = emptyList()
@@ -58,6 +60,7 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
     private var velocidad = 0f
 
     private var fx = 0f; private var fy = 0f
+    private var dosX = 0f; private var dosY = 0f; private var dosD = 0f; private var dos = false
     private var tocarX = 0f; private var tocarY = 0f; private var arrastro = false
 
     private val punta = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
@@ -138,13 +141,18 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
                     invalidate()
                 }
             }
-            MotionEvent.ACTION_POINTER_DOWN -> if (movible && !conLapiz) {
+            MotionEvent.ACTION_POINTER_DOWN -> if (alAcercar != null && !conLapiz) {
+                vivo.clear(); anchos.clear(); borrando = false; dos = true
+                medirDos(e); invalidate()
+            } else if (movible && !conLapiz) {
                 // un segundo dedo quiere mover la hoja: lo que llevaba el primero no era escritura
                 vivo.clear(); anchos.clear(); borrando = false
                 empezarPellizco(e)
             }
             MotionEvent.ACTION_MOVE -> {
-                if (pellizco && e.pointerCount >= 2) seguirPellizco(e)
+                if (dos) {
+                    if (e.pointerCount >= 2) { val x = dosX; val y = dosY; val d = dosD; medirDos(e); alAcercar?.invoke(dosX, dosY, dosX - x, dosY - y, if (d > 0) dosD / d else 1f) }
+                } else if (pellizco && e.pointerCount >= 2) seguirPellizco(e)
                 else if (vivo.isNotEmpty()) {
                     val i = e.findPointerIndex(punteroActivo)
                     if (i >= 0) {
@@ -164,6 +172,7 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
                 if (e.pointerCount <= 2) { pellizco = false; arrastro = true; tocarX = fx; tocarY = fy }
             }
             MotionEvent.ACTION_UP -> {
+                dos = false
                 if (vivo.isNotEmpty()) terminar()
                 else if (modo == Modo.Tocar && !arrastro && !pellizco) {
                     val p = enHoja(e.x, e.y)
@@ -172,12 +181,17 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
                 pellizco = false
                 performClick()
             }
-            MotionEvent.ACTION_CANCEL -> { vivo.clear(); anchos.clear(); borrando = false; pellizco = false; invalidate() }
+            MotionEvent.ACTION_CANCEL -> { dos = false; vivo.clear(); anchos.clear(); borrando = false; pellizco = false; invalidate() }
         }
         return true
     }
 
     override fun performClick(): Boolean { super.performClick(); return true }
+
+    private fun medirDos(e: MotionEvent) {
+        dosX = (e.getX(0) + e.getX(1)) / 2; dosY = (e.getY(0) + e.getY(1)) / 2
+        dosD = hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0))
+    }
 
     private fun agregar(px: Float, py: Float, presion: Float, t: Long) {
         val q = enHoja(px, py)

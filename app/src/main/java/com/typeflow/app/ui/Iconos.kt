@@ -133,6 +133,11 @@ internal object Iconos {
     val Despues by lazy { icono("despues", "M16.6 4.4 L19.4 7.4 L16.2 10", "M19 7.4 H11.6 A6.3 6.3 0 1 0 17.8 14.8") }
     val Volumen by lazy { icono("volumen", "M4.4 9.4 H7.8 L12 5.6 V18.4 L7.8 14.6 H4.4 Z", "M15 9.2 A4 4 0 0 1 15 14.8", "M17.4 6.8 A7.4 7.4 0 0 1 17.4 17.2") }
     val Transcribir by lazy { icono("transcribir", "M4 10 V14", "M7 7.4 V16.6", "M10 9.4 V14.6", "M14 7 H20.4", "M14 12 H20.4", "M14 17 H18") }
+    val Menos by lazy { icono("menos", "M5.4 12 H18.6") }
+    val Acercar by lazy { icono("acercar", "M10.6 4.6 A6 6 0 1 0 10.6 16.6 A6 6 0 1 0 10.6 4.6", "M15.2 15.2 L20 20", "M8 10.6 H13.2", "M10.6 8 V13.2") }
+    val Alejar by lazy { icono("alejar", "M10.6 4.6 A6 6 0 1 0 10.6 16.6 A6 6 0 1 0 10.6 4.6", "M15.2 15.2 L20 20", "M8 10.6 H13.2") }
+    val Ajustada by lazy { icono("ajustada", "M4.6 9 V4.6 H9", "M15 4.6 H19.4 V9", "M19.4 15 V19.4 H15", "M9 19.4 H4.6 V15") }
+    val Comparar by lazy { icono("comparar", "M4 5 H10.4 V19 H4 Z", "M13.6 5 H20 V19 H13.6 Z", "M5.8 15.4 L7.2 9.6 L8.6 15.4", "M15.4 15.4 L16.8 9.6 L18.2 15.4") }
     val Enlazar by lazy { icono("enlazar", "M10.2 13.8 A3.6 3.6 0 0 0 15.3 13.8 L18.6 10.5 A3.6 3.6 0 0 0 13.5 5.4 L12.2 6.7", "M13.8 10.2 A3.6 3.6 0 0 0 8.7 10.2 L5.4 13.5 A3.6 3.6 0 0 0 10.5 18.6 L11.8 17.3") }
 
     /** Hueco del mismo tamaño, para alinear opciones que no llevan icono. */

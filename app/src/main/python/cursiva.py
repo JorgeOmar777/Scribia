@@ -378,10 +378,11 @@ class Cursiva:
     def cadena(self, texto, rng, vida=1.0, elegir=None, rastro=None):
         """Escribe una serie de letras enlazadas. Devuelve una lista de piezas en orden:
         (índice de letra, clase, trazo) donde clase es "letra", "union" o "marca", y el ancho total.
-        Los trazos «letra» y «union» consecutivos comparten extremo: forman un solo recorrido."""
+        Los trazos «letra» y «union» consecutivos comparten extremo: forman un solo recorrido.
+        Con un azar «fijo» (escribir.Fijo) cada letra sale siempre igual en su lugar: al seguir escribiendo la palabra lo anterior no cambia."""
         base = [ACENTOS[c][0] if c in ACENTOS else c for c in texto]
         n = len(base)
-        fs = []
+        fs, fijo = [], hasattr(rng, "para")
         for i, ch in enumerate(base):
             pos = "aislada" if n == 1 else "inicial" if i == 0 else "final" if i == n - 1 else "media"
             ops, propia = self.opciones(ch, pos, base[i - 1] if i else "", base[i + 1] if i < n - 1 else "")
@@ -390,14 +391,16 @@ class Cursiva:
                 continue
             if not propia:
                 self.sin_muestra.add(ch)
-            f = ops[elegir(ch, len(ops))] if elegir else ops[self._turno(ch, pos, len(ops), rng)]
-            fs.append(self._variar(f, rng, vida))
+            f = ops[elegir(ch, len(ops))] if elegir else ops[rng.turno(ch, base[:i].count(ch), len(ops))] if fijo else ops[self._turno(ch, pos, len(ops), rng)]
+            fs.append(self._variar(f, rng.para(i, 0) if fijo else rng, vida))
         piezas, x, previo, fines = [], 0.0, None, []
         corte = 0                                   # desde qué punto de la letra actual se dibuja
+        dado = rng
         for i, f in enumerate(fs):
             if f is None:
                 fines.append(x)
                 continue
+            rng = dado.para(i, 1) if fijo else dado
             r_izq = float(min(t[:, 0].min() for t in [f.rec] + f.antes))
             if previo is None:
                 dx = x - r_izq + (0.0 if i == 0 else 0.22 * XH)

@@ -816,23 +816,6 @@ _CON_MARCA = {"á": ("a", "´"), "é": ("e", "´"), "í": ("i", "´"), "ó": ("o
               "ñ": ("n", "~"), "Ñ": ("N", "~")}
 
 
-def muestra(lectura: Lectura, s: Signo):
-    """Trazos de un signo en unidades de guía: la «a» mide 1, la línea base está en 0 y la y crece hacia abajo. Cada trazo es una
-    lista plana x, y, grosor (1 = el habitual de esa pluma), 0."""
-    import vectorizar as V
-    x0, y0, x1, y1 = s.caja
-    ids = np.array(s.ids)
-    m = np.where(np.isin(lectura.et[y0:y1, x0:x1], ids), lectura.t.oscuro[y0:y1, x0:x1], 0).astype(np.uint8)
-    r = lectura.t.pluma / 2
-    res = []
-    for t in V.vectorizar(m, r, s.ch in _CON_OJO):
-        q = np.empty((len(t), 4))
-        q[:, 0], q[:, 1] = t[:, 0] / s.xh, (t[:, 1] + y0 - s.base) / s.xh
-        q[:, 2], q[:, 3] = np.clip(t[:, 2] / r, 0.6, 1.6), 0
-        res.append(q)
-    return res
-
-
 def con_marca(ch, trazos):
     """De una letra con acento o virgulilla también salen la marca sola y, menos la «i», la letra sola: {signo: trazos}."""
     if ch not in _CON_MARCA or len(trazos) < 2:
@@ -864,3 +847,38 @@ def leer_foto(ruta, texto="") -> Lectura:
     if max(im.size) > LADO_FOTO:
         im.thumbnail((LADO_FOTO, LADO_FOTO), Image.LANCZOS)
     return Lectura(np.asarray(im), abrir_red(), texto)
+
+
+class Resumen:
+    """Lo que se conserva de una foto ya leída: cada signo con su recorte y sus medidas. La foto se suelta."""
+
+    def __init__(self, l: Lectura):
+        self.signos, self.pluma, self.coincide = l.signos, l.t.pluma, l.coincide
+        self.alto, self.ancho = l.t.oscuro.shape
+        self.tinta = []
+        for s in l.signos:
+            x0, y0, x1, y1 = s.caja
+            self.tinta.append(np.where(np.isin(l.et[y0:y1, x0:x1], np.array(s.ids)), l.t.oscuro[y0:y1, x0:x1], 0).astype(np.uint8))
+
+    def cuadros(self, lado):
+        """Todos los recortes en cuadros de lado x lado, a la misma escala dentro de cada renglón. Un byte por punto."""
+        sale = np.zeros((len(self.signos), lado, lado), np.uint8)
+        for k, (s, m) in enumerate(zip(self.signos, self.tinta)):
+            z = min((lado - 8) / max(m.shape), (lado - 8) / max(2.4 * s.xh, 1))
+            h, w = max(1, round(m.shape[0] * z)), max(1, round(m.shape[1] * z))
+            q = np.asarray(Image.fromarray(m).resize((w, h), Image.LANCZOS if z < 1 else Image.BICUBIC))
+            y, x = (lado - h) // 2, (lado - w) // 2
+            sale[k, y:y + h, x:x + w] = q
+        return sale
+
+    def trazos(self, k, ch):
+        """Los trazos del signo k leído como `ch`, y los que de paso salen de él (el acento de una «á»)."""
+        import vectorizar as V
+        s, r = self.signos[k], self.pluma / 2
+        res = []
+        for t in V.vectorizar(self.tinta[k], r, ch in _CON_OJO):
+            q = np.empty((len(t), 4))
+            q[:, 0], q[:, 1] = t[:, 0] / s.xh, (t[:, 1] + s.caja[1] - s.base) / s.xh
+            q[:, 2], q[:, 3] = np.clip(t[:, 2] / r, 0.6, 1.6), 0
+            res.append(q)
+        return {ch: res} | con_marca(ch, res) if res else {}

@@ -58,6 +58,16 @@ internal object Fotos {
 
     fun girar(b: Bitmap): Bitmap = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { setRotate(90f) }, true)
 
+    /** La parte marcada con cuatro esquinas, puesta derecha como si se hubiera tomado de frente. */
+    fun enderezar(b: Bitmap, c: Cuadro): Bitmap {
+        val p = c.p.map { it.x * b.width to it.y * b.height }
+        fun lado(i: Int, j: Int) = kotlin.math.hypot(p[i].first - p[j].first, p[i].second - p[j].second)
+        val w = maxOf(lado(0, 1), lado(3, 2)).toInt(); val h = maxOf(lado(0, 3), lado(1, 2)).toInt()
+        require(w >= 48 && h >= 48) { "El recuadro es demasiado pequeño. Elige un área más amplia." }
+        val m = Matrix().apply { setPolyToPoly(floatArrayOf(p[0].first, p[0].second, p[1].first, p[1].second, p[2].first, p[2].second, p[3].first, p[3].second), 0, floatArrayOf(0f, 0f, w.toFloat(), 0f, w.toFloat(), h.toFloat(), 0f, h.toFloat()), 0, 4) }
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { android.graphics.Canvas(it).drawBitmap(b, m, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)) }
+    }
+
     /** La misma foto si el marco la abarca completa; si no, una copia recortada. */
     fun recortar(b: Bitmap, marco: Marco, margen: Float = 0.012f): Bitmap {
         val r = cropPixels(b.width, b.height, marco.x0, marco.y0, marco.x1, marco.y1, margen)

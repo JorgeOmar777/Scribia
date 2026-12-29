@@ -40,7 +40,7 @@ internal class Generador(private val alcance: CoroutineScope, private val trabaj
             _estado.value = try {
                 val (t, a) = trabajos.generar(tipo, texto, estilo, AvancePorPaginas { p, n -> _estado.value = Estado.Escribiendo(p, n) }, lugar)
                 val perfil = tipografias.buscar(estilo.tipografia.id)
-                a.resumen(perfil?.respaldo ?: estilo.tipografia.id, perfil?.esCursiva == true)?.let { avisos[t.id] = it }
+                a.resumen(perfil?.let { tipografias.nombreDe(tipografias.referencia(it)) } ?: "Modelo de molde", perfil?.esCursiva == true)?.let { avisos[t.id] = it }
                 Estado.Listo(t.id)
             } catch (e: CancellationException) {
                 throw e

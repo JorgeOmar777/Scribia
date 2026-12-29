@@ -89,6 +89,7 @@ import com.typeflow.app.LocalNucleo
 import com.typeflow.app.datos.Estilo
 import com.typeflow.app.datos.Historial
 import com.typeflow.app.datos.Tipo
+import com.typeflow.app.datos.Tipografias
 import com.typeflow.app.motor.Generador
 import com.typeflow.app.motor.Motor
 import com.typeflow.app.ui.ANCHO_LECTURA
@@ -285,7 +286,7 @@ private fun FilaEstilo(e: Estilo, onAbrir: (String) -> Unit) {
     val tintas by n.tintas.collectAsState()
     val tipografias by n.tipografias.todas.collectAsState()
     val t = tintas.firstOrNull { it.id == e.tinta } ?: n.tinta(e.tinta)
-    val nombre = if (e.tipografia.propia) tipografias.firstOrNull { it.id == e.tipografia.id }?.nombre ?: "Borrada" else e.tipografia.id
+    val nombre = if (e.tipografia.propia) tipografias.firstOrNull { it.id == e.tipografia.id }?.nombre ?: "Borrada" else Tipografias.nombreIncluida(e.tipografia.id)
     Row(Modifier.widthIn(max = ANCHO_LECTURA).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pastilla(Iconos.Tipografia, nombre, "Cambiar tipografía") { onAbrir("tipografia") }
         Pastilla(if (t.esGrafito) Iconos.Lapiz else Iconos.Gota, nombreTinta(t), "Cambiar lápiz o tinta") { onAbrir("tinta") }

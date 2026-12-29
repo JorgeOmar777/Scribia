@@ -23,8 +23,10 @@ internal data class Perfil(
     val modificado: Long,
     /** En cursiva: letras unidas entre sí o separadas. */
     val conectada: Boolean = true,
-    /** Tipografía incluida con la que se completan los signos sin muestra. */
-    val respaldo: String = "Ian",
+    /** «Completar con»: de dónde salen los signos que todavía no tienen muestra. Vacío: la que convenga (ver [Tipografias.referencia]). */
+    val respaldo: String = "",
+    /** Cuántas versiones de cada signo se reúnen, de 3 a 10. */
+    val variantes: Int = 5,
     /** Cuántas muestras hay de cada signo, palabra o unión. */
     val conteos: Map<String, Int> = emptyMap(),
     val ruta: String = ""
@@ -59,9 +61,9 @@ internal class Tipografias(private val raiz: File) {
 
     fun buscar(id: String): Perfil? = if (id == SIMBOLOS) _simbolos.value else _todas.value.firstOrNull { it.id == id }
 
-    suspend fun crear(nombre: String, estilo: String): Perfil = enDisco {
+    suspend fun crear(nombre: String, estilo: String, variantes: Int = 5): Perfil = enDisco {
         val ahora = System.currentTimeMillis()
-        val p = Perfil(UUID.randomUUID().toString().take(12), nombreLibre(nombre), estilo, ahora, ahora)
+        val p = Perfil(UUID.randomUUID().toString().take(12), nombreLibre(nombre), estilo, ahora, ahora, variantes = variantes.coerceIn(3, 10))
         escribir(p)
         publicar()
         buscar(p.id)!!
@@ -69,7 +71,29 @@ internal class Tipografias(private val raiz: File) {
 
     suspend fun renombrar(id: String, nombre: String) = cambiar(id) { it.copy(nombre = nombre.trim().ifEmpty { it.nombre }) }
     suspend fun conectar(id: String, conectada: Boolean) = cambiar(id) { it.copy(conectada = conectada) }
-    suspend fun respaldar(id: String, nombre: String) = cambiar(id) { it.copy(respaldo = nombre) }
+    suspend fun respaldar(id: String, referencia: String) = cambiar(id) { it.copy(respaldo = referencia) }
+    suspend fun variantes(id: String, cuantas: Int) = cambiar(id) { it.copy(variantes = cuantas.coerceIn(3, 10)) }
+
+    /** Las otras tipografías de la persona que ya tienen letras: con cualquiera se puede completar esta. */
+    fun paraCompletar(p: Perfil): List<Perfil> = _todas.value.filter { it.id != p.id && it.total > 0 }.sortedByDescending { it.total }
+
+    /**
+     * Con qué se completa una tipografía. Lo que la persona eligió; si no ha elegido, otra tipografía suya del mismo estilo, y si
+     * no tiene ninguna, el modelo de molde o de cursiva. Esos dos modelos solo se usan aquí.
+     */
+    fun referencia(p: Perfil): String {
+        val e = p.respaldo
+        if (e.startsWith(PROPIA)) { if (paraCompletar(p).any { PROPIA + it.id == e }) return e } else if (e.isNotEmpty()) return e
+        return paraCompletar(p).firstOrNull { it.estilo == p.estilo }?.let { PROPIA + it.id } ?: (MODELO + p.estilo)
+    }
+    /** Lo mismo, como lo entiende el motor: con la carpeta en lugar del número. */
+    fun referenciaParaMotor(p: Perfil) = referencia(p).let { if (it.startsWith(PROPIA)) PROPIA + carpeta(it.removePrefix(PROPIA)).absolutePath else it }
+    fun nombreDe(referencia: String): String = when {
+        referencia == MODELO + Perfil.CURSIVA -> "Modelo de cursiva"
+        referencia.startsWith(MODELO) -> "Modelo de molde"
+        referencia.startsWith(PROPIA) -> buscar(referencia.removePrefix(PROPIA))?.nombre ?: "Modelo de molde"
+        else -> nombreIncluida(referencia)
+    }
 
     suspend fun duplicar(id: String): Perfil? = enDisco {
         val p = buscar(id) ?: return@enDisco null
@@ -111,6 +135,23 @@ internal class Tipografias(private val raiz: File) {
 
     suspend fun borrarSigno(id: String, clave: String) = enDisco { reemplazar(id, clave, emptyList()) }
 
+    /**
+     * Agrega de una vez muestras de muchos signos. De cada uno se llenan primero los lugares que faltan hasta [tope]; con
+     * [sustituir], las nuevas reemplazan a las que había. Devuelve cuántas se guardaron.
+     */
+    suspend fun agregar(id: String, nuevas: Map<String, List<Muestra>>, tope: Int, sustituir: Boolean = false): Int = enDisco {
+        var n = 0
+        for ((clave, l) in nuevas) {
+            val antes = if (sustituir) emptyList() else leer(id, clave)
+            val entran = l.take((tope - antes.size).coerceAtLeast(0))
+            if (entran.isEmpty()) continue
+            escribirMuestras(id, clave, antes + entran); n += entran.size
+        }
+        buscar(id)?.let { p -> escribir(p.copy(conteos = contar(carpeta(id)).let { o -> o.keys().asSequence().associateWith { k -> o.getInt(k) } }, modificado = System.currentTimeMillis())) }
+        publicar()
+        n
+    }
+
     // ---------------------------------------------------------------- archivos
     private fun archivo(id: String, clave: String) = File(File(carpeta(id), "muestras"), "$clave.json")
 
@@ -123,14 +164,14 @@ internal class Tipografias(private val raiz: File) {
         }.getOrDefault(emptyList())
     }
 
-    private fun reemplazar(id: String, clave: String, lista: List<Muestra>) {
+    private fun escribirMuestras(id: String, clave: String, lista: List<Muestra>) {
         val f = archivo(id, clave)
-        if (lista.isEmpty()) {
-            f.delete()
-        } else {
-            f.parentFile?.mkdirs()
-            guardarTexto(f, JSONObject().put("clave", clave).put("muestras", JSONArray().also { a -> lista.forEach { m -> a.put(m.aJson()) } }).toString())
-        }
+        f.parentFile?.mkdirs()
+        guardarTexto(f, JSONObject().put("clave", clave).put("muestras", JSONArray().also { a -> lista.forEach { m -> a.put(m.aJson()) } }).toString())
+    }
+
+    private fun reemplazar(id: String, clave: String, lista: List<Muestra>) {
+        if (lista.isEmpty()) archivo(id, clave).delete() else escribirMuestras(id, clave, lista)
         val p = buscar(id) ?: return
         val conteos = p.conteos.toMutableMap().apply { if (lista.isEmpty()) remove(clave) else put(clave, lista.size) }
         escribir(p.copy(conteos = conteos, modificado = System.currentTimeMillis()))
@@ -143,7 +184,7 @@ internal class Tipografias(private val raiz: File) {
             File(c, "perfil.json"),
             JSONObject().put("version", 1).put("id", p.id).put("nombre", p.nombre).put("estilo", p.estilo)
                 .put("creado", p.creado).put("modificado", p.modificado)
-                .put("config", JSONObject().put("conectada", p.conectada).put("respaldo", p.respaldo))
+                .put("config", JSONObject().put("conectada", p.conectada).put("respaldo", p.respaldo).put("variantes", p.variantes))
                 .put("conteos", JSONObject(p.conteos)).toString()
         )
     }
@@ -154,7 +195,8 @@ internal class Tipografias(private val raiz: File) {
         val n = o.optJSONObject("conteos") ?: contar(c)
         Perfil(
             id = c.name, nombre = o.optString("nombre"), estilo = o.optString("estilo", Perfil.MOLDE), creado = o.optLong("creado"),
-            modificado = o.optLong("modificado"), conectada = conf.optBoolean("conectada", true), respaldo = conf.optString("respaldo", "Ian"),
+            modificado = o.optLong("modificado"), conectada = conf.optBoolean("conectada", true), respaldo = conf.optString("respaldo"),
+            variantes = conf.optInt("variantes", 5).coerceIn(3, 10),
             conteos = n.keys().asSequence().associateWith { n.getInt(it) }, ruta = c.absolutePath
         )
     }.getOrNull()
@@ -173,7 +215,7 @@ internal class Tipografias(private val raiz: File) {
 
     private fun nombreLibre(nombre: String): String {
         val base = nombre.trim().ifEmpty { "Mi letra" }
-        val usados = _todas.value.map { it.nombre.lowercase() }.toSet() + setOf("ian", "jorge")
+        val usados = _todas.value.map { it.nombre.lowercase() }.toSet() + INCLUIDAS.values.map { it.lowercase() }
         if (base.lowercase() !in usados) return base
         return generateSequence(2) { it + 1 }.map { "$base $it" }.first { it.lowercase() !in usados }
     }
@@ -187,6 +229,11 @@ internal class Tipografias(private val raiz: File) {
 
     companion object {
         const val SIMBOLOS = "simbolos"
+        const val PROPIA = "propia:"
+        const val MODELO = "modelo:"
+        /** Las dos que vienen con la app, por el nombre de su carpeta. Los documentos ya hechos las recuerdan por él: aquí solo cambia cómo se llaman en pantalla. */
+        val INCLUIDAS = mapOf("Ian" to "Compacta", "Jorge" to "Amplia")
+        fun nombreIncluida(id: String) = INCLUIDAS[id] ?: id
     }
 }
 

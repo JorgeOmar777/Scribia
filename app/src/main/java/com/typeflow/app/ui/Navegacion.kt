@@ -11,7 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 internal enum class Pantalla {
     Inicio, Trabajos, Crear, MiLetra, Ajustes,
     CrearTexto, CrearCalculo, Escritura, Documento, Editor, Escanear, Escaneos, VerEscaneo,
-    Tipografias, NuevaTipografia, Perfil, PracticarLetras, PracticarMate, Captura, FormatoRespuesta,
+    Tipografias, NuevaTipografia, Perfil, LetrasDeFoto, Comparar, PracticarLetras, PracticarMate, Captura, FormatoRespuesta,
     Fondos, FondoDigital, FondoFoto, Notas, Nota, Audio, Papelera, Licencias;
 
     companion object {

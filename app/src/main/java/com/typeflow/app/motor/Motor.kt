@@ -45,6 +45,8 @@ internal object Motor {
 
     suspend fun <T> usar(bloque: (PyObject) -> T): T = withContext(hilo) { bloque(api()) }
 
+    suspend fun texto(funcion: String, vararg args: Any?): String = usar { it.callAttr(funcion, *args).toString() }
+    suspend fun llamar(funcion: String, vararg args: Any?) = usar { it.callAttr(funcion, *args); Unit }
     suspend fun json(funcion: String, vararg args: Any?): JSONObject = usar { JSONObject(it.callAttr(funcion, *args).toString()) }
 
     suspend fun bytes(funcion: String, vararg args: Any?): ByteArray = usar { it.callAttr(funcion, *args).toJava(ByteArray::class.java) }

@@ -2,6 +2,9 @@ package com.typeflow.app.pantallas
 
 import com.typeflow.app.datos.Perfil
 
+/** Cómo va un signo: con todas sus variantes, con algunas o sin ninguna. */
+internal enum class Avance { Completo, Incompleto, Pendiente }
+
 /** Algo que se practica: una letra, un signo, una unión, una palabra o una frase. */
 internal data class Ejercicio(
     /** Nombre del archivo donde quedan sus muestras. */
@@ -13,7 +16,7 @@ internal data class Ejercicio(
     val posiciones: List<String>,
     /** molde, cursiva, mate, o texto si la guía se arma con varias letras cursivas. */
     val guia: String,
-    /** Cuenta para el avance de la tipografía. Los números y signos ayudan, pero no son obligatorios. */
+    /** Sin él la tipografía no está completa. Los demás ayudan, pero se pueden armar o completar con otra letra. */
     val obligatorio: Boolean = true
 ) {
     val muestras get() = posiciones.size
@@ -27,11 +30,14 @@ internal data class GrupoPractica(val id: String, val nombre: String, val ejerci
 /** Qué se practica en cada estilo y cuánto falta. */
 internal object Practica {
     const val POR_SIGNO = 5
+    const val MINIMO = 3
+    const val MAXIMO = 10
     private const val LETRAS = "abcdefghijklmnopqrstuvwxyz"
     private val SIN_POSICION = List(POR_SIGNO) { "" }
-    /** Una muestra suelta, una al empezar palabra, dos en medio y una al terminar. */
-    private val EN_PALABRA = listOf("aislada", "inicial", "media", "media", "final")
-    private val AL_EMPEZAR = listOf("aislada", "aislada", "inicial", "inicial", "inicial")
+    // El orden es siempre el mismo: al pedir más o menos variantes, cada muestra conserva su lugar en la palabra.
+    /** Una muestra suelta, una al empezar palabra, dos en medio, una al terminar y luego se repite. */
+    private val EN_PALABRA = listOf("aislada", "inicial", "media", "media", "final", "media", "inicial", "final", "media", "aislada")
+    private val AL_EMPEZAR = listOf("aislada", "aislada", "inicial", "inicial", "inicial", "aislada", "inicial", "inicial", "aislada", "inicial")
 
     /** Parejas frecuentes en español que además cubren todos los tipos de enlace (bajo, medio y alto). */
     val UNIONES = listOf(
@@ -41,45 +47,60 @@ internal object Practica {
     val PALABRAS = listOf("hola", "gracias", "mañana", "tarea", "ejemplo", "familia", "trabajo", "pregunta")
     val FRASES = listOf("cómo estás", "buenos días", "mi nombre es", "TypeFlow es mi aplicación", "el zorro veloz", "quiero escribir bien")
 
-    private fun letra(ch: Char, estilo: String): Ejercicio {
+    private fun letra(ch: Char, estilo: String, n: Int): Ejercicio {
         val mayuscula = ch.isUpperCase()
-        val pos = if (estilo != Perfil.CURSIVA) SIN_POSICION else if (mayuscula) AL_EMPEZAR else EN_PALABRA
+        val pos = if (estilo != Perfil.CURSIVA) List(n) { "" } else (if (mayuscula) AL_EMPEZAR else EN_PALABRA).take(n)
         return Ejercicio((if (mayuscula) "upper_" else "lower_") + ch, ch.toString(), if (mayuscula) "mayúscula" else "minúscula", pos, estilo)
     }
 
-    private fun extra(ch: String, clave: String, nombre: String) = Ejercicio(clave, ch, nombre, SIN_POSICION, Perfil.MOLDE, obligatorio = false)
+    private fun signo(ch: String, clave: String, nombre: String, n: Int, hace: Boolean = false) = Ejercicio(clave, ch, nombre, List(n) { "" }, Perfil.MOLDE, obligatorio = hace)
 
     private fun nombreArchivo(t: String) = t.replace(' ', '_')
 
-    private val numeros = GrupoPractica("numeros", "Números", (0..9).map { extra(it.toString(), "digit_$it", "número") })
-    private val acentos = GrupoPractica(
-        "acentos", "Acento y tilde", listOf(extra("´", "acute", "acento de á, é, í, ó, ú"), extra("~", "tilde", "tilde de la ñ")),
-        "Se ponen encima de tus propias letras: con ellos salen á, é, í, ó, ú y ñ."
-    )
-    private val signos = GrupoPractica(
-        "signos", "Signos", listOf(
-            extra(".", "period", "punto"), extra(",", "comma", "coma"), extra(":", "colon", "dos puntos"), extra(";", "semicolon", "punto y coma"),
-            extra("¿", "iquestion", "abre pregunta"), extra("?", "question", "cierra pregunta"), extra("¡", "iexclam", "abre admiración"),
-            extra("!", "exclam", "cierra admiración"), extra("(", "lparen", "abre paréntesis"), extra(")", "rparen", "cierra paréntesis"),
-            extra("\"", "quote", "comillas"), extra("'", "apostrophe", "apóstrofo"), extra("-", "minus", "guion"), extra("/", "slash", "diagonal"),
-            extra("+", "plus", "más"), extra("=", "equals", "igual"), extra("%", "percent", "porcentaje"), extra("*", "asterisk", "asterisco")
+    /** Números y signos, iguales en molde y en cursiva. */
+    private fun comunes(n: Int) = listOf(
+        GrupoPractica("numeros", "Números", (0..9).map { signo(it.toString(), "digit_$it", "número", n, true) }),
+        GrupoPractica(
+            "acentos", "Acento y tilde", listOf(signo("´", "acute", "acento de á, é, í, ó, ú", n, true), signo("~", "tilde", "tilde de la ñ", n, true)),
+            "Se ponen encima de tus propias letras: con ellos salen á, é, í, ó, ú y ñ."
+        ),
+        GrupoPractica(
+            "signos", "Puntuación", listOf(
+                signo(".", "period", "punto", n, true), signo(",", "comma", "coma", n, true), signo(":", "colon", "dos puntos", n, true), signo(";", "semicolon", "punto y coma", n, true),
+                signo("¿", "iquestion", "abre pregunta", n, true), signo("?", "question", "cierra pregunta", n, true), signo("¡", "iexclam", "abre admiración", n, true),
+                signo("!", "exclam", "cierra admiración", n, true)
+            )
+        ),
+        GrupoPractica(
+            "otros", "Otros signos", listOf(
+                signo("(", "lparen", "abre paréntesis", n), signo(")", "rparen", "cierra paréntesis", n), signo("\"", "quote", "comillas", n), signo("'", "apostrophe", "apóstrofo", n),
+                signo("-", "minus", "guion", n), signo("_", "underscore", "guion bajo", n), signo("/", "slash", "diagonal", n), signo("+", "plus", "más", n), signo("=", "equals", "igual", n),
+                signo("%", "percent", "porcentaje", n), signo("*", "asterisk", "asterisco", n), signo("@", "at", "arroba", n), signo("$", "dollar", "pesos", n), signo("€", "euro", "euro", n),
+                signo("&", "ampersand", "et", n), signo("#", "hash", "número", n), signo("°", "degree", "grados", n)
+            ), "Son opcionales: los que falten salen con la letra que elijas para completar."
+        ),
+        GrupoPractica(
+            "acentuadas", "Letras con acento", listOf(
+                signo("ñ", "virgulilla_n", "minúscula", n), signo("á", "acento_a", "minúscula", n), signo("é", "acento_e", "minúscula", n), signo("í", "acento_i", "minúscula", n),
+                signo("ó", "acento_o", "minúscula", n), signo("ú", "acento_u", "minúscula", n), signo("ü", "dieresis_u", "minúscula", n), signo("Ñ", "virgulilla_may_n", "mayúscula", n),
+                signo("Á", "acento_may_a", "mayúscula", n), signo("É", "acento_may_e", "mayúscula", n), signo("Í", "acento_may_i", "mayúscula", n), signo("Ó", "acento_may_o", "mayúscula", n),
+                signo("Ú", "acento_may_u", "mayúscula", n), signo("Ü", "dieresis_may_u", "mayúscula", n)
+            ), "También opcionales: sin ellas se arman con tu letra y tu acento."
         )
     )
 
-    private val molde = listOf(
-        GrupoPractica("minusculas", "Minúsculas", LETRAS.map { letra(it, Perfil.MOLDE) }),
-        GrupoPractica("mayusculas", "Mayúsculas", LETRAS.uppercase().map { letra(it, Perfil.MOLDE) }),
-        acentos, numeros, signos
-    )
+    private fun molde(n: Int) = listOf(
+        GrupoPractica("minusculas", "Minúsculas", LETRAS.map { letra(it, Perfil.MOLDE, n) }),
+        GrupoPractica("mayusculas", "Mayúsculas", LETRAS.uppercase().map { letra(it, Perfil.MOLDE, n) })
+    ) + comunes(n)
 
-    private val cursiva = listOf(
-        GrupoPractica("minusculas", "Minúsculas", LETRAS.map { letra(it, Perfil.CURSIVA) }, "Cada letra se practica suelta, al empezar, en medio y al terminar una palabra."),
-        GrupoPractica("mayusculas", "Mayúsculas", LETRAS.uppercase().map { letra(it, Perfil.CURSIVA) }),
+    private fun cursiva(n: Int) = listOf(
+        GrupoPractica("minusculas", "Minúsculas", LETRAS.map { letra(it, Perfil.CURSIVA, n) }, "Cada letra se practica suelta, al empezar, en medio y al terminar una palabra."),
+        GrupoPractica("mayusculas", "Mayúsculas", LETRAS.uppercase().map { letra(it, Perfil.CURSIVA, n) }),
         GrupoPractica("uniones", "Uniones", UNIONES.map { Ejercicio("union_$it", it, "unión", listOf("", ""), Ejercicio.TEXTO) }, "Dos letras sin levantar la mano. De aquí sale tu forma de enlazarlas."),
         GrupoPractica("palabras", "Palabras", PALABRAS.map { Ejercicio("palabra_" + nombreArchivo(it), it, "palabra", listOf("", ""), Ejercicio.TEXTO) }),
-        GrupoPractica("frases", "Frases", FRASES.map { Ejercicio("frase_" + nombreArchivo(it), it, "frase", listOf("", ""), Ejercicio.TEXTO) }, "Enseñan la distancia entre palabras y afinan las uniones."),
-        acentos, numeros, signos
-    )
+        GrupoPractica("frases", "Frases", FRASES.map { Ejercicio("frase_" + nombreArchivo(it), it, "frase", listOf("", ""), Ejercicio.TEXTO) }, "Enseñan la distancia entre palabras y afinan las uniones.")
+    ) + comunes(n)
 
     private fun simbolo(ch: String, clave: String, nombre: String) = Ejercicio(clave, ch, nombre, SIN_POSICION, Perfil.MATE)
 
@@ -134,28 +155,39 @@ internal object Practica {
         return if (clave.startsWith("u") && clave != "upsilon") "$es mayúscula" else es
     }
 
-    fun grupos(estilo: String): List<GrupoPractica> = when (estilo) {
-        Perfil.CURSIVA -> cursiva
-        Perfil.MATE -> mate
-        else -> molde
+    private val hechos = HashMap<Pair<String, Int>, List<GrupoPractica>>()
+
+    /** Todo lo que se dibuja en un estilo cuando cada signo lleva [variantes] versiones. */
+    fun grupos(estilo: String, variantes: Int = POR_SIGNO): List<GrupoPractica> = synchronized(hechos) {
+        hechos.getOrPut(estilo to variantes) { val n = variantes.coerceIn(MINIMO, MAXIMO); when (estilo) { Perfil.CURSIVA -> cursiva(n); Perfil.MATE -> mate; else -> molde(n) } }
     }
+    fun grupos(p: Perfil) = grupos(p.estilo, p.variantes)
 
-    fun ejercicio(estilo: String, clave: String): Ejercicio? = grupos(estilo).firstNotNullOfOrNull { g -> g.ejercicios.firstOrNull { it.clave == clave } }
+    fun ejercicio(estilo: String, clave: String, variantes: Int = POR_SIGNO): Ejercicio? = grupos(estilo, variantes).firstNotNullOfOrNull { g -> g.ejercicios.firstOrNull { it.clave == clave } }
+    fun ejercicio(p: Perfil, clave: String) = ejercicio(p.estilo, clave, p.variantes)
+    /** Dónde se guarda un signo suelto: «R» → upper_R. */
+    fun claveDe(signo: String): String? = grupos(Perfil.MOLDE).firstNotNullOfOrNull { g -> g.ejercicios.firstOrNull { it.signo == signo }?.clave }
 
-    /** Muestras hechas y muestras que pide el estilo. En molde el total es 26 x 2 x 5 = 260. */
+    /** Muestras hechas y muestras que hacen falta para que la tipografía esté completa. */
     fun avance(p: Perfil): Pair<Int, Int> {
-        val lista = grupos(p.estilo).flatMap { it.ejercicios }.filter { it.obligatorio }
+        val lista = necesarios(p)
         return lista.sumOf { minOf(p.conteos[it.clave] ?: 0, it.muestras) } to lista.sumOf { it.muestras }
     }
+    fun necesarios(p: Perfil) = grupos(p).flatMap { it.ejercicios }.filter { it.obligatorio }
 
     fun completo(p: Perfil, e: Ejercicio) = (p.conteos[e.clave] ?: 0) >= e.muestras
+    fun estado(p: Perfil, e: Ejercicio): Avance { val n = p.conteos[e.clave] ?: 0; return if (n >= e.muestras) Avance.Completo else if (n > 0) Avance.Incompleto else Avance.Pendiente }
+    /** Solo está terminada cuando no le falta ninguna variante de ningún signo necesario. */
+    fun terminada(p: Perfil) = necesarios(p).all { completo(p, it) }
+    /** Los signos necesarios a los que les faltan muestras, con cuántas les faltan. */
+    fun faltan(p: Perfil): List<Pair<Ejercicio, Int>> = necesarios(p).mapNotNull { e -> (e.muestras - (p.conteos[e.clave] ?: 0)).takeIf { it > 0 }?.let { e to it } }
 
     /**
      * Qué sigue después de [desde]: el próximo ejercicio incompleto, dando la vuelta si hace falta.
-     * Primero lo obligatorio; los extras solo cuando ya se está practicando uno de ellos.
+     * Primero lo necesario; los opcionales solo cuando ya se está practicando uno de ellos.
      */
     fun siguiente(p: Perfil, desde: String? = null): Ejercicio? {
-        val todos = grupos(p.estilo).flatMap { it.ejercicios }
+        val todos = grupos(p).flatMap { it.ejercicios }
         val i = todos.indexOfFirst { it.clave == desde }
         val lista = if (i >= 0 && !todos[i].obligatorio) todos else todos.filter { it.obligatorio }
         val k = lista.indexOfFirst { it.clave == desde }
@@ -163,8 +195,8 @@ internal object Practica {
     }
 
     /** Vecino en el orden de práctica, esté o no completo. */
-    fun vecino(estilo: String, clave: String, paso: Int): Ejercicio? {
-        val todos = grupos(estilo).flatMap { it.ejercicios }
+    fun vecino(p: Perfil, clave: String, paso: Int): Ejercicio? {
+        val todos = grupos(p).flatMap { it.ejercicios }
         return todos.getOrNull(todos.indexOfFirst { it.clave == clave } + paso)
     }
 

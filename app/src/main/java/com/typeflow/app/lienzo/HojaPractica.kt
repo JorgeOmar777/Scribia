@@ -24,6 +24,11 @@ internal class HojaPractica(val xh: Float, val filas: List<Fila>) {
         return filas.minBy { if (x < it.desde) it.desde - x else if (x > it.hasta) x - it.hasta else 0f }.pauta.aLienzo(t)
     }
 
+    /** La misma hoja más cerca o más lejos: [k] veces más grande alrededor del centro (cx, cy) y corrida (dx, dy). */
+    fun acercada(k: Float, cx: Float, cy: Float, dx: Float, dy: Float): HojaPractica = if (k == 1f && dx == 0f && dy == 0f) this else HojaPractica(
+        xh * k, filas.map { Fila(Pauta(cx + (it.pauta.x0 - cx) * k + dx, cy + (it.pauta.base - cy) * k + dy, xh * k), it.desde, it.hasta) }
+    )
+
     private fun medio(t: Trazo, eje: Int): Float {
         var a = Float.MAX_VALUE; var b = -Float.MAX_VALUE
         for (i in 0 until t.n) { val v = t.datos[i * 4 + eje]; if (v < a) a = v; if (v > b) b = v }

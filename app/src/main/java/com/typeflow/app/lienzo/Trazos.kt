@@ -76,10 +76,12 @@ internal data class Muestra(
     val pos: String = "",
     val texto: String = "",
     val lapiz: Boolean = false,
-    val hecha: Long = 0L
+    val hecha: Long = 0L,
+    /** Salió de una fotografía: en lugar de la presión, sus puntos traen el grosor de la tinta (1 = el habitual de esa pluma). */
+    val foto: Boolean = false
 ) {
     fun aJson(): JSONObject = JSONObject()
-        .put("id", id).put("pos", pos).put("texto", texto).put("lapiz", lapiz).put("hecha", hecha)
+        .put("id", id).put("pos", pos).put("texto", texto).put("lapiz", lapiz).put("hecha", hecha).apply { if (foto) put("foto", true) }
         .put("trazos", JSONArray().also { a -> trazos.forEach { t -> a.put(t.aJson()) } })
         .put("medidas", Medidas.de(trazos).aJson())
 
@@ -88,7 +90,7 @@ internal data class Muestra(
             val a = o.optJSONArray("trazos") ?: JSONArray()
             return Muestra(
                 id = o.optString("id"), trazos = (0 until a.length()).map { Trazo.deJson(a.getJSONArray(it)) },
-                pos = o.optString("pos"), texto = o.optString("texto"), lapiz = o.optBoolean("lapiz"), hecha = o.optLong("hecha")
+                pos = o.optString("pos"), texto = o.optString("texto"), lapiz = o.optBoolean("lapiz"), hecha = o.optLong("hecha"), foto = o.optBoolean("foto")
             )
         }
     }

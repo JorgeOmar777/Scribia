@@ -35,11 +35,13 @@ class Letra:
 
 @dataclass
 class Palabra:
-    texto: str
+    texto: str                   # vacío: un espacio de más, o el lugar donde el cursor espera la primera letra
     letras: list = field(default_factory=list)
+    sem: int = 0                 # con qué semilla se formó; al seguir escribiéndola, lo que ya estaba queda igual
+    tip: str | None = None       # con qué otra tipografía del documento se escribió (None = la del documento)
 
     def copia(self):
-        return Palabra(self.texto, [x.copia() for x in self.letras])
+        return Palabra(self.texto, [x.copia() for x in self.letras], self.sem, self.tip)
 
 
 @dataclass
@@ -52,10 +54,11 @@ class Renglon:
     clase: str = "texto"         # texto | calculo | libre
     dx: float = 0.0              # cuánto lo movió la persona (para «Restablecer»)
     dy: float = 0.0
+    sigue: bool | None = None    # continúa el párrafo del renglón de arriba. None: documento de antes, se deduce
 
     def copia(self):
         return Renglon(self.texto, [p.copia() for p in self.palabras], self.base, self.x, self.cuerpo,
-                       self.clase, self.dx, self.dy)
+                       self.clase, self.dx, self.dy, self.sigue)
 
     def letras(self):
         return [x for p in self.palabras for x in p.letras]
@@ -135,9 +138,17 @@ def guardar_escena(escena: Escena, ruta) -> None:
                     if x.esc != 1.0:
                         d["e"] = round(x.esc, 4)
                     ll.append(d)
-                pp.append({"t": p.texto, "l": ll})
-            rr.append({"t": r.texto, "b": round(r.base, 2), "x": round(r.x, 2), "z": round(r.cuerpo, 4), "k": r.clase,
-                       "dx": round(r.dx, 2), "dy": round(r.dy, 2), "p": pp})
+                e = {"t": p.texto, "l": ll}
+                if p.sem:
+                    e["s"] = int(p.sem)
+                if p.tip:
+                    e["f"] = p.tip
+                pp.append(e)
+            e = {"t": r.texto, "b": round(r.base, 2), "x": round(r.x, 2), "z": round(r.cuerpo, 4), "k": r.clase,
+                 "dx": round(r.dx, 2), "dy": round(r.dy, 2), "p": pp}
+            if r.sigue is not None:
+                e["g"] = bool(r.sigue)
+            rr.append(e)
         paginas.append({"semilla": int(pag.semilla), "renglones": rr})
     meta = {"version": VERSION, "ancho": escena.ancho, "alto": escena.alto, "fondo": escena.fondo, "tinta": escena.tinta,
             "semilla": int(escena.semilla), "modo": escena.modo, "config": escena.config, "paginas": paginas}
@@ -169,8 +180,8 @@ def cargar_escena(ruta) -> Escena:
                     ts = [a[cortes[j]:cortes[j + 1]].copy() for j in range(i, i + d["n"])]
                     i += d["n"]
                     letras.append(Letra(d["c"], ts, d["s"], d.get("t"), d.get("k", "letra"), d.get("e", 1.0)))
-                palabras.append(Palabra(pp["t"], letras))
-            renglones.append(Renglon(rm["t"], palabras, rm["b"], rm["x"], rm["z"], rm["k"], rm["dx"], rm["dy"]))
+                palabras.append(Palabra(pp["t"], letras, pp.get("s", 0), pp.get("f")))
+            renglones.append(Renglon(rm["t"], palabras, rm["b"], rm["x"], rm["z"], rm["k"], rm["dx"], rm["dy"], rm.get("g")))
         paginas.append(Pagina(renglones, pm["semilla"]))
     return Escena(meta["ancho"], meta["alto"], meta["fondo"], meta["tinta"], meta["semilla"], meta["modo"],
                   meta.get("config", {}), paginas)

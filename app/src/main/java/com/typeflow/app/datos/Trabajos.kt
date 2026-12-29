@@ -16,7 +16,7 @@ internal data class Avisos(val faltan: List<String>, val prestados: List<String>
     /** Frase corta para mostrar, o null si todo salió con la letra elegida. */
     fun resumen(respaldo: String, cursiva: Boolean): String? = buildList {
         if (faltan.isNotEmpty()) add("No se pudo escribir: ${faltan.joinToString(" ")}")
-        if (prestados.isNotEmpty()) add("Con la letra de $respaldo porque no tienen muestra: ${prestados.joinToString(" ")}")
+        if (prestados.isNotEmpty()) add("Con «$respaldo» porque no tienen muestra: ${prestados.joinToString(" ")}")
         if (modelo.isNotEmpty()) add((if (cursiva) "Con la cursiva modelo porque no tienen muestra: " else "Con la forma modelo porque no los has practicado: ") + modelo.joinToString(" "))
         if (truncado) add("El texto es muy largo: se generaron las primeras 40 páginas.")
     }.joinToString("\n").ifEmpty { null }
@@ -165,7 +165,9 @@ internal class Trabajos(
         Unit
     }
 
-    fun nombreTipografia(r: RefTipografia): String = if (r.propia) tipografias.buscar(r.id)?.nombre ?: "Tipografía borrada" else r.id
+    /** Con qué letra se escribió un documento. Los de antes recuerdan a las incluidas por el nombre de su carpeta. */
+    fun letraDe(t: Trabajo): String = runCatching { JSONObject(t.config).getJSONObject("tipografia") }.getOrNull()?.takeIf { it.optString("tipo") == "incluida" }?.let { Tipografias.nombreIncluida(it.optString("nombre")) } ?: t.tipografia
+    fun nombreTipografia(r: RefTipografia): String = if (r.propia) tipografias.buscar(r.id)?.nombre ?: "Tipografía borrada" else Tipografias.nombreIncluida(r.id)
 
     /**
      * Traduce un estilo a la configuración del motor. Con [congelar], copia a la carpeta del documento
@@ -179,7 +181,7 @@ internal class Trabajos(
             check(propia.total > 0) { "«${propia.nombre}» todavía no tiene letras. Practica algunas antes de usarla." }
             val origen = tipografias.carpeta(propia.id)
             val ruta = if (congelar) File(carpeta, "tipografia").also { origen.copyRecursively(it, overwrite = true) } else origen
-            o.put("tipografia", JSONObject().put("tipo", "propia").put("nombre", propia.nombre).put("ruta", ruta.absolutePath).put("respaldo", propia.respaldo))
+            o.put("tipografia", JSONObject().put("tipo", "propia").put("nombre", propia.nombre).put("ruta", ruta.absolutePath).put("respaldo", tipografias.referenciaParaMotor(propia)))
             o.put("conectada", propia.conectada)
         } else {
             o.put("tipografia", JSONObject().put("tipo", "incluida").put("nombre", e.tipografia.id))

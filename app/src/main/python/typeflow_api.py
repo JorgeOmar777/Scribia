@@ -641,3 +641,44 @@ def editor_pagina_nueva() -> str:
         m.tocadas.add(n - 1)
         m.guardada = True                # una hoja nueva es un cambio aunque todavía esté vacía
         return _js(m.estado(n - 1))
+
+
+# ------------------------------------------------------------------ letras de una fotografía
+_LEIDAS: dict = {}
+
+
+def letras_leer(ruta: str, texto: str = "") -> str:
+    """Busca las letras de una foto ya recortada. texto: lo que dice, si la persona lo escribió."""
+    import letras as Le
+    r = Le.Resumen(Le.leer_foto(ruta, texto))
+    k = max(_LEIDAS, default=0) + 1
+    _LEIDAS[k] = r
+    return _js({"foto": k, "ancho": r.ancho, "alto": r.alto, "coincide": round(r.coincide, 2),
+                "signos": [{"c": s.ch, "s": round(s.seguro, 3), "o": "".join(s.otros), "b": list(s.caja), "r": s.renglon} for s in r.signos]})
+
+
+def letras_cuadros(foto: int, lado: int) -> bytes:
+    return _LEIDAS[int(foto)].cuadros(int(lado)).tobytes()
+
+
+def letras_trazos(foto: int, elegidas_json: str) -> str:
+    """elegidas: [[número, signo], ...] -> por cada una, {signo: [trazo plano, ...]}."""
+    r = _LEIDAS[int(foto)]
+    return _js([{c: [[round(float(v), 3) for v in t.ravel()] for t in ts] for c, ts in r.trazos(int(k), ch).items()} for k, ch in json.loads(elegidas_json)])
+
+
+def letras_soltar(foto: int) -> None:
+    _LEIDAS.pop(int(foto), None)
+
+
+# ------------------------------------------------------------------ comparar tipografías
+def revisar_json(tipografia_json: str, pide: int = 0) -> str:
+    """Legibilidad, medidas y signos por corregir de una tipografía."""
+    import revision
+    return _js(revision.revisar(P.abrir(json.loads(tipografia_json)), int(pide)))
+
+
+def variantes_json(tipografia_json: str, signo: str) -> str:
+    """Todas las muestras de un signo: [[trazo plano, ...], ...] en unidades de guía."""
+    import revision
+    return _js([[[round(float(v), 3) for v in t.ravel()] for t in m] for m in revision.variantes(P.abrir(json.loads(tipografia_json)), signo)])
