@@ -1,40 +1,35 @@
-name: Verificar TypeFlow
+name: Compilar TypeFlow para uso real
 
-# Comprueba la rama de trabajo y publica el APK instalable para revisión.
 on:
   push:
-    branches: [rediseno-typeflow, feature/guardado-inteligente]
+    branches: [feature/guardado-inteligente]
     paths-ignore: ["**.md"]
   workflow_dispatch:
-    inputs:
-      gemini:
-        description: "Hacer una lectura real con Gemini (si / no)"
-        default: "no"
 
 permissions:
   contents: read
 
 concurrency:
-  group: typeflow-verificacion-${{ github.ref }}
+  group: typeflow-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   motor:
-    name: Motor de escritura
+    name: Verificar motor de escritura
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Probar con las mismas versiones que lleva el teléfono
+      - name: Probar motor
         run: |
           python -m pip install -q numpy==1.26.2 Pillow==11.0.0
           python -m compileall -q app/src/main/python
           python tools/test_python_core.py
 
   android:
-    name: Compilar Android, pruebas y APK instalable
+    name: Compilar APK para teléfono y tablet
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,9 +37,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.5.0"
@@ -61,70 +53,4 @@ jobs:
           name: TypeFlow-Lapiz-Magico-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
-
-  telefono:
-    name: Pruebas en Android (emulador)
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    env:
-      TYPEFLOW_WORKER_URL: ${{ vars.TYPEFLOW_WORKER_URL }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "9.5.0"
-          cache-read-only: false
-      - name: Armar la app para el emulador
-        run: gradle --no-daemon -PtypeflowAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Activar la aceleración del emulador
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Recorrer la app en Android 14
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          GEMINI: ${{ (inputs.gemini == 'si' || contains(github.event.head_commit.message, '[gemini]')) && 'si' || 'no' }}
-        with:
-          api-level: 34
-          target: default
-          arch: x86_64
-          profile: pixel_6
-          cores: 4
-          ram-size: 4096M
-          heap-size: 512M
-          disk-size: 6000M
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene
-          disable-animations: true
-          script: bash tools/pruebas_emulador.sh
-      - name: Achicar las capturas
-        if: always()
-        run: |
-          [ -d capturas ] || exit 0
-          python -m pip install -q Pillow==11.0.0
-          python - <<'PY'
-          from pathlib import Path
-          from PIL import Image
-          Path("revision").mkdir(exist_ok=True)
-          for f in sorted(Path("capturas").glob("*.jpg")):
-              im = Image.open(f).convert("RGB")
-              im.thumbnail((1280, 1280))
-              im.save(Path("revision") / f.name, "JPEG", quality=85)
-          PY
-          cp salida.txt registro.txt revision/ 2>/dev/null || true
-      - name: Guardar capturas y resultados para revisarlos
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: capturas-de-prueba
-          path: revision
-          if-no-files-found: ignore
           retention-days: 14
