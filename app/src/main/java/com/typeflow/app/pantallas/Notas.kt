@@ -192,6 +192,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     }
 
     fun trazo(t: Trazo, tinta: String, grosor: Float) {
+        limpiarSeleccion()
         enCamino += t
         val p = pagina
         lanzar {
@@ -205,6 +206,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     }
 
     fun borrar(puntos: FloatArray, radio: Float) {
+        limpiarSeleccion()
         val p = pagina
         lanzar {
             val a = JSONArray().apply { puntos.forEach { put(Math.round(it * 10) / 10.0) } }
@@ -214,6 +216,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     }
 
     fun historial(funcion: String) = lanzar {
+        limpiarSeleccion()
         val o = Motor.json(funcion, pagina)
         val p = o.optInt("pagina", pagina)
         if (p != pagina) mostrar(o.getJSONObject("estado"))
@@ -223,6 +226,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     }
 
     fun texto(x: Float, y: Float, texto: String, calculo: Boolean, tinta: String) = lanzar {
+        limpiarSeleccion()
         val o = Motor.json("editor_insertar", pagina, x, y, texto, calculo, tinta)
         parchar(pagina, o)
         puedeDeshacer = true; puedeRehacer = false
@@ -260,6 +264,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     }
 
     fun hojaNueva() = lanzar {
+        limpiarSeleccion()
         val o = Motor.json("nota_pagina_nueva")
         atrasadas += o.getInt("pagina")
         mostrar(o)
@@ -267,6 +272,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     }
 
     fun quitarHoja() = lanzar {
+        limpiarSeleccion()
         val o = Motor.json("nota_borrar_pagina", pagina)
         hojas.clear()
         atrasadas += 0 until o.getInt("paginas")
@@ -275,6 +281,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     }
 
     fun fondo(f: Fondo) = lanzar {
+        limpiarSeleccion()
         val d = JSONObject(f.datos.toString())
         if (f.esFoto) {
             // la nota guarda su propia copia: borrar el fondo después no la deja sin hoja
