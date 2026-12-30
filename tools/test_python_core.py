@@ -593,6 +593,24 @@ def test_notas_trazos_borrador_y_texto():
     A.editor_cerrar()
 
 
+def test_nota_insertar_normal_crea_un_bloque_editable():
+    r = json.loads(A.nota_crear(str(TMP / "nota_normal"), conf(fondo="rayas")))
+    A.editor_abrir(r["escena"])
+    try:
+        o = json.loads(A.nota_insertar_normal(0, 300, 500, "Hola TypeFlow", 0.62, "tinta:azul", "Roboto"))
+        assert o["zona"], o
+        estado = json.loads(A.editor_estado(0))
+        assert len(estado["renglones"]) == 1, estado["renglones"]
+        renglon = estado["renglones"][0]
+        assert renglon["t"] == "Hola TypeFlow", renglon
+        assert len(renglon["p"]) == 1, renglon["p"]
+        assert renglon["p"][0]["t"] == "Hola TypeFlow", renglon["p"]
+        guardado = json.loads(A.editor_guardar())
+        assert "Hola TypeFlow" in guardado["texto"], guardado["texto"]
+    finally:
+        A.editor_cerrar()
+
+
 # ------------------------------------------------------------------ salida
 def test_exportar_png_y_alta_definicion():
     r = json.loads(A.generar("texto", TEXTO, conf(tipografia=JORGE), str(TMP / "exp")))
