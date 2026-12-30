@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -515,6 +516,7 @@ def editor_guardar() -> str:
         m.tocadas.clear()
         m.guardada = True
         (carpeta / PENDIENTE).unlink(missing_ok=True)
+        (carpeta / "escena.autosave-base.npz").unlink(missing_ok=True)
         texto = "\n".join(r.texto for q in m.escena.paginas for r in q.renglones)
         d = json.loads(_resultado(m.escena, carpeta, rutas))
         return _js(dict(d, texto=texto))
@@ -525,6 +527,9 @@ def editor_guardar_rapido() -> None:
     with _CANDADO:
         m, ruta = _m(), _Sesion.ruta
         if m.tocadas:
+            respaldo = ruta.parent / "escena.autosave-base.npz"
+            if not respaldo.exists() and ruta.is_file():
+                shutil.copy2(ruta, respaldo)
             (ruta.parent / PENDIENTE).touch()
             _guardar_escena(m.escena, ruta)
 
