@@ -750,7 +750,7 @@ def nota_insertar_normal(p, x, y, texto: str, tamano: float, tinta: str = "", fu
         except OSError:
             font = ImageFont.load_default()
         pagina = m.escena.paginas[p]
-        cursor, palabras, cajas = x, [], []
+        cursor, letras = x, []
         linea = str(texto).replace(chr(13), "").replace(chr(10), " ").strip()
         for ch in linea:
             if ch == " ":
@@ -779,9 +779,10 @@ def nota_insertar_normal(p, x, y, texto: str, tamano: float, tinta: str = "", fu
                                 I.normalizar_id(tinta) if tinta else None, "letra")
                 palabras.append(E.Palabra(ch, [letra]))
             cursor += float(font.getlength(ch)) / escala
-        if not palabras:
+        if not letras:
             return _js({"zona": None, "pagina": p, "estado": m.estado(p)})
         m._registrar(p)
+        palabras = [E.Palabra(linea, letras)]
         ren = E.Renglon(linea, palabras, base=y, x=x, cuerpo=1.0, clase="texto")
         indice = next((k for k, q in enumerate(pagina.renglones) if q.base > ren.base), len(pagina.renglones))
         pagina.renglones.insert(indice, ren)
