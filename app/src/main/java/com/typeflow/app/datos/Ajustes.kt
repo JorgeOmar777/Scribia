@@ -134,12 +134,8 @@ internal class Ajustes(context: Context) {
 
     /** Distingue una nota recién creada de una nota existente que se está reabriendo. */
     fun marcarNotaNueva(id: Long) { p.edit().putBoolean("nota_nueva_$id", true).apply() }
-    fun consumirNotaNueva(id: Long): Boolean {
-        val clave = "nota_nueva_$id"
-        val nueva = p.getBoolean(clave, false)
-        if (nueva) p.edit().remove(clave).apply()
-        return nueva
-    }
+    fun esNotaNueva(id: Long): Boolean = p.getBoolean("nota_nueva_$id", false)
+    fun finalizarNotaNueva(id: Long) { p.edit().remove("nota_nueva_$id").apply() }
 
     var practicarGuia: Boolean
         get() = p.getBoolean("guia", true)
