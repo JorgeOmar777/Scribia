@@ -80,5 +80,7 @@ internal object Iconos {
     val Pagina by lazy { icono("pagina", "M6 4 H14.5 L18 7.5 V20 H6 Z", "M14.2 4.2 V7.8 H17.8") }
     val PaginaNueva by lazy { icono("pagina_nueva", "M18 11 V7.5 L14.5 4 H6 V20 H11", "M17 14.4 V21", "M13.7 17.7 H20.3") }
     val Mover by lazy { icono("mover", "M12 4 V20", "M4 12 H20", "M9.6 6.4 L12 4 L14.4 6.4", "M9.6 17.6 L12 20 L14.4 17.6", "M6.4 9.6 L4 12 L6.4 14.4", "M17.6 9.6 L20 12 L17.6 14.4") }
+    val Mano by lazy { icono("mano", "M7.5 12 V6.2 A1.5 1.5 0 0 1 10.5 6.2 V10", "M10.5 9 V4.8 A1.5 1.5 0 0 1 13.5 4.8 V10", "M13.5 9 V6.3 A1.5 1.5 0 0 1 16.5 6.3 V11", "M16.5 10 V8.8 A1.5 1.5 0 0 1 19.5 8.8 V15.5 C19.5 19 17.2 21 13.5 21 H11 C8.8 21 7.7 19.8 6.7 18.1 L4.7 14.8 A1.6 1.6 0 0 1 7.3 13.1 L9 15") }
+    val Teclado by lazy { icono("teclado", "M3.5 6 H20.5 V18 H3.5 Z", "M7 9 H7.1", "M11 9 H11.1", "M15 9 H15.1", "M19 9 H19.1", "M7 12 H7.1", "M11 12 H11.1", "M15 12 H15.1", "M19 12 H19.1", "M8.5 15.2 H15.5") }
     val Precision by lazy { icono("precision", "M12 3.5 V8", "M12 16 V20.5", "M3.5 12 H8", "M16 12 H20.5", "M12 10.4 A1.6 1.6 0 1 0 12 13.6 A1.6 1.6 0 1 0 12 10.4 Z") }
 }
