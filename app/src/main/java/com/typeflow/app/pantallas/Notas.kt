@@ -221,7 +221,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
         tocada(pagina)
     }
 
-    fun irA(p: Int) = lanzar { mostrar(Motor.json("editor_estado", p)) }
+    fun irA(p: Int) = lanzar(modifica = false) { mostrar(Motor.json("editor_estado", p)) }
 
     fun hojaNueva() = lanzar {
         val o = Motor.json("nota_pagina_nueva")
@@ -308,7 +308,10 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
         n.alcance.launch { runCatching { Motor.usar { it.callAttr("editor_cerrar", sesion) } } }
     }
 
-    private fun lanzar(bloque: suspend () -> Unit) { alcance.launch { candado.withLock { seguro(null, bloque) } } }
+    private fun lanzar(modifica: Boolean = true, bloque: suspend () -> Unit) {
+        if (modifica) cambios = true
+        alcance.launch { candado.withLock { seguro(null, bloque) } }
+    }
 
     private suspend fun seguro(alAbrir: String?, bloque: suspend () -> Unit) {
         try { bloque() } catch (e: CancellationException) { throw e } catch (e: Throwable) {
