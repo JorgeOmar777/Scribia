@@ -724,6 +724,19 @@ def nota_mover_seleccion(p, indices_json: str, dx: float, dy: float) -> str:
         return _js({"zona": m.zona(*(origen + destino)), "marco": _nota_marco_seleccion(m, p, indices),
                     "seleccion": indices, "deshacer": True, "rehacer": False})
 
+def nota_configurar_estilo(tipografia_json: str, tamano: float) -> str:
+    """Configura la tipografía y el tamaño usados por el lápiz inteligente al insertar texto."""
+    with _CANDADO:
+        m = _m()
+        tipografia = json.loads(tipografia_json or "{}")
+        if tipografia.get("tipo") not in ("propia", "incluida"):
+            raise ValueError("La tipografía seleccionada no es válida.")
+        m.escena.config["tipografia"] = tipografia
+        m.escena.config["tamano"] = max(0.2, min(2.0, float(tamano)))
+        m._escritor = m._mate = None
+        return _js({"ok": True})
+
+
 def nota_fondo(fondo_json: str) -> str:
     """Cambia la hoja de todo el cuaderno sin tocar lo escrito."""
     with _CANDADO:

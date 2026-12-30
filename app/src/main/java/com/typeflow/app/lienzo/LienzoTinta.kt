@@ -26,7 +26,7 @@ import kotlin.random.Random
  */
 @SuppressLint("ViewConstructor")
 internal class LienzoTinta(context: Context) : VistaHoja(context) {
-    enum class Modo { Escribir, Borrar, Mover, Tocar, Seleccionar }
+    enum class Modo { Escribir, Borrar, Mover, Tocar, Seleccionar, Inteligente }
 
     var modo = Modo.Escribir
         set(v) { field = v; vivo.clear(); invalidate() }
@@ -42,6 +42,9 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
     var movible = false
 
     var alTerminar: (Trazo) -> Unit = {}
+    var alTrazoInteligente: (Trazo) -> Unit = {}
+    private val trazosInteligentes = ArrayList<Trazo>()
+    fun limpiarTrazosInteligentes() { trazosInteligentes.clear(); invalidate() }
     var alBorrar: (FloatArray) -> Unit = {}
     var alTocar: (Float, Float) -> Unit = { _, _ -> }
     /** Marco de los objetos seleccionados, en coordenadas de la hoja. */
@@ -84,7 +87,7 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
     // ------------------------------------------------------------ dibujo
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (trazos.isEmpty() && vivo.isEmpty()) {
+        if (trazos.isEmpty() && trazosInteligentes.isEmpty() && vivo.isEmpty()) {
             dibujarSeleccion(canvas)
             return
         }
@@ -101,6 +104,7 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
         val libre = canvas.save()
         canvas.concat(aPantalla)
         for (t in trazos) dibujar(canvas, t)
+        for (t in trazosInteligentes) dibujar(canvas, t)
         dibujarVivo(canvas)
         canvas.restoreToCount(libre)
         if (grafito) canvas.drawPaint(grano)
@@ -183,7 +187,7 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
                     if (seleccionando) { lazo.clear(); lazo.add(q) }
                     invalidate()
                 } else {
-                val mueve = modo == Modo.Mover || modo == Modo.Tocar || (soloLapiz && !conLapiz)
+                val mueve = modo == Modo.Mover || modo == Modo.Tocar || (soloLapiz && !conLapiz && modo != Modo.Inteligente)
                 if (mueve) {
                     fx = e.x; fy = e.y
                 } else {
@@ -280,7 +284,9 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
         val eraGoma = borrando
         vivo.clear(); anchos.clear(); borrando = false
         invalidate()
-        if (eraGoma) alBorrar(FloatArray(d.size / 2) { i -> d[(i / 2) * 4 + i % 2] }) else alTerminar(Trazo(d))
+        if (eraGoma) alBorrar(FloatArray(d.size / 2) { i -> d[(i / 2) * 4 + i % 2] })
+        else if (modo == Modo.Inteligente) { val t = Trazo(d); trazosInteligentes += t; alTrazoInteligente(t) }
+        else alTerminar(Trazo(d))
     }
 
     companion object {
