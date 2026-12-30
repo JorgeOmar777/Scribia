@@ -1,6 +1,6 @@
 name: Verificar TypeFlow
 
-# Comprueba cada avance de la rama de trabajo antes de pasarlo a main. No publica nada.
+# Comprueba la rama de trabajo y publica el APK instalable para revisión.
 on:
   push:
     branches: [rediseno-typeflow, feature/guardado-inteligente]
@@ -34,7 +34,7 @@ jobs:
           python tools/test_python_core.py
 
   android:
-    name: Compilar Android y pruebas locales
+    name: Compilar Android, pruebas y APK instalable
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,6 +53,15 @@ jobs:
         run: gradle --no-daemon -q :app:compileDebugKotlin
       - name: Pruebas locales
         run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Crear APK instalable para teléfonos y tablets
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Publicar APK TypeFlow con Lápiz inteligente
+        uses: actions/upload-artifact@v4
+        with:
+          name: TypeFlow-Lapiz-Magico-APK
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
   telefono:
     name: Pruebas en Android (emulador)
@@ -83,7 +92,6 @@ jobs:
       - name: Recorrer la app en Android 14
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          # una lectura real solo cuando se pide: a mano, o con [gemini] en el mensaje del commit
           GEMINI: ${{ (inputs.gemini == 'si' || contains(github.event.head_commit.message, '[gemini]')) && 'si' || 'no' }}
         with:
           api-level: 34
