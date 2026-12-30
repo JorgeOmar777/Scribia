@@ -663,7 +663,7 @@ def _nota_marco_seleccion(m, p, indices):
 
 
 def nota_seleccionar(p, puntos_json: str) -> str:
-    """Selecciona objetos de tinta libre encerrados por un lazo; admite seleccionar varios."""
+    """Selecciona trazos y bloques de texto encerrados por un lazo; admite varios objetos."""
     with _CANDADO:
         m, p = _m(), int(p)
         puntos = np.asarray(json.loads(puntos_json or "[]"), np.float64).reshape(-1, 2)
@@ -683,8 +683,6 @@ def nota_seleccionar(p, puntos_json: str) -> str:
             return dentro_
         indices, distancias = [], []
         for i, ren in enumerate(m.renglones(p)):
-            if ren.clase != "libre":
-                continue
             ts = [t for letra in ren.letras() for t in letra.trazos if len(t)]
             if not ts:
                 continue
@@ -705,7 +703,7 @@ def nota_seleccionar(p, puntos_json: str) -> str:
 
 
 def nota_mover_seleccion(p, indices_json: str, dx: float, dy: float) -> str:
-    """Mueve como un solo conjunto los objetos libres seleccionados con el lazo."""
+    """Mueve como un solo conjunto los objetos manuscritos o bloques de texto seleccionados."""
     with _CANDADO:
         m, p = _m(), int(p)
         indices = sorted({int(i) for i in json.loads(indices_json or "[]")
