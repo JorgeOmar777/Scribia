@@ -509,17 +509,19 @@ class RecorridoTest {
         regla.esperar("un trazo borrado") { renglones() == 3 }
         pulsarIcono("Deshacer")
         regla.esperar("regresa el trazo") { renglones() == 4 }
-        pulsarIcono("Poner texto con mi letra")
+        pulsarIcono("Teclado: escribir con mi letra")
         nota.performTouchInput { down(Offset(width * .2f, height * .75f)); up() }
-        regla.onNodeWithTag("insertar").performTextInput("Notas de la junta")
-        pulsarBoton("aceptar")
+        regla.onNodeWithTag("teclado-nota").performTextInput("Notas de la junta")
+        pulsarBoton("teclado-aceptar")
         regla.esperar("texto en la nota") { renglones() == 5 }
         captura("72_nota", 900)
         pulsarIcono("Agregar hoja")
         regla.esperar("segunda hoja") { hay("Hoja 2 de 2") }
-        ir(Pantalla.Inicio)
+        // Salir por el flujo real: confirmar y guardar antes de volver a la lista.
+        regla.runOnUiThread { regla.activity.onBackPressedDispatcher.onBackPressed() }
+        regla.esperar("confirmación de guardado") { hay("¿Guardar los cambios?") }
+        pulsar("Guardar")
         regla.esperar("nota guardada", 60) { runBlocking { nucleo.trabajos.todos.first() }.any { it.tipo == Tipo.NOTA && it.paginas == 2 && it.texto.contains("Notas de la junta") } }
-        ir(Pantalla.Notas)
         captura("73_notas", 900)
     }
 
