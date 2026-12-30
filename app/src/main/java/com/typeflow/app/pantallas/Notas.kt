@@ -145,7 +145,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     private var numero = 0
     private var pausa: Job? = null
     private var cambios = false
-    val hayCambios: Boolean get() = cambios
+    val hayCambios: Boolean get() = cambios || enCamino.isNotEmpty()
     private var ancho = 0
     private var alto = 0
 
@@ -366,7 +366,7 @@ private fun Cuaderno(s: SesionNota) {
     fun solicitarSalida() {
         if (s.hayCambios) confirmarSalida = true
         else {
-            alcance.launch {
+            n.alcance.launch {
                 if (s.esNueva) {
                     n.trabajos.eliminar(s.nota.id)
                     n.ajustes.finalizarNotaNueva(s.nota.id)
