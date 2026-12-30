@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -60,6 +62,7 @@ import com.typeflow.app.datos.Fondo
 import com.typeflow.app.datos.Tipo
 import com.typeflow.app.datos.Trabajo
 import com.typeflow.app.lienzo.LienzoTinta
+import com.typeflow.app.lienzo.ReconocedorTinta
 import com.typeflow.app.lienzo.Trazo
 import com.typeflow.app.motor.Motor
 import com.typeflow.app.motor.Zona
@@ -125,7 +128,7 @@ internal fun PantallaNotas() {
     }
 }
 
-private enum class Util { Lapiz, Goma, Mano, Texto, Seleccionar }
+private enum class Util { Lapiz, Goma, Mano, Texto, Seleccionar, Inteligente }
 
 /** Un cuaderno abierto. Los trazos se ven al instante y el motor los repinta con su material en cuanto puede. */
 private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val alcance: CoroutineScope, private val avisar: (String) -> Unit, val esNueva: Boolean) {
@@ -228,6 +231,17 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     fun texto(x: Float, y: Float, texto: String, calculo: Boolean, tinta: String) = lanzar {
         limpiarSeleccion()
         val o = Motor.json("editor_insertar", pagina, x, y, texto, calculo, tinta)
+        parchar(pagina, o)
+        puedeDeshacer = true; puedeRehacer = false
+        val faltan = o.optJSONArray("faltan").textos()
+        if (faltan.isNotEmpty()) avisar("Tu letra no tiene: ${faltan.joinToString(" ")}")
+        tocada(pagina)
+    }
+
+    fun textoReconocido(x: Float, y: Float, texto: String, tinta: String, tipografiaJson: String, tamano: Float) = lanzar {
+        limpiarSeleccion()
+        Motor.json("nota_configurar_estilo", tipografiaJson, tamano)
+        val o = Motor.json("editor_insertar", pagina, x, y, texto, false, tinta)
         parchar(pagina, o)
         puedeDeshacer = true; puedeRehacer = false
         val faltan = o.optJSONArray("faltan").textos()
@@ -396,6 +410,13 @@ private fun Cuaderno(s: SesionNota) {
     val alcance = rememberCoroutineScope()
     val titulo by remember(s) { n.trabajos.observar(s.nota.id) }.collectAsState(s.nota)
     val tintas by n.tintas.collectAsState()
+    val perfiles by n.tipografias.todas.collectAsState()
+    val contexto = LocalContext.current
+    val reconocedor = remember(contexto) { ReconocedorTinta(contexto) }
+    val trazosInteligentes = remember(s) { mutableStateListOf<Trazo>() }
+    var ajustesInteligente by remember { mutableStateOf(false) }
+    var tipografiaInteligente by remember(s) { mutableStateOf(runCatching { JSONObject(s.nota.config).optJSONObject("tipografia")?.toString() ?: JSONObject().put("tipo", "incluida").put("nombre", "Ian").toString() }.getOrDefault(JSONObject().put("tipo", "incluida").put("nombre", "Ian").toString())) }
+    var tamanoInteligente by remember(s) { mutableFloatStateOf(runCatching { JSONObject(s.nota.config).optDouble("tamano", 0.62).toFloat() }.getOrDefault(0.62f)) }
     var util by rememberSaveable { mutableStateOf(Util.Lapiz) }
     var tinta by rememberSaveable { mutableStateOf(s.nota.tinta) }
     var grosor by rememberSaveable { mutableFloatStateOf(1.2f) }
@@ -409,6 +430,23 @@ private fun Cuaderno(s: SesionNota) {
     var escribirEn by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     var confirmarSalida by remember { mutableStateOf(false) }
     var autoguardado by remember(s.nota.id) { mutableStateOf(n.ajustes.autoGuardadoNota(s.nota.id)) }
+    DisposableEffect(reconocedor) { onDispose { reconocedor.close() } }
+    LaunchedEffect(trazosInteligentes.size, util) {
+        if (util == Util.Inteligente && trazosInteligentes.isNotEmpty()) {
+            delay(1150)
+            val lote = trazosInteligentes.toList()
+            runCatching { withContext(Dispatchers.IO) { reconocedor.reconocer(lote) } }
+                .onSuccess { reconocido ->
+                    if (reconocido.isNotBlank() && lote.size == trazosInteligentes.size) {
+                        val x = lote.first().x(0); val y = lote.first().y(0)
+                        trazosInteligentes.clear()
+                        s.vista?.limpiarTrazosInteligentes()
+                        s.textoReconocido(x, y, reconocido, tinta, tipografiaInteligente, tamanoInteligente)
+                    } else if (reconocido.isBlank()) avisar("No pude reconocerlo todavía. Sigue escribiendo o vuelve a intentarlo.")
+                }
+                .onFailure { avisar(mensajeDe(it, "No se pudo reconocer la escritura. Comprueba tu conexión para descargar el modelo de español la primera vez.")) }
+        }
+    }
     fun solicitarSalida() {
         if (s.hayCambios) confirmarSalida = true
         else {
@@ -472,6 +510,7 @@ private fun Cuaderno(s: SesionNota) {
                         Util.Mano -> LienzoTinta.Modo.Mover
                         Util.Texto -> LienzoTinta.Modo.Tocar
                         Util.Seleccionar -> LienzoTinta.Modo.Seleccionar
+                        Util.Inteligente -> LienzoTinta.Modo.Inteligente
                     }
                     v.marcoSeleccion = s.marcoSeleccion
                     v.alSeleccionar = { puntos -> s.seleccionar(puntos) }
@@ -483,6 +522,7 @@ private fun Cuaderno(s: SesionNota) {
                     v.soloLapiz = soloLapiz
                     v.trazos = enCamino
                     v.alTerminar = { x -> s.trazo(x, tinta, grosor) }
+                    v.alTrazoInteligente = { x -> trazosInteligentes += x }
                     v.alBorrar = { p -> s.borrar(p, 30f) }
                     v.alTocar = { x, y -> escribirEn = x to y }
                     v.alUsarLapiz = {
@@ -524,6 +564,7 @@ private fun Cuaderno(s: SesionNota) {
                 BotonIcono(Iconos.Lapiz, "Escribir", { util = Util.Lapiz }, m, activo = util == Util.Lapiz)
                 BotonIcono(Iconos.Goma, "Borrar trazos", { util = Util.Goma }, m, activo = util == Util.Goma)
                 BotonIcono(Iconos.Teclado, "Teclado: escribir con mi letra", { util = Util.Texto; avisar("Toca la hoja para escribir con el teclado y convertirlo a tu letra") }, m, activo = util == Util.Texto)
+                BotonIcono(Iconos.LapizMagico, "Lápiz inteligente: convertir escritura a texto", { util = Util.Inteligente; ajustesInteligente = true }, m, activo = util == Util.Inteligente)
                 BotonIcono(Iconos.Mano, "Mover la hoja", { util = Util.Mano }, m, activo = util == Util.Mano)
                 BotonIcono(Iconos.Mover, "Seleccionar y mover objetos", { util = Util.Seleccionar }, m, activo = util == Util.Seleccionar)
                 Box(
@@ -535,6 +576,28 @@ private fun Cuaderno(s: SesionNota) {
             }
         }
     }
+    if (ajustesInteligente) AlertDialog(
+        onDismissRequest = { ajustesInteligente = false },
+        containerColor = Tf.c.superficie,
+        title = { Text("Configurar lápiz inteligente", style = Tf.t.titulo, color = Tf.c.texto) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Elige cómo aparecerá el texto reconocido.", style = Tf.t.nota, color = Tf.c.suave)
+                TextButton(onClick = { tipografiaInteligente = JSONObject().put("tipo", "incluida").put("nombre", "Ian").toString() }) { Text("Letra incluida: Ian") }
+                TextButton(onClick = { tipografiaInteligente = JSONObject().put("tipo", "incluida").put("nombre", "Jorge").toString() }) { Text("Letra incluida: Jorge") }
+                perfiles.forEach { perfil ->
+                    TextButton(onClick = { tipografiaInteligente = JSONObject().put("tipo", "propia").put("ruta", perfil.ruta).toString() }) {
+                        Text("Mi tipografía: ${perfil.nombre}")
+                    }
+                }
+                Text("Tamaño de salida: ${(tamanoInteligente * 100).toInt()}%", style = Tf.t.nota, color = Tf.c.texto)
+                Slider(value = tamanoInteligente, onValueChange = { tamanoInteligente = it }, valueRange = 0.25f..1.4f)
+                Text("Escribe una palabra o frase en la hoja. Al hacer una pausa, TypeFlow la reconocerá y la sustituirá por texto.", style = Tf.t.nota, color = Tf.c.suave)
+            }
+        },
+        confirmButton = { TextButton(onClick = { ajustesInteligente = false }) { Text("Listo") } },
+        dismissButton = { TextButton(onClick = { ajustesInteligente = false; util = Util.Lapiz }) { Text("Cancelar") } }
+    )
     escribirEn?.let { (x, y) ->
         DialogoTecladoNota(s.nota.config, tinta, { texto ->
             escribirEn = null
