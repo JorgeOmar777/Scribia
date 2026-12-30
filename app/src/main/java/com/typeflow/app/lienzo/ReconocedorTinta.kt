@@ -19,7 +19,7 @@ import kotlin.coroutines.resumeWithException
  */
 internal class ReconocedorTinta : AutoCloseable {
     private val identifier = checkNotNull(
-        DigitalInkRecognitionModelIdentifier.fromLanguageTag("es-ES")
+        DigitalInkRecognitionModelIdentifier.fromLanguageTag("es-MX")
     ) { "ML Kit no ofrece un modelo de escritura en español en este dispositivo." }
     private val model = DigitalInkRecognitionModel.builder(identifier).build()
     private val manager = RemoteModelManager.getInstance()
