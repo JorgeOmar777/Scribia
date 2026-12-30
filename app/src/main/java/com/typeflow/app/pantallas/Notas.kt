@@ -49,7 +49,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -411,8 +410,7 @@ private fun Cuaderno(s: SesionNota) {
     val titulo by remember(s) { n.trabajos.observar(s.nota.id) }.collectAsState(s.nota)
     val tintas by n.tintas.collectAsState()
     val perfiles by n.tipografias.todas.collectAsState()
-    val contexto = LocalContext.current
-    val reconocedor = remember(contexto) { ReconocedorTinta(contexto) }
+    val reconocedor = remember { ReconocedorTinta() }
     val trazosInteligentes = remember(s) { mutableStateListOf<Trazo>() }
     var ajustesInteligente by remember { mutableStateOf(false) }
     var tipografiaInteligente by remember(s) { mutableStateOf(runCatching { JSONObject(s.nota.config).optJSONObject("tipografia")?.toString() ?: JSONObject().put("tipo", "incluida").put("nombre", "Ian").toString() }.getOrDefault(JSONObject().put("tipo", "incluida").put("nombre", "Ian").toString())) }

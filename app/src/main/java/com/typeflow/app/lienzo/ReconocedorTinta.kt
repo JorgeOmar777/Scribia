@@ -1,6 +1,5 @@
 package com.typeflow.app.lienzo
 
-import android.content.Context
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
@@ -18,7 +17,7 @@ import kotlin.coroutines.resumeWithException
  * Reconocimiento de tinta digital en el dispositivo. El modelo español se descarga una sola vez;
  * los trazos no se envían a TypeFlow Worker ni a Gemini.
  */
-internal class ReconocedorTinta(context: Context) : AutoCloseable {
+internal class ReconocedorTinta : AutoCloseable {
     private val identifier = checkNotNull(
         DigitalInkRecognitionModelIdentifier.fromLanguageTag("es-ES")
     ) { "ML Kit no ofrece un modelo de escritura en español en este dispositivo." }
@@ -32,7 +31,7 @@ internal class ReconocedorTinta(context: Context) : AutoCloseable {
         require(trazos.isNotEmpty()) { "Escribe algo antes de reconocerlo." }
         val descargado = manager.isModelDownloaded(model).esperar()
         if (!descargado) {
-            manager.download(model, DownloadConditions.Builder().build()).esperar()
+            manager.download(model, DownloadConditions.Builder().build()).esperarVacio()
         }
         val tinta = Ink.builder()
         val base = System.currentTimeMillis()
@@ -56,6 +55,15 @@ internal class ReconocedorTinta(context: Context) : AutoCloseable {
     }
 
     override fun close() = recognizer.close()
+
+    private suspend fun Task<Void>.esperarVacio() =
+        suspendCancellableCoroutine<Unit> { continuation ->
+            addOnCompleteListener { task ->
+                if (!continuation.isActive) return@addOnCompleteListener
+                if (task.isSuccessful) continuation.resume(Unit)
+                else continuation.resumeWithException(task.exception ?: IllegalStateException("No se pudo descargar el modelo de escritura."))
+            }
+        }
 
     private suspend fun <T> Task<T>.esperar(): T =
         suspendCancellableCoroutine { continuation ->
