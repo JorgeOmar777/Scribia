@@ -535,10 +535,14 @@ def editor_guardar_rapido() -> None:
 
 
 def editor_descartar() -> str:
-    """Regresa al estado que tenía al abrir y lo vuelve a escribir para revertir cualquier punto de recuperación."""
+    """Revierte cambios y, si existió autoguardado, recupera la escena anterior al primer punto de recuperación."""
     with _CANDADO:
-        m = _m()
-        m.descartar()
+        m, ruta = _m(), _Sesion.ruta
+        respaldo = ruta.parent / "escena.autosave-base.npz"
+        if respaldo.is_file():
+            _Sesion.modelo = Ed.ModeloEdicion(_cargar_escena(respaldo))
+        else:
+            m.descartar()
         return editor_guardar()
 
 
