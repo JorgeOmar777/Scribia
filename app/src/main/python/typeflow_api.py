@@ -777,7 +777,7 @@ def nota_insertar_normal(p, x, y, texto: str, tamano: float, tinta: str = "", fu
             if trazos:
                 letra = E.Letra(ch, trazos, int(np.random.randint(1, 2**31 - 1)),
                                 I.normalizar_id(tinta) if tinta else None, "letra")
-                palabras.append(E.Palabra(ch, [letra]))
+                letras.append(letra)
             cursor += float(font.getlength(ch)) / escala
         if not letras:
             return _js({"zona": None, "pagina": p, "estado": m.estado(p)})
