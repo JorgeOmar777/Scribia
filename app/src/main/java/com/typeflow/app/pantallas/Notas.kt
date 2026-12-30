@@ -277,6 +277,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
             atrasadas.clear()
             hojas.clear()
             if (esNueva) n.trabajos.eliminar(nota.id)
+            else n.trabajos.cambiarFondo(nota.id, nota.fondo)
         }
     }
 
@@ -399,7 +400,7 @@ private fun Cuaderno(s: SesionNota) {
                         soloLapiz = !soloLapiz; n.ajustes.soloLapiz = soloLapiz
                         avisar(if (soloLapiz) "Los dedos solo mueven la hoja" else "Ya puedes escribir con el dedo")
                     },
-                    OpcionMenu(if (autoguardado) "Desactivar autoguardado" else "Activar autoguardado", Iconos.Descargar) {
+                    OpcionMenu(if (autoguardado) "Desactivar autoguardado" else "Activar autoguardado", Iconos.Ajustes) {
                         autoguardado = !autoguardado
                         n.ajustes.elegirAutoGuardadoNota(s.nota.id, autoguardado)
                         avisar(if (autoguardado) "Autoguardado activado: cada 2 minutos" else "Autoguardado desactivado")
