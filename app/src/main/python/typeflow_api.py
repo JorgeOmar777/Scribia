@@ -651,6 +651,81 @@ def nota_borrador(p, puntos_json: str, radio: float) -> str:
         return _js({"zona": m.zona(*cajas), "deshacer": True, "rehacer": False})
 
 
+
+def _nota_marco_seleccion(m, p, indices):
+    cajas = [E.caja_renglon(m.renglones(p)[i]) for i in indices if 0 <= i < len(m.renglones(p))]
+    c = E.unir_cajas(cajas)
+    if c is None:
+        return None
+    q = m.proy.a_imagen([(c[0], c[1]), (c[2], c[3])])
+    return [round(float(q[:, 0].min()), 1), round(float(q[:, 1].min()), 1),
+            round(float(q[:, 0].max()), 1), round(float(q[:, 1].max()), 1)]
+
+
+def nota_seleccionar(p, puntos_json: str) -> str:
+    """Selecciona objetos de tinta libre encerrados por un lazo; admite seleccionar varios."""
+    with _CANDADO:
+        m, p = _m(), int(p)
+        puntos = np.asarray(json.loads(puntos_json or "[]"), np.float64).reshape(-1, 2)
+        if len(puntos):
+            puntos = m.proy.a_hoja(puntos)
+        def dentro(x, y):
+            if len(puntos) < 3:
+                return False
+            dentro_ = False
+            j = len(puntos) - 1
+            for i in range(len(puntos)):
+                xi, yi = puntos[i]
+                xj, yj = puntos[j]
+                if ((yi > y) != (yj > y)) and x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-9) + xi:
+                    dentro_ = not dentro_
+                j = i
+            return dentro_
+        indices, distancias = [], []
+        for i, ren in enumerate(m.renglones(p)):
+            if ren.clase != "libre":
+                continue
+            ts = [t for letra in ren.letras() for t in letra.trazos if len(t)]
+            if not ts:
+                continue
+            pts = np.concatenate([t[:, :2] for t in ts])
+            caja = E.caja_renglon(ren)
+            if len(puntos) >= 3:
+                centro = ((caja[0] + caja[2]) / 2, (caja[1] + caja[3]) / 2)
+                if dentro(*centro) or any(dentro(float(x), float(y)) for x, y in pts[::max(1, len(pts)//80)]):
+                    indices.append(i)
+            elif len(puntos):
+                d = np.hypot(pts[:, 0] - puntos[0, 0], pts[:, 1] - puntos[0, 1])
+                distancias.append((float(d.min()), i))
+        if len(puntos) < 3 and distancias:
+            cerca, indice = min(distancias)
+            if cerca <= 34:
+                indices = [indice]
+        return _js({"seleccion": indices, "marco": _nota_marco_seleccion(m, p, indices)})
+
+
+def nota_mover_seleccion(p, indices_json: str, dx: float, dy: float) -> str:
+    """Mueve como un solo conjunto los objetos libres seleccionados con el lazo."""
+    with _CANDADO:
+        m, p = _m(), int(p)
+        indices = sorted({int(i) for i in json.loads(indices_json or "[]")
+                          if 0 <= int(i) < len(m.renglones(int(p)))})
+        if not indices:
+            return _js({"zona": None, "marco": None})
+        origen = [E.caja_renglon(m.renglones(p)[i]) for i in indices]
+        a = m.proy.a_hoja([(0.0, 0.0), (float(dx), float(dy))])
+        mx, my = float(a[1, 0] - a[0, 0]), float(a[1, 1] - a[0, 1])
+        m._registrar(p, accion="mover_nota", sel=tuple(indices))
+        for i in indices:
+            ren = m.renglones(p)[i]
+            for letra in ren.letras():
+                E.mover_letra(letra, mx, my)
+            ren.x += mx
+            ren.base += my
+        destino = [E.caja_renglon(m.renglones(p)[i]) for i in indices]
+        return _js({"zona": m.zona(*(origen + destino)), "marco": _nota_marco_seleccion(m, p, indices),
+                    "seleccion": indices, "deshacer": True, "rehacer": False})
+
 def nota_fondo(fondo_json: str) -> str:
     """Cambia la hoja de todo el cuaderno sin tocar lo escrito."""
     with _CANDADO:
