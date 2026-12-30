@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -104,7 +106,7 @@ internal fun PantallaNotas() {
         if (creando) return
         creando = true
         alcance.launch {
-            runCatching { n.trabajos.crearNota(estilo) }.onSuccess { nav.ir(Pantalla.Nota, it.id.toString()) }.onFailure { avisar(mensajeDe(it, "No se pudo crear la nota.")) }
+            runCatching { n.trabajos.crearNota(estilo) }.onSuccess { n.ajustes.marcarNotaNueva(it.id); nav.ir(Pantalla.Nota, it.id.toString()) }.onFailure { avisar(mensajeDe(it, "No se pudo crear la nota.")) }
             creando = false
         }
     }
@@ -120,7 +122,7 @@ internal fun PantallaNotas() {
 private enum class Util { Lapiz, Goma, Mano, Texto }
 
 /** Un cuaderno abierto. Los trazos se ven al instante y el motor los repinta con su material en cuanto puede. */
-private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val alcance: CoroutineScope, private val avisar: (String) -> Unit) {
+private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val alcance: CoroutineScope, private val avisar: (String) -> Unit, val esNueva: Boolean) {
     var imagen by mutableStateOf<Bitmap?>(null)
         private set
     var pagina by mutableStateOf(0)
@@ -143,6 +145,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     private var numero = 0
     private var pausa: Job? = null
     private var cambios = false
+    val hayCambios: Boolean get() = cambios
     private var ancho = 0
     private var alto = 0
 
@@ -251,12 +254,30 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
         tocada(pagina)
     }
 
-    /** Cada pausa deja lo escrito en el teléfono; las imágenes de las páginas se rehacen al salir. */
+    /** Marca cambios en esta sesión; no modifica el documento guardado hasta elegir Guardar. */
     private fun tocada(p: Int) {
         cambios = true
         atrasadas += p
+    }
+
+    /** Punto de recuperación opcional. No actualiza la ficha definitiva de Mis trabajos. */
+    suspend fun autoguardar() {
+        candado.withLock {
+            if (cambios) Motor.usar { it.callAttr("editor_guardar_rapido") }
+        }
+    }
+
+    /** Descarta la sesión y restaura exactamente el estado que tenía el cuaderno al abrirse. */
+    suspend fun descartar() {
         pausa?.cancel()
-        pausa = n.alcance.launch { delay(900); runCatching { candado.withLock { Motor.usar { it.callAttr("editor_guardar_rapido") } } } }
+        candado.withLock {
+            val r = Motor.json("editor_descartar")
+            if (r.has("paginas")) n.trabajos.editado(nota.id, r, contar = false)
+            cambios = false
+            atrasadas.clear()
+            hojas.clear()
+            if (esNueva) n.trabajos.eliminar(nota.id)
+        }
     }
 
     suspend fun guardar() {
@@ -280,7 +301,11 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
         }
     }
 
-    fun salir() { val s = numero; n.alcance.launch { runCatching { guardar() }; runCatching { Motor.usar { it.callAttr("editor_cerrar", s) } } } }
+    fun salir() {
+        pausa?.cancel()
+        val sesion = numero
+        n.alcance.launch { runCatching { Motor.usar { it.callAttr("editor_cerrar", sesion) } } }
+    }
 
     private fun lanzar(bloque: suspend () -> Unit) { alcance.launch { candado.withLock { seguro(null, bloque) } } }
 
@@ -306,10 +331,13 @@ internal fun PantallaNota(id: Long) {
     }
     val alcance = alcanceDePantalla(id)
     val avisar = LocalAvisar.current
-    val s = remember(id) { SesionNota(n, t, alcance, avisar) }
+    val esNueva = remember(id) { n.ajustes.consumirNotaNueva(id) }
+    val s = remember(id) { SesionNota(n, t, alcance, avisar, esNueva) }
     LaunchedEffect(s) { alcance.launch { s.abrir() } }
     DisposableEffect(s) { onDispose { s.salir() } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { n.alcance.launch { runCatching { s.guardar() } } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (n.ajustes.autoGuardadoNota(id)) n.alcance.launch { runCatching { s.autoguardar() } }
+    }
     Cuaderno(s)
 }
 
@@ -332,10 +360,27 @@ private fun Cuaderno(s: SesionNota) {
     var eliminar by remember { mutableStateOf(false) }
     var quitar by remember { mutableStateOf(false) }
     var escribirEn by remember { mutableStateOf<Pair<Float, Float>?>(null) }
-    BackHandler(paleta) { paleta = false }
+    var confirmarSalida by remember { mutableStateOf(false) }
+    var autoguardado by remember(s.nota.id) { mutableStateOf(n.ajustes.autoGuardadoNota(s.nota.id)) }
+    fun solicitarSalida() {
+        if (s.hayCambios) confirmarSalida = true
+        else {
+            alcance.launch { if (s.esNueva) n.trabajos.eliminar(s.nota.id) }
+            nav.atras()
+        }
+    }
+    BackHandler { if (paleta) paleta = false else solicitarSalida() }
+    LaunchedEffect(s.nota.id, autoguardado) {
+        if (autoguardado) {
+            while (true) {
+                delay(120_000)
+                runCatching { s.autoguardar() }
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
-        Barra(titulo?.titulo ?: s.nota.titulo, { nav.atras() }, if (s.paginas > 1) "Hoja ${s.pagina + 1} de ${s.paginas}" else null) {
+        Barra(titulo?.titulo ?: s.nota.titulo, { solicitarSalida() }, if (s.paginas > 1) "Hoja ${s.pagina + 1} de ${s.paginas}" else null) {
             BotonIcono(Iconos.Deshacer, "Deshacer", { s.historial("editor_deshacer") }, habilitado = s.puedeDeshacer)
             BotonIcono(Iconos.Rehacer, "Rehacer", { s.historial("editor_rehacer") }, habilitado = s.puedeRehacer)
             Menu(
@@ -348,6 +393,11 @@ private fun Cuaderno(s: SesionNota) {
                     OpcionMenu(if (soloLapiz) "Escribir también con el dedo" else "Escribir solo con lápiz táctil", Iconos.Lapiz) {
                         soloLapiz = !soloLapiz; n.ajustes.soloLapiz = soloLapiz
                         avisar(if (soloLapiz) "Los dedos solo mueven la hoja" else "Ya puedes escribir con el dedo")
+                    },
+                    OpcionMenu(if (autoguardado) "Desactivar autoguardado" else "Activar autoguardado", Iconos.Guardar) {
+                        autoguardado = !autoguardado
+                        n.ajustes.elegirAutoGuardadoNota(s.nota.id, autoguardado)
+                        avisar(if (autoguardado) "Autoguardado activado: cada 2 minutos" else "Autoguardado desactivado")
                     },
                     OpcionMenu("Renombrar", Iconos.Renombrar) { renombrar = true },
                     OpcionMenu("Eliminar nota", Iconos.Eliminar, peligro = true) { eliminar = true }
@@ -423,6 +473,27 @@ private fun Cuaderno(s: SesionNota) {
     if (renombrar) DialogoTexto("Renombrar nota", titulo?.titulo ?: "", "Título", "Renombrar", { v -> renombrar = false; alcance.launch { n.trabajos.renombrar(s.nota.id, v) } }, { renombrar = false })
     if (quitar) DialogoConfirmar(if (s.paginas > 1) "¿Quitar esta hoja?" else "¿Vaciar esta hoja?", if (s.paginas > 1) "Se borra todo lo que tiene y no se puede deshacer." else "Se borra todo lo escrito. Puedes deshacerlo.", if (s.paginas > 1) "Quitar" else "Vaciar", { quitar = false; s.quitarHoja() }, { quitar = false })
     if (eliminar) DialogoConfirmar("¿Eliminar esta nota?", "Se borran sus ${s.paginas} hojas. Lo que hayas exportado se conserva.", "Eliminar", { eliminar = false; nav.atras(); n.alcance.launch { s.eliminar() } }, { eliminar = false })
+    if (confirmarSalida) AlertDialog(
+        onDismissRequest = { },
+        title = { Text("¿Guardar los cambios?") },
+        text = { Text("Has modificado este cuaderno. Puedes guardar los cambios o descartarlos.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmarSalida = false
+                alcance.launch {
+                    runCatching { s.guardar() }.onSuccess { nav.atras() }.onFailure { avisar(mensajeDe(it, "No se pudo guardar el cuaderno.")) }
+                }
+            }) { Text("Guardar") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                confirmarSalida = false
+                alcance.launch {
+                    runCatching { s.descartar() }.onSuccess { nav.atras() }.onFailure { avisar(mensajeDe(it, "No se pudieron descartar los cambios.")) }
+                }
+            }) { Text("Descartar") }
+        }
+    )
 }
 
 /** Medio ancho de cada punta en píxeles de la hoja; el mismo que usa el motor al pintar. */
