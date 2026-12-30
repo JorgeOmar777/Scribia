@@ -331,7 +331,7 @@ internal fun PantallaNota(id: Long) {
     }
     val alcance = alcanceDePantalla(id)
     val avisar = LocalAvisar.current
-    val esNueva = remember(id) { n.ajustes.consumirNotaNueva(id) }
+    val esNueva = remember(id) { n.ajustes.esNotaNueva(id) }
     val s = remember(id) { SesionNota(n, t, alcance, avisar, esNueva) }
     LaunchedEffect(s) { alcance.launch { s.abrir() } }
     DisposableEffect(s) { onDispose { s.salir() } }
@@ -365,7 +365,12 @@ private fun Cuaderno(s: SesionNota) {
     fun solicitarSalida() {
         if (s.hayCambios) confirmarSalida = true
         else {
-            alcance.launch { if (s.esNueva) n.trabajos.eliminar(s.nota.id) }
+            alcance.launch {
+                if (s.esNueva) {
+                    n.trabajos.eliminar(s.nota.id)
+                    n.ajustes.finalizarNotaNueva(s.nota.id)
+                }
+            }
             nav.atras()
         }
     }
@@ -394,7 +399,7 @@ private fun Cuaderno(s: SesionNota) {
                         soloLapiz = !soloLapiz; n.ajustes.soloLapiz = soloLapiz
                         avisar(if (soloLapiz) "Los dedos solo mueven la hoja" else "Ya puedes escribir con el dedo")
                     },
-                    OpcionMenu(if (autoguardado) "Desactivar autoguardado" else "Activar autoguardado", Iconos.Guardar) {
+                    OpcionMenu(if (autoguardado) "Desactivar autoguardado" else "Activar autoguardado", Iconos.Descargar) {
                         autoguardado = !autoguardado
                         n.ajustes.elegirAutoGuardadoNota(s.nota.id, autoguardado)
                         avisar(if (autoguardado) "Autoguardado activado: cada 2 minutos" else "Autoguardado desactivado")
@@ -472,7 +477,7 @@ private fun Cuaderno(s: SesionNota) {
     exportar?.let { t -> PanelExportar(t, s.pagina) { exportar = null } }
     if (renombrar) DialogoTexto("Renombrar nota", titulo?.titulo ?: "", "Título", "Renombrar", { v -> renombrar = false; alcance.launch { n.trabajos.renombrar(s.nota.id, v) } }, { renombrar = false })
     if (quitar) DialogoConfirmar(if (s.paginas > 1) "¿Quitar esta hoja?" else "¿Vaciar esta hoja?", if (s.paginas > 1) "Se borra todo lo que tiene y no se puede deshacer." else "Se borra todo lo escrito. Puedes deshacerlo.", if (s.paginas > 1) "Quitar" else "Vaciar", { quitar = false; s.quitarHoja() }, { quitar = false })
-    if (eliminar) DialogoConfirmar("¿Eliminar esta nota?", "Se borran sus ${s.paginas} hojas. Lo que hayas exportado se conserva.", "Eliminar", { eliminar = false; nav.atras(); n.alcance.launch { s.eliminar() } }, { eliminar = false })
+    if (eliminar) DialogoConfirmar("¿Eliminar esta nota?", "Se borran sus ${s.paginas} hojas. Lo que hayas exportado se conserva.", "Eliminar", { eliminar = false; nav.atras(); n.alcance.launch { s.eliminar(); n.ajustes.finalizarNotaNueva(s.nota.id) } }, { eliminar = false })
     if (confirmarSalida) AlertDialog(
         onDismissRequest = { },
         title = { Text("¿Guardar los cambios?") },
@@ -481,7 +486,7 @@ private fun Cuaderno(s: SesionNota) {
             TextButton(onClick = {
                 confirmarSalida = false
                 alcance.launch {
-                    runCatching { s.guardar() }.onSuccess { nav.atras() }.onFailure { avisar(mensajeDe(it, "No se pudo guardar el cuaderno.")) }
+                    runCatching { s.guardar() }.onSuccess { n.ajustes.finalizarNotaNueva(s.nota.id); nav.atras() }.onFailure { avisar(mensajeDe(it, "No se pudo guardar el cuaderno.")) }
                 }
             }) { Text("Guardar") }
         },
@@ -489,7 +494,7 @@ private fun Cuaderno(s: SesionNota) {
             TextButton(onClick = {
                 confirmarSalida = false
                 alcance.launch {
-                    runCatching { s.descartar() }.onSuccess { nav.atras() }.onFailure { avisar(mensajeDe(it, "No se pudieron descartar los cambios.")) }
+                    runCatching { s.descartar() }.onSuccess { n.ajustes.finalizarNotaNueva(s.nota.id); nav.atras() }.onFailure { avisar(mensajeDe(it, "No se pudieron descartar los cambios.")) }
                 }
             }) { Text("Descartar") }
         }
