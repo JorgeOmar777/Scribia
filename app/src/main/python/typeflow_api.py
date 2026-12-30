@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 import cursiva as C
 import edicion as Ed
@@ -723,6 +723,74 @@ def nota_mover_seleccion(p, indices_json: str, dx: float, dy: float) -> str:
         destino = [E.caja_renglon(m.renglones(p)[i]) for i in indices]
         return _js({"zona": m.zona(*(origen + destino)), "marco": _nota_marco_seleccion(m, p, indices),
                     "seleccion": indices, "deshacer": True, "rehacer": False})
+
+def nota_insertar_normal(p, x, y, texto: str, tamano: float, tinta: str = "", fuente: str = "Roboto") -> str:
+    """Inserta texto digital con una fuente Android normal, convertido a trazos editables."""
+    with _CANDADO:
+        m, p = _m(), int(p)
+        geo = (m.escena.config or {}).get("geometria") or F.geometria(m.escena.fondo)
+        sep, y0 = float(geo["interlineado"]), float(geo["primera"])
+        x, y = (float(v) for v in m.proy.a_hoja([[float(x), float(y)]])[0])
+        if m.escena.fondo.get("tipo") == "foto" or F._tiene_lineas(m.escena.fondo):
+            y = y0 + round((y + 0.18 * sep - y0) / sep) * sep
+        else:
+            y += 0.3 * sep
+
+        # Android incluye Roboto en /system/fonts. El tamaño doble conserva bordes más suaves
+        # al convertir el contorno tipográfico en pequeñas pasadas editables.
+        rutas = {
+            "Roboto": "/system/fonts/Roboto-Regular.ttf",
+            "Roboto Medium": "/system/fonts/Roboto-Medium.ttf",
+        }
+        ruta = rutas.get(fuente, rutas["Roboto"])
+        escala = 2
+        px = max(16, int(sep * max(0.2, min(1.4, float(tamano))) * escala))
+        try:
+            font = ImageFont.truetype(ruta, px)
+        except OSError:
+            font = ImageFont.load_default()
+        pagina = m.escena.paginas[p]
+        cursor, palabras, cajas = x, [], []
+        base_y = y
+        for bloque in [b for b in str(texto).replace("\\r", "").split("\\n") if b.strip()]:
+            for ch in bloque:
+                if ch == " ":
+                    cursor += float(font.getlength(" ")) / escala
+                    continue
+                izquierda, arriba, derecha, abajo = font.getbbox(ch)
+                ancho, alto = max(1, derecha - izquierda), max(1, abajo - arriba)
+                mascara = Image.new("L", (ancho, alto), 0)
+                ImageDraw.Draw(mascara).text((-izquierda, -arriba), ch, font=font, fill=255)
+                pix = np.asarray(mascara)
+                trazos = []
+                for fila in range(0, alto, 1):
+                    activos = np.flatnonzero(pix[fila] >= 96)
+                    if not len(activos):
+                        continue
+                    cortes = np.where(np.diff(activos) > 1)[0] + 1
+                    for grupo in np.split(activos, cortes):
+                        if len(grupo) < 1:
+                            continue
+                        yy = base_y + (arriba + fila) / escala
+                        x0 = cursor + (izquierda + int(grupo[0])) / escala
+                        x1 = cursor + (izquierda + int(grupo[-1]) + 1) / escala
+                        trazos.append(np.array([[x0, yy, 0.72, 1.15], [x1, yy, 0.72, 1.15]], dtype=np.float64))
+                if trazos:
+                    letra = E.Letra(ch, trazos, int(np.random.randint(1, 2**31 - 1)),
+                                    I.normalizar_id(tinta) if tinta else None, "letra")
+                    palabras.append(E.Palabra(ch, [letra]))
+                cursor += float(font.getlength(ch)) / escala
+            base_y += sep
+            cursor = x
+        if not palabras:
+            return _js({"zona": None, "pagina": p, "estado": m.estado(p)})
+        m._registrar(p)
+        ren = E.Renglon(str(texto).strip(), palabras, base=base_y - sep, x=x, cuerpo=1.0, clase="texto")
+        indice = next((k for k, q in enumerate(pagina.renglones) if q.base > ren.base), len(pagina.renglones))
+        pagina.renglones.insert(indice, ren)
+        caja = E.caja_renglon(ren)
+        return _cambio(p, m.zona(caja), nuevo=indice, faltan=[])
+
 
 def nota_configurar_estilo(tipografia_json: str, tamano: float) -> str:
     """Configura la tipografía y el tamaño usados por el lápiz inteligente al insertar texto."""

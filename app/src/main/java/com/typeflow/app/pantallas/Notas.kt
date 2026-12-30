@@ -239,8 +239,13 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
 
     fun textoReconocido(x: Float, y: Float, texto: String, tinta: String, tipografiaJson: String, tamano: Float) = lanzar {
         limpiarSeleccion()
-        Motor.json("nota_configurar_estilo", tipografiaJson, tamano)
-        val o = Motor.json("editor_insertar", pagina, x, y, texto, false, tinta)
+        val seleccion = JSONObject(tipografiaJson)
+        val o = if (seleccion.optString("tipo") == "normal") {
+            Motor.json("nota_insertar_normal", pagina, x, y, texto, tamano, tinta, seleccion.optString("fuente", "Roboto"))
+        } else {
+            Motor.json("nota_configurar_estilo", tipografiaJson, tamano)
+            Motor.json("editor_insertar", pagina, x, y, texto, false, tinta)
+        }
         parchar(pagina, o)
         puedeDeshacer = true; puedeRehacer = false
         val faltan = o.optJSONArray("faltan").textos()
@@ -431,7 +436,7 @@ private fun Cuaderno(s: SesionNota) {
     DisposableEffect(reconocedor) { onDispose { reconocedor.close() } }
     LaunchedEffect(trazosInteligentes.size, util) {
         if (util == Util.Inteligente && trazosInteligentes.isNotEmpty()) {
-            delay(1150)
+            delay(1700)
             val lote = trazosInteligentes.toList()
             runCatching { withContext(Dispatchers.IO) { reconocedor.reconocer(lote) } }
                 .onSuccess { reconocido ->
@@ -581,6 +586,7 @@ private fun Cuaderno(s: SesionNota) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Elige cómo aparecerá el texto reconocido.", style = Tf.t.nota, color = Tf.c.suave)
+                TextButton(onClick = { tipografiaInteligente = JSONObject().put("tipo", "normal").put("fuente", "Roboto").toString() }) { Text("Texto de computadora: Roboto") }
                 TextButton(onClick = { tipografiaInteligente = JSONObject().put("tipo", "incluida").put("nombre", "Ian").toString() }) { Text("Letra incluida: Ian") }
                 TextButton(onClick = { tipografiaInteligente = JSONObject().put("tipo", "incluida").put("nombre", "Jorge").toString() }) { Text("Letra incluida: Jorge") }
                 perfiles.forEach { perfil ->
