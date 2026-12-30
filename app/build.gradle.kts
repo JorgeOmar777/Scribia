@@ -54,6 +54,8 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 chaquopy {
     defaultConfig {
+        // Usar el Python 3.12 instalado explícitamente por el workflow de CI.
+        buildPython("python")
         version = "3.12"
         pip {
             install("numpy==1.26.2")
