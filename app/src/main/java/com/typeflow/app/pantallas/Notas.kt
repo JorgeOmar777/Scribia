@@ -8,6 +8,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,6 +68,7 @@ import com.typeflow.app.ui.Barra
 import com.typeflow.app.ui.BotonIcono
 import com.typeflow.app.ui.BotonLapiz
 import com.typeflow.app.ui.Cargando
+import com.typeflow.app.ui.Campo
 import com.typeflow.app.ui.DialogoConfirmar
 import com.typeflow.app.ui.DialogoTexto
 import com.typeflow.app.ui.Iconos
@@ -522,7 +526,12 @@ private fun Cuaderno(s: SesionNota) {
             }
         }
     }
-    escribirEn?.let { (x, y) -> DialogoInsertar(calculoInicial = false, permiteCalculo = true, { t, calculo -> escribirEn = null; s.texto(x, y, t, calculo, tinta) }, { escribirEn = null }) }
+    escribirEn?.let { (x, y) ->
+        DialogoTecladoNota(s.nota.config, tinta, { texto ->
+            escribirEn = null
+            s.texto(x, y, texto, false, tinta)
+        }, { escribirEn = null })
+    }
     if (hoja) Panel("Cambiar la hoja", { hoja = false }) {
         val fondos by n.fondos.todos.collectAsState()
         SelectorHoja(fondos.firstOrNull { it.nombre == titulo?.fondo }?.id.orEmpty(), { id -> hoja = false; n.fondos.buscar(id)?.let { s.fondo(it) } }, borde = 0)
@@ -551,6 +560,54 @@ private fun Cuaderno(s: SesionNota) {
                 }
             }) { Text("Descartar") }
         }
+    )
+}
+
+
+/** Teclado integrado en Free Notes: muestra la conversión a la tipografía del cuaderno mientras se escribe. */
+@Composable
+private fun DialogoTecladoNota(config: String, tinta: String, onAceptar: (String) -> Unit, onCerrar: () -> Unit) {
+    var valor by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue("")) }
+    val tipografia = remember(config) {
+        runCatching { JSONObject(config).optJSONObject("tipografia")?.toString() ?: "{}" }.getOrDefault("{}")
+    }
+    val vistaPrevia by produceState<Bitmap?>(null, valor.text, tipografia, tinta) {
+        if (valor.text.isBlank()) value = null
+        else {
+            delay(180)
+            value = runCatching { Motor.imagen("muestra_tipografia", tipografia, valor.text, tinta, 1100) }.getOrNull()
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        containerColor = Tf.c.superficie,
+        shape = RoundedCornerShape(18.dp),
+        title = { Text("Teclado con mi letra", style = Tf.t.titulo, color = Tf.c.texto) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Campo(
+                    valor, { valor = it }, "Escribe aquí",
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Tf.c.hundido)
+                        .padding(12.dp).heightIn(max = 150.dp).testTag("teclado-nota")
+                )
+                Text("Vista previa en tu letra", style = Tf.t.nota, color = Tf.c.suave)
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 76.dp, max = 170.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(Color.White).padding(8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (vistaPrevia != null) {
+                        Image(vistaPrevia!!.asImageBitmap(), "Texto convertido a escritura manuscrita", Modifier.fillMaxWidth())
+                    } else {
+                        Text("Lo que escribas aparecerá aquí con tu tipografía.", style = Tf.t.nota, color = Color.DarkGray)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            BotonTexto("Poner en la hoja", { onAceptar(valor.text) }, habilitado = valor.text.isNotBlank(), modifier = Modifier.testTag("teclado-aceptar"))
+        },
+        dismissButton = { BotonTexto("Cancelar", onCerrar) }
     )
 }
 
