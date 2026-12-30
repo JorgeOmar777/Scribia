@@ -3,7 +3,7 @@ name: Verificar TypeFlow
 # Comprueba cada avance de la rama de trabajo antes de pasarlo a main. No publica nada.
 on:
   push:
-    branches: [rediseno-typeflow]
+    branches: [rediseno-typeflow, feature/guardado-inteligente]
     paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
