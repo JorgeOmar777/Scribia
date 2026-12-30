@@ -126,6 +126,21 @@ internal class Ajustes(context: Context) {
     fun borrador(tipo: String): String = p.getString("borrador_$tipo", "")!!
     fun guardarBorrador(tipo: String, texto: String) = p.edit().putString("borrador_$tipo", texto).apply()
 
+    /** Autoguardado independiente para cada cuaderno; desactivado por defecto. */
+    fun autoGuardadoNota(id: Long): Boolean = p.getBoolean("autoguardado_nota_$id", false)
+    fun elegirAutoGuardadoNota(id: Long, activo: Boolean) {
+        p.edit().putBoolean("autoguardado_nota_$id", activo).apply()
+    }
+
+    /** Distingue una nota recién creada de una nota existente que se está reabriendo. */
+    fun marcarNotaNueva(id: Long) { p.edit().putBoolean("nota_nueva_$id", true).apply() }
+    fun consumirNotaNueva(id: Long): Boolean {
+        val clave = "nota_nueva_$id"
+        val nueva = p.getBoolean(clave, false)
+        if (nueva) p.edit().remove(clave).apply()
+        return nueva
+    }
+
     var practicarGuia: Boolean
         get() = p.getBoolean("guia", true)
         set(v) = p.edit().putBoolean("guia", v).apply()
