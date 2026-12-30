@@ -530,11 +530,11 @@ def editor_guardar_rapido() -> None:
 
 
 def editor_descartar() -> str:
-    """Regresa a como estaba al abrir. Si ya se había guardado algo, lo vuelve a escribir en el archivo."""
+    """Regresa al estado que tenía al abrir y lo vuelve a escribir para revertir cualquier punto de recuperación."""
     with _CANDADO:
         m = _m()
         m.descartar()
-        return editor_guardar() if m.guardada else _js({})
+        return editor_guardar()
 
 
 def editor_cerrar(sesion: int = 0) -> None:
