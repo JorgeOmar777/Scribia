@@ -25,7 +25,7 @@ import kotlin.random.Random
  */
 @SuppressLint("ViewConstructor")
 internal class LienzoTinta(context: Context) : VistaHoja(context) {
-    enum class Modo { Escribir, Borrar, Mover, Tocar }
+    enum class Modo { Escribir, Borrar, Mover, Tocar, Seleccionar }
 
     var modo = Modo.Escribir
         set(v) { field = v; vivo.clear(); invalidate() }
@@ -43,6 +43,11 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
     var alTerminar: (Trazo) -> Unit = {}
     var alBorrar: (FloatArray) -> Unit = {}
     var alTocar: (Float, Float) -> Unit = { _, _ -> }
+    /** Marco de los objetos seleccionados, en coordenadas de la hoja. */
+    var marcoSeleccion: FloatArray? = null
+        set(v) { field = v; invalidate() }
+    var alSeleccionar: (FloatArray) -> Unit = {}
+    var alMoverSeleccion: (Float, Float) -> Unit = { _, _ -> }
     var alUsarLapiz: () -> Unit = {}
 
     /** Trazos ya aceptados que se muestran encima del fondo (en la práctica de letras). */
@@ -59,6 +64,17 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
 
     private var fx = 0f; private var fy = 0f
     private var tocarX = 0f; private var tocarY = 0f; private var arrastro = false
+    private val lazo = ArrayList<FloatArray>()
+    private var seleccionando = false
+    private var moviendoSeleccion = false
+    private var inicioSeleccion = FloatArray(2)
+    private var moverX = 0f
+    private var moverY = 0f
+    private val pinturaSeleccion = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF3478D4.toInt(); style = Paint.Style.STROKE; strokeWidth = 2.2f * densidad
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f * densidad, 5f * densidad), 0f)
+    }
+    private val rellenoSeleccion = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x183478D4 }
 
     private val punta = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val grano = Paint().apply { shader = granoDePapel(); xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
@@ -67,7 +83,10 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
     // ------------------------------------------------------------ dibujo
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (trazos.isEmpty() && vivo.isEmpty()) return
+        if (trazos.isEmpty() && vivo.isEmpty()) {
+            dibujarSeleccion(canvas)
+            return
+        }
         if (borrando) {
             val n = vivo.size
             val p = floatArrayOf(vivo[n - 4], vivo[n - 3])
@@ -85,6 +104,34 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
         canvas.restoreToCount(libre)
         if (grafito) canvas.drawPaint(grano)
         canvas.restoreToCount(capa)
+        dibujarSeleccion(canvas)
+    }
+
+    private fun dibujarSeleccion(canvas: Canvas) {
+        if (modo != Modo.Seleccionar) return
+        val save = canvas.save()
+        canvas.concat(aPantalla)
+        val marco = marcoSeleccion
+        if (marco != null && marco.size >= 4) {
+            val dx = if (moviendoSeleccion) moverX else 0f
+            val dy = if (moviendoSeleccion) moverY else 0f
+            val rect = android.graphics.RectF(marco[0] + dx, marco[1] + dy, marco[2] + dx, marco[3] + dy)
+            canvas.drawRoundRect(rect, 5f, 5f, rellenoSeleccion)
+            canvas.drawRoundRect(rect, 5f, 5f, pinturaSeleccion)
+        }
+        if (seleccionando && lazo.size > 1) {
+            val path = Path().apply {
+                moveTo(lazo[0][0], lazo[0][1])
+                for (i in 1 until lazo.size) lineTo(lazo[i][0], lazo[i][1])
+            }
+            canvas.drawPath(path, pinturaSeleccion)
+        }
+        canvas.restoreToCount(save)
+    }
+
+    private fun dentroSeleccion(x: Float, y: Float): Boolean {
+        val q = marcoSeleccion ?: return false
+        return q.size >= 4 && x >= q[0] - 18 && x <= q[2] + 18 && y >= q[1] - 18 && y <= q[3] + 18
     }
 
     private fun dibujar(canvas: Canvas, t: Trazo) {
@@ -126,6 +173,15 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
                 if (conLapiz) alUsarLapiz()
                 punteroActivo = e.getPointerId(0)
                 tocarX = e.x; tocarY = e.y; arrastro = false
+                if (modo == Modo.Seleccionar) {
+                    val q = enHoja(e.x, e.y)
+                    inicioSeleccion = q
+                    moverX = 0f; moverY = 0f
+                    moviendoSeleccion = dentroSeleccion(q[0], q[1]) && marcoSeleccion != null
+                    seleccionando = !moviendoSeleccion
+                    if (seleccionando) { lazo.clear(); lazo.add(q) }
+                    invalidate()
+                } else {
                 val mueve = modo == Modo.Mover || modo == Modo.Tocar || (soloLapiz && !conLapiz)
                 if (mueve) {
                     fx = e.x; fy = e.y
@@ -137,6 +193,7 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
                     agregar(e.x, e.y, e.getPressure(0), e.eventTime)
                     invalidate()
                 }
+                }
             }
             MotionEvent.ACTION_POINTER_DOWN -> if (movible && !conLapiz) {
                 // un segundo dedo quiere mover la hoja: lo que llevaba el primero no era escritura
@@ -145,7 +202,17 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
             }
             MotionEvent.ACTION_MOVE -> {
                 if (pellizco && e.pointerCount >= 2) seguirPellizco(e)
-                else if (vivo.isNotEmpty()) {
+                else if (modo == Modo.Seleccionar && seleccionando) {
+                    val q = enHoja(e.x, e.y)
+                    val previo = lazo.lastOrNull()
+                    if (previo == null || hypot(q[0] - previo[0], q[1] - previo[1]) > 8f) lazo.add(q)
+                    invalidate()
+                } else if (modo == Modo.Seleccionar && moviendoSeleccion) {
+                    val q = enHoja(e.x, e.y)
+                    moverX = q[0] - inicioSeleccion[0]
+                    moverY = q[1] - inicioSeleccion[1]
+                    invalidate()
+                } else if (vivo.isNotEmpty()) {
                     val i = e.findPointerIndex(punteroActivo)
                     if (i >= 0) {
                         for (h in 0 until e.historySize) agregar(e.getHistoricalX(i, h), e.getHistoricalY(i, h), e.getHistoricalPressure(i, h), e.getHistoricalEventTime(h))
@@ -164,7 +231,17 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
                 if (e.pointerCount <= 2) { pellizco = false; arrastro = true; tocarX = fx; tocarY = fy }
             }
             MotionEvent.ACTION_UP -> {
-                if (vivo.isNotEmpty()) terminar()
+                if (modo == Modo.Seleccionar && seleccionando) {
+                    val puntos = FloatArray(lazo.size * 2) { i -> lazo[i / 2][i % 2] }
+                    seleccionando = false; lazo.clear()
+                    alSeleccionar(puntos)
+                    invalidate()
+                } else if (modo == Modo.Seleccionar && moviendoSeleccion) {
+                    moviendoSeleccion = false
+                    alMoverSeleccion(moverX, moverY)
+                    moverX = 0f; moverY = 0f
+                    invalidate()
+                } else if (vivo.isNotEmpty()) terminar()
                 else if (modo == Modo.Tocar && !arrastro && !pellizco) {
                     val p = enHoja(e.x, e.y)
                     alTocar(p[0], p[1])
@@ -172,7 +249,7 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
                 pellizco = false
                 performClick()
             }
-            MotionEvent.ACTION_CANCEL -> { vivo.clear(); anchos.clear(); borrando = false; pellizco = false; invalidate() }
+            MotionEvent.ACTION_CANCEL -> { vivo.clear(); anchos.clear(); borrando = false; pellizco = false; seleccionando = false; moviendoSeleccion = false; lazo.clear(); moverX = 0f; moverY = 0f; invalidate() }
         }
         return true
     }
