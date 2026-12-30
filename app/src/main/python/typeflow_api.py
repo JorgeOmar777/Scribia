@@ -751,41 +751,38 @@ def nota_insertar_normal(p, x, y, texto: str, tamano: float, tinta: str = "", fu
             font = ImageFont.load_default()
         pagina = m.escena.paginas[p]
         cursor, palabras, cajas = x, [], []
-        base_y = y
-        for bloque in [b for b in str(texto).replace("\\r", "").split("\\n") if b.strip()]:
-            for ch in bloque:
-                if ch == " ":
-                    cursor += float(font.getlength(" ")) / escala
+        linea = str(texto).replace(chr(13), "").replace(chr(10), " ").strip()
+        for ch in linea:
+            if ch == " ":
+                cursor += float(font.getlength(" ")) / escala
+                continue
+            izquierda, arriba, derecha, abajo = font.getbbox(ch)
+            ancho, alto = max(1, derecha - izquierda), max(1, abajo - arriba)
+            mascara = Image.new("L", (ancho, alto), 0)
+            ImageDraw.Draw(mascara).text((-izquierda, -arriba), ch, font=font, fill=255)
+            pix = np.asarray(mascara)
+            trazos = []
+            for fila in range(0, alto, 1):
+                activos = np.flatnonzero(pix[fila] >= 96)
+                if not len(activos):
                     continue
-                izquierda, arriba, derecha, abajo = font.getbbox(ch)
-                ancho, alto = max(1, derecha - izquierda), max(1, abajo - arriba)
-                mascara = Image.new("L", (ancho, alto), 0)
-                ImageDraw.Draw(mascara).text((-izquierda, -arriba), ch, font=font, fill=255)
-                pix = np.asarray(mascara)
-                trazos = []
-                for fila in range(0, alto, 1):
-                    activos = np.flatnonzero(pix[fila] >= 96)
-                    if not len(activos):
+                cortes = np.where(np.diff(activos) > 1)[0] + 1
+                for grupo in np.split(activos, cortes):
+                    if len(grupo) < 1:
                         continue
-                    cortes = np.where(np.diff(activos) > 1)[0] + 1
-                    for grupo in np.split(activos, cortes):
-                        if len(grupo) < 1:
-                            continue
-                        yy = base_y + (arriba + fila) / escala
-                        x0 = cursor + (izquierda + int(grupo[0])) / escala
-                        x1 = cursor + (izquierda + int(grupo[-1]) + 1) / escala
-                        trazos.append(np.array([[x0, yy, 0.72, 1.15], [x1, yy, 0.72, 1.15]], dtype=np.float64))
-                if trazos:
-                    letra = E.Letra(ch, trazos, int(np.random.randint(1, 2**31 - 1)),
-                                    I.normalizar_id(tinta) if tinta else None, "letra")
-                    palabras.append(E.Palabra(ch, [letra]))
-                cursor += float(font.getlength(ch)) / escala
-            base_y += sep
-            cursor = x
+                    yy = y + (arriba + fila) / escala
+                    x0 = cursor + (izquierda + int(grupo[0])) / escala
+                    x1 = cursor + (izquierda + int(grupo[-1]) + 1) / escala
+                    trazos.append(np.array([[x0, yy, 0.72, 1.15], [x1, yy, 0.72, 1.15]], dtype=np.float64))
+            if trazos:
+                letra = E.Letra(ch, trazos, int(np.random.randint(1, 2**31 - 1)),
+                                I.normalizar_id(tinta) if tinta else None, "letra")
+                palabras.append(E.Palabra(ch, [letra]))
+            cursor += float(font.getlength(ch)) / escala
         if not palabras:
             return _js({"zona": None, "pagina": p, "estado": m.estado(p)})
         m._registrar(p)
-        ren = E.Renglon(str(texto).strip(), palabras, base=base_y - sep, x=x, cuerpo=1.0, clase="texto")
+        ren = E.Renglon(linea, palabras, base=y, x=x, cuerpo=1.0, clase="texto")
         indice = next((k for k, q in enumerate(pagina.renglones) if q.base > ren.base), len(pagina.renglones))
         pagina.renglones.insert(indice, ren)
         caja = E.caja_renglon(ren)
