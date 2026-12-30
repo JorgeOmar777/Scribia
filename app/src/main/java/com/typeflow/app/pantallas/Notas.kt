@@ -119,7 +119,7 @@ internal fun PantallaNotas() {
     }
 }
 
-private enum class Util { Lapiz, Goma, Mano, Texto }
+private enum class Util { Lapiz, Goma, Mano, Texto, Seleccionar }
 
 /** Un cuaderno abierto. Los trazos se ven al instante y el motor los repinta con su material en cuanto puede. */
 private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val alcance: CoroutineScope, private val avisar: (String) -> Unit, val esNueva: Boolean) {
@@ -132,6 +132,10 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     var puedeDeshacer by mutableStateOf(false)
         private set
     var puedeRehacer by mutableStateOf(false)
+        private set
+    var marcoSeleccion by mutableStateOf<FloatArray?>(null)
+        private set
+    var objetosSeleccionados by mutableStateOf<List<Int>>(emptyList())
         private set
     var falla by mutableStateOf<String?>(null)
         private set
@@ -221,7 +225,33 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
         tocada(pagina)
     }
 
-    fun irA(p: Int) = lanzar(modifica = false) { mostrar(Motor.json("editor_estado", p)) }
+    fun irA(p: Int) = lanzar(modifica = false) {
+        objetosSeleccionados = emptyList(); marcoSeleccion = null
+        mostrar(Motor.json("editor_estado", p))
+    }
+
+    fun seleccionar(puntos: FloatArray) = lanzar(modifica = false) {
+        val json = JSONArray().apply { puntos.forEach { put(it.toDouble()) } }
+        val o = Motor.json("nota_seleccionar", pagina, json.toString())
+        objetosSeleccionados = o.optJSONArray("seleccion")?.let { a -> (0 until a.length()).map { a.getInt(it) } }.orEmpty()
+        marcoSeleccion = o.optJSONArray("marco")?.let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
+        vista?.invalidate()
+    }
+
+    fun limpiarSeleccion() {
+        objetosSeleccionados = emptyList()
+        marcoSeleccion = null
+        vista?.invalidate()
+    }
+
+    fun moverSeleccion(dx: Float, dy: Float) = lanzar {
+        if (objetosSeleccionados.isEmpty()) return@lanzar
+        val ids = JSONArray().apply { objetosSeleccionados.forEach { put(it) } }
+        val o = Motor.json("nota_mover_seleccion", pagina, ids.toString(), dx, dy)
+        marcoSeleccion = o.optJSONArray("marco")?.let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
+        parchar(pagina, o)
+        tocada(pagina)
+    }
 
     fun hojaNueva() = lanzar {
         val o = Motor.json("nota_pagina_nueva")
@@ -423,7 +453,16 @@ private fun Cuaderno(s: SesionNota) {
                 modifier = Modifier.fillMaxSize().testTag("nota"),
                 update = { v ->
                     v.ponerHoja(im)
-                    v.modo = when (util) { Util.Lapiz -> LienzoTinta.Modo.Escribir; Util.Goma -> LienzoTinta.Modo.Borrar; Util.Mano -> LienzoTinta.Modo.Mover; Util.Texto -> LienzoTinta.Modo.Tocar }
+                    v.modo = when (util) {
+                        Util.Lapiz -> LienzoTinta.Modo.Escribir
+                        Util.Goma -> LienzoTinta.Modo.Borrar
+                        Util.Mano -> LienzoTinta.Modo.Mover
+                        Util.Texto -> LienzoTinta.Modo.Tocar
+                        Util.Seleccionar -> LienzoTinta.Modo.Seleccionar
+                    }
+                    v.marcoSeleccion = s.marcoSeleccion
+                    v.alSeleccionar = { puntos -> s.seleccionar(puntos) }
+                    v.alMoverSeleccion = { dx, dy -> s.moverSeleccion(dx, dy) }
                     v.tinta = t.color
                     v.grafito = t.esGrafito
                     v.radio = RADIOS.getOrElse(tinta) { 2.4f } * grosor
@@ -443,6 +482,15 @@ private fun Cuaderno(s: SesionNota) {
         DisposableEffect(s) { onDispose { s.vista = null } }
         Raya()
         Column(Modifier.fillMaxWidth().background(Tf.c.superficie).navigationBarsPadding()) {
+            AnimatedVisibility(s.objetosSeleccionados.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (s.objetosSeleccionados.size == 1) "1 objeto seleccionado" else "${s.objetosSeleccionados.size} objetos seleccionados",
+                        style = Tf.t.nota, color = Tf.c.texto, modifier = Modifier.weight(1f)
+                    )
+                    BotonIcono(Iconos.Cerrar, "Quitar selección", { s.limpiarSeleccion() })
+                }
+            }
             AnimatedVisibility(paleta) {
                 Column(Modifier.padding(top = 14.dp)) {
                     SelectorTinta(tinta, { tinta = it; util = Util.Lapiz })
@@ -462,8 +510,9 @@ private fun Cuaderno(s: SesionNota) {
                 val m = Modifier.weight(1f)
                 BotonIcono(Iconos.Lapiz, "Escribir", { util = Util.Lapiz }, m, activo = util == Util.Lapiz)
                 BotonIcono(Iconos.Goma, "Borrar trazos", { util = Util.Goma }, m, activo = util == Util.Goma)
-                BotonIcono(Iconos.Texto, "Poner texto con mi letra", { util = Util.Texto; avisar("Toca la hoja donde quieras el texto") }, m, activo = util == Util.Texto)
-                BotonIcono(Iconos.Mover, "Mover la hoja", { util = Util.Mano }, m, activo = util == Util.Mano)
+                BotonIcono(Iconos.Teclado, "Teclado: escribir con mi letra", { util = Util.Texto; avisar("Toca la hoja para escribir con el teclado y convertirlo a tu letra") }, m, activo = util == Util.Texto)
+                BotonIcono(Iconos.Mano, "Mover la hoja", { util = Util.Mano }, m, activo = util == Util.Mano)
+                BotonIcono(Iconos.Mover, "Seleccionar y mover objetos", { util = Util.Seleccionar }, m, activo = util == Util.Seleccionar)
                 Box(
                     m.height(48.dp).clip(RoundedCornerShape(12.dp)).background(if (paleta) Tf.c.azulTinte else Color.Transparent).clickable { paleta = !paleta }.semantics { contentDescription = "Lápiz, tinta y grosor" },
                     contentAlignment = Alignment.Center
