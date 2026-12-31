@@ -439,7 +439,7 @@ private fun Cuaderno(s: SesionNota) {
             val (x, y) = s.centro()
             alcance.launch {
                 runCatching {
-                    val config = n.trabajos.configuracion(estilo, File(""), congelar = false)
+                    val config = n.trabajos.configuracion(estilo, n.trabajos.carpeta(s.nota), congelar = true)
                     s.calculo(x, y, resultado, usarArial, tinta, config)
                 }.onFailure { avisar(mensajeDe(it, "No se pudo insertar el cálculo.")) }
             }

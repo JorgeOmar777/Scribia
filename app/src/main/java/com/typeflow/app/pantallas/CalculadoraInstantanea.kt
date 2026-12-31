@@ -50,6 +50,8 @@ internal object CalculadoraInstantanea {
     fun resolver(entrada: String): String? {
         val original = entrada.trim().substringBefore('=').trim()
         if (original.isEmpty() || original.length > 120) return null
+        // No mostrar «2 = 2» mientras apenas se está introduciendo el primer número.
+        if (original.none { it in "+-−*×·/÷^%" }) return null
         val expresion = original.replace(',', '.')
         val valor = runCatching { Parser(expresion).leer() }.getOrNull() ?: return null
         if (!valor.isFinite()) return null

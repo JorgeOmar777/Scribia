@@ -23,6 +23,7 @@ class CalculadoraInstantaneaTest {
     }
 
     @Test fun noInventaResultadosParaOperacionesIncompletasOInvalidas() {
+        assertNull(CalculadoraInstantanea.resolver("2"))
         assertNull(CalculadoraInstantanea.resolver("2 +"))
         assertNull(CalculadoraInstantanea.resolver("5 / 0"))
         assertNull(CalculadoraInstantanea.resolver("hola"))

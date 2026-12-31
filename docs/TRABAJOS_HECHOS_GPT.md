@@ -8,7 +8,7 @@ Esta rama parte de `restore/base-estable-antes-de-cambios` y mantiene aislada es
 - Ejemplo: al escribir `2 + 2`, el resultado `2 + 2 = 4` aparece inmediatamente.
 - La evaluación admite suma, resta, multiplicación, división, paréntesis, potencias, porcentajes y decimales.
 - La salida se puede insertar en Free Notes como trazos editables.
-- El estilo inicial es Arial/sans serif del sistema. También se puede elegir una tipografía incluida o una tipografía personal guardada en TypeFlow.
+- El estilo inicial es Arial/sans serif del sistema Android (Roboto como equivalente disponible, sin incluir una copia propietaria de Arial). También se puede elegir una tipografía incluida o una tipografía personal guardada en TypeFlow.
 - El cálculo y la selección de estilo están separados: cambiar la letra nunca altera el resultado matemático.
 
 ## Validación y APK
