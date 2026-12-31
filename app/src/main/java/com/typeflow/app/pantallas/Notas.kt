@@ -349,7 +349,12 @@ private fun Cuaderno(s: SesionNota) {
     var quitar by remember { mutableStateOf(false) }
     var escribirEn by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     var calculadora by rememberSaveable { mutableStateOf(false) }
-    BackHandler(paleta) { paleta = false }
+    var calculadoraPendiente by rememberSaveable { mutableStateOf(false) }
+    var puntoCalculo by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    BackHandler(paleta || calculadoraPendiente) {
+        if (calculadoraPendiente) { calculadoraPendiente = false; util = Util.Lapiz }
+        else paleta = false
+    }
 
     Column(Modifier.fillMaxSize()) {
         Barra(titulo?.titulo ?: s.nota.titulo, { nav.atras() }, if (s.paginas > 1) "Hoja ${s.pagina + 1} de ${s.paginas}" else null) {
@@ -390,7 +395,14 @@ private fun Cuaderno(s: SesionNota) {
                     v.trazos = enCamino
                     v.alTerminar = { x -> s.trazo(x, tinta, grosor) }
                     v.alBorrar = { p -> s.borrar(p, 30f) }
-                    v.alTocar = { x, y -> escribirEn = x to y }
+                    v.alTocar = { x, y ->
+                        if (calculadoraPendiente) {
+                            calculadoraPendiente = false
+                            puntoCalculo = x to y
+                            util = Util.Lapiz
+                            calculadora = true
+                        } else escribirEn = x to y
+                    }
                     v.alUsarLapiz = {
                         if (!soloLapiz) { soloLapiz = true; n.ajustes.soloLapiz = true; avisar("Detecté tu lápiz: ahora solo él escribe y los dedos mueven la hoja") }
                     }
@@ -421,7 +433,11 @@ private fun Cuaderno(s: SesionNota) {
                 BotonIcono(Iconos.Lapiz, "Escribir", { util = Util.Lapiz }, m, activo = util == Util.Lapiz)
                 BotonIcono(Iconos.Goma, "Borrar trazos", { util = Util.Goma }, m, activo = util == Util.Goma)
                 BotonIcono(Iconos.Texto, "Poner texto con mi letra", { util = Util.Texto; avisar("Toca la hoja donde quieras el texto") }, m, activo = util == Util.Texto)
-                BotonIcono(Iconos.Calculo, "Cálculo instantáneo", { calculadora = true }, m, activo = calculadora)
+                BotonIcono(Iconos.Calculo, "Cálculo instantáneo", {
+                    util = Util.Texto
+                    calculadoraPendiente = true
+                    avisar("Toca la hoja donde quieres poner el cálculo")
+                }, m, activo = calculadora || calculadoraPendiente)
                 BotonIcono(Iconos.Mover, "Mover la hoja", { util = Util.Mano }, m, activo = util == Util.Mano)
                 Box(
                     m.height(48.dp).clip(RoundedCornerShape(12.dp)).background(if (paleta) Tf.c.azulTinte else Color.Transparent).clickable { paleta = !paleta }.semantics { contentDescription = "Lápiz, tinta y grosor" },
@@ -435,16 +451,25 @@ private fun Cuaderno(s: SesionNota) {
     escribirEn?.let { (x, y) -> DialogoInsertar(calculoInicial = false, permiteCalculo = true, { t, calculo -> escribirEn = null; s.texto(x, y, t, calculo, tinta) }, { escribirEn = null }) }
     if (calculadora) DialogoCalculoInstantaneo(
         onInsertar = { resultado, usarArial ->
+            val punto = puntoCalculo
             calculadora = false
-            val (x, y) = s.centro()
-            alcance.launch {
-                runCatching {
-                    val config = n.trabajos.configuracion(estilo, n.trabajos.carpeta(s.nota), congelar = true)
-                    s.calculo(x, y, resultado, usarArial, tinta, config)
-                }.onFailure { avisar(mensajeDe(it, "No se pudo insertar el cálculo.")) }
+            puntoCalculo = null
+            if (punto == null) {
+                avisar("No se eligió dónde poner el cálculo. Inténtalo otra vez.")
+            } else {
+                alcance.launch {
+                    runCatching {
+                        val config = n.trabajos.configuracion(estilo, n.trabajos.carpeta(s.nota), congelar = true)
+                        s.calculo(punto.first, punto.second, resultado, usarArial, tinta, config)
+                    }.onFailure { avisar(mensajeDe(it, "No se pudo insertar el cálculo.")) }
+                }
             }
         },
-        onCerrar = { calculadora = false }
+        onCerrar = {
+            calculadora = false
+            puntoCalculo = null
+            util = Util.Lapiz
+        }
     )
 
     if (hoja) Panel("Cambiar la hoja", { hoja = false }) {
