@@ -19,6 +19,7 @@ class CalculadoraInstantaneaTest {
     @Test fun aceptaSignosUnariosDecimalesYPorcentajes() {
         assertEquals("-2^2 = -4", CalculadoraInstantanea.resolver("-2^2"))
         assertEquals("1,5 + 2.5 = 4", CalculadoraInstantanea.resolver("1,5 + 2.5"))
+        assertEquals("0.1 + 0.2 = 0.3", CalculadoraInstantanea.resolver("0.1 + 0.2"))
         assertEquals("20% × 50 = 10", CalculadoraInstantanea.resolver("20% × 50"))
     }
 

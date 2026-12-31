@@ -47,6 +47,8 @@ import kotlin.math.pow
  * «Calcular»: resolver() se ejecuta en el mismo cambio de texto que actualiza el campo.
  */
 internal object CalculadoraInstantanea {
+    private val precision = MathContext.DECIMAL128
+
     fun resolver(entrada: String): String? {
         val original = entrada.trim().substringBefore('=').trim()
         if (original.isEmpty() || original.length > 120) return null
@@ -54,65 +56,76 @@ internal object CalculadoraInstantanea {
         if (original.none { it in "+-−*×·/÷^%" }) return null
         val expresion = original.replace(',', '.')
         val valor = runCatching { Parser(expresion).leer() }.getOrNull() ?: return null
-        if (!valor.isFinite()) return null
-        val limpio = if (valor == 0.0) 0.0 else valor
-        val numero = runCatching {
-            BigDecimal.valueOf(limpio).stripTrailingZeros().toPlainString()
-        }.getOrNull() ?: return null
+        val numero = if (valor.signum() == 0) "0" else valor.stripTrailingZeros().toPlainString()
         return "$original = $numero"
     }
 
     private class Parser(private val texto: String) {
         private var i = 0
 
-        fun leer(): Double {
+        fun leer(): BigDecimal {
             val valor = suma()
             espacios()
             require(i == texto.length) { "Sobran caracteres" }
-            require(valor.isFinite()) { "Resultado no finito" }
             return valor
         }
 
-        private fun suma(): Double {
+        private fun suma(): BigDecimal {
             var valor = producto()
             while (true) {
                 espacios()
                 valor = when {
-                    consumir('+') -> valor + producto()
-                    consumir('-') || consumir('−') -> valor - producto()
+                    consumir('+') -> valor.add(producto(), precision)
+                    consumir('-') || consumir('−') -> valor.subtract(producto(), precision)
                     else -> return valor
                 }
             }
         }
 
-        private fun producto(): Double {
+        private fun producto(): BigDecimal {
             var valor = unario()
             while (true) {
                 espacios()
                 valor = when {
-                    consumir('*') || consumir('×') || consumir('·') -> valor * unario()
-                    consumir('/') || consumir('÷') -> valor / unario()
+                    consumir('*') || consumir('×') || consumir('·') -> valor.multiply(unario(), precision)
+                    consumir('/') || consumir('÷') -> {
+                        val divisor = unario()
+                        require(divisor.signum() != 0) { "No se puede dividir entre cero" }
+                        valor.divide(divisor, precision)
+                    }
                     else -> return valor
                 }
             }
         }
 
-        private fun unario(): Double {
+        private fun unario(): BigDecimal {
             espacios()
             return when {
                 consumir('+') -> unario()
-                consumir('-') || consumir('−') -> -unario()
+                consumir('-') || consumir('−') -> unario().negate(precision)
                 else -> potencia()
             }
         }
 
-        private fun potencia(): Double {
+        private fun potencia(): BigDecimal {
             val base = primario()
             espacios()
-            return if (consumir('^')) base.pow(unario()) else base
+            if (!consumir('^')) return base
+            val exponente = unario()
+            val entero = runCatching { exponente.intValueExact() }.getOrNull()
+            if (entero != null) {
+                require(entero in -1000..1000) { "Exponente demasiado grande" }
+                if (entero >= 0) return base.pow(entero, precision)
+                val denominador = base.pow(-entero, precision)
+                require(denominador.signum() != 0) { "No se puede dividir entre cero" }
+                return BigDecimal.ONE.divide(denominador, precision)
+            }
+            val aproximado = base.toDouble().pow(exponente.toDouble())
+            require(aproximado.isFinite()) { "Potencia no válida" }
+            return BigDecimal.valueOf(aproximado)
         }
 
-        private fun primario(): Double {
+        private fun primario(): BigDecimal {
             espacios()
             if (consumir('(')) {
                 val valor = suma()
@@ -132,12 +145,12 @@ internal object CalculadoraInstantanea {
                 }
             }
             require(i > inicio) { "Falta un número" }
-            return porcentaje(texto.substring(inicio, i).toDouble())
+            return porcentaje(BigDecimal(texto.substring(inicio, i)))
         }
 
-        private fun porcentaje(valor: Double): Double {
+        private fun porcentaje(valor: BigDecimal): BigDecimal {
             espacios()
-            return if (consumir('%')) valor / 100.0 else valor
+            return if (consumir('%')) valor.divide(BigDecimal("100"), precision) else valor
         }
 
         private fun espacios() {
@@ -150,7 +163,6 @@ internal object CalculadoraInstantanea {
         }
     }
 }
-
 @Composable
 internal fun DialogoCalculoInstantaneo(
     onInsertar: (texto: String, usarArial: Boolean) -> Unit,
