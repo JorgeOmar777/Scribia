@@ -41,6 +41,7 @@ import com.typeflow.app.ui.Tf
 import java.io.File
 import java.math.BigDecimal
 import java.math.MathContext
+import kotlinx.coroutines.delay
 import kotlin.math.pow
 
 /**
@@ -295,6 +296,8 @@ private fun PreviaCalculoConLetra(texto: String, estilo: Estilo) {
     var imagen by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(texto, estilo) {
         imagen = null
+        // La evaluación ya se actualizó de inmediato; esta pausa breve evita repintar cada tecla.
+        delay(90)
         imagen = runCatching {
             val conf = n.trabajos.configuracion(
                 estilo.copy(fondo = "blanca", margenes = null),

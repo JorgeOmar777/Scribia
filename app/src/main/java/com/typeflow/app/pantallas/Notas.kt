@@ -459,7 +459,8 @@ private fun Cuaderno(s: SesionNota) {
             } else {
                 alcance.launch {
                     runCatching {
-                        val config = n.trabajos.configuracion(estilo, n.trabajos.carpeta(s.nota), congelar = true)
+                        val config = if (usarArial) JSONObject(s.nota.config) else
+                            n.trabajos.configuracion(estilo, n.trabajos.carpeta(s.nota), congelar = true)
                         s.calculo(punto.first, punto.second, resultado, usarArial, tinta, config)
                     }.onFailure { avisar(mensajeDe(it, "No se pudo insertar el cálculo.")) }
                 }
