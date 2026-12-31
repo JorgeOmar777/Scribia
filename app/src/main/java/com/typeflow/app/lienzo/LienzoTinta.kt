@@ -42,6 +42,8 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
     var movible = false
 
     var alTerminar: (Trazo) -> Unit = {}
+    /** La punta acaba de tocar la hoja para escribir: nada automático debe interrumpir. */
+    var alEmpezar: () -> Unit = {}
     var alTrazoInteligente: (Trazo) -> Unit = {}
     private val trazosInteligentes = ArrayList<Trazo>()
     fun limpiarTrazosInteligentes() { trazosInteligentes.clear(); invalidate() }
@@ -193,6 +195,7 @@ internal class LienzoTinta(context: Context) : VistaHoja(context) {
                 } else {
                     borrando = modo == Modo.Borrar || tipo == MotionEvent.TOOL_TYPE_ERASER || (e.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
                     vivo.clear(); anchos.clear()
+                    alEmpezar()
                     inicio = e.eventTime
                     velocidad = 0f
                     agregar(e.x, e.y, e.getPressure(0), e.eventTime)

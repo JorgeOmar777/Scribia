@@ -9,6 +9,8 @@ import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognitionModel
 import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognizer
 import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognizerOptions
 import com.google.mlkit.vision.digitalink.recognition.Ink
+import com.google.mlkit.vision.digitalink.recognition.RecognitionContext
+import com.google.mlkit.vision.digitalink.recognition.WritingArea
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -27,12 +29,35 @@ internal class ReconocedorTinta : AutoCloseable {
         DigitalInkRecognizerOptions.builder(model).build()
     )
 
-    suspend fun reconocer(trazos: List<Trazo>): String {
-        require(trazos.isNotEmpty()) { "Escribe algo antes de reconocerlo." }
+    private suspend fun asegurarModelo() {
         val descargado = manager.isModelDownloaded(model).esperar()
         if (!descargado) {
             manager.download(model, DownloadConditions.Builder().build()).esperarVacio()
         }
+    }
+
+    /**
+     * Todas las lecturas posibles de un pedazo de una operación, de la más probable a la menos.
+     * El contexto previo inclina al reconocedor hacia cifras y signos.
+     */
+    suspend fun candidatos(trazos: List<Trazo>, ancho: Float, alto: Float): List<String> {
+        require(trazos.isNotEmpty()) { "Escribe algo antes de reconocerlo." }
+        asegurarModelo()
+        val tinta = Ink.builder()
+        var t = 0L
+        for (trazo in trazos) {
+            val stroke = Ink.Stroke.builder()
+            for (i in 0 until trazo.n) stroke.addPoint(Ink.Point.create(trazo.x(i), trazo.y(i), t.also { t += 8 }))
+            tinta.addStroke(stroke.build())
+            t += 200
+        }
+        val contexto = RecognitionContext.builder().setPreContext("12+34=").setWritingArea(WritingArea(ancho, alto)).build()
+        return recognizer.recognize(tinta.build(), contexto).esperar().candidates.map { it.text }
+    }
+
+    suspend fun reconocer(trazos: List<Trazo>): String {
+        require(trazos.isNotEmpty()) { "Escribe algo antes de reconocerlo." }
+        asegurarModelo()
         val tinta = Ink.builder()
         val base = System.currentTimeMillis()
         trazos.forEachIndexed { indice, trazo ->

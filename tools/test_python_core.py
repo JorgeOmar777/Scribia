@@ -22,6 +22,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "app" / "src" / "main" / "python"), str(ROOT / "tools")]
+import calculadora as Calc          # noqa: E402
 import cursiva as C                 # noqa: E402
 import edicion as Ed                # noqa: E402
 import escena as E                  # noqa: E402
@@ -712,6 +713,69 @@ def test_vistas_para_la_pantalla():
     for modo, texto in (("texto", "Una línea"), ("calculo", r"x = \frac{1}{2}")):
         v = Image.open(io.BytesIO(A.vista_estilo(modo, texto, json.dumps({"tipografia": IAN, "fondo": "cuadros", "semilla": 8}), 720, 300)))
         assert v.size == (720, 300) and np.asarray(v.convert("L")).min() < 140
+
+
+def test_calculadora_resuelve_y_no_adivina():
+    casos = {"2 + 2 =": "4", "25 + 35 =": "60", "100 / 4 =": "25", "8 × 9 =": "72", "5² =": "25", "√81 =": "9",
+             "25% de 200 =": "50", "2+3×4": "14", "(2+3)×4": "20", "1/3": "1/3", "0.1+0.2": "0.3", "-3^2": "−9"}
+    for texto, valor in casos.items():
+        assert Calc.resolver(texto)["resultado"] == valor, texto
+    assert [p["operacion"] for p in Calc.resolver("2+3×4")["pasos"]] == ["3 × 4 = 12", "2 + 12 = 14"]
+    for mala in ("10÷0", "200+10%", "2 5+1", "x+2", "2+", "(2+1", "9^9^9"):
+        try:
+            Calc.resolver(mala)
+        except ValueError:
+            continue
+        raise AssertionError(mala)
+    assert Calc.armar_lectura("{0}", [["Z+2", "2+2"]]) == {"texto": "2+2", "seguro": False}
+
+
+def test_calculadora_en_una_nota():
+    """Trazos -> «=» -> operación -> resultado que se cambia de tamaño, gira, se borra y se vuelve a abrir."""
+    carpeta = TMP / "nota_calculo"
+    r = json.loads(A.nota_crear(str(carpeta), conf(tinta="tinta:azul")))
+    A.editor_abrir(r["escena"])
+
+    def raya(*puntos):
+        a = []
+        for (x0, y0), (x1, y1) in zip(puntos, puntos[1:]):
+            for f in np.linspace(0, 1, 12):
+                a += [float(x0 + (x1 - x0) * f), float(y0 + (y1 - y0) * f), -1, 0]
+        A.nota_trazo(0, json.dumps(a), "tinta:azul")
+
+    raya((200, 200), (200, 260))                       # 1
+    raya((235, 230), (285, 230))                       # +
+    raya((260, 205), (260, 255))
+    raya((320, 200), (320, 260))                       # 1
+    raya((360, 220), (400, 220))                       # =
+    assert not json.loads(A.nota_calc_igual(0))["hay"]
+    raya((360, 242), (400, 242))
+    leido = json.loads(A.nota_calc_igual(0))
+    assert leido["hay"] and sum(len(h["trazos"]) for h in leido["hojas"]) == 4, leido
+    antes = len(A._m().renglones(0))
+    for tipografia in ({"tipo": "normal"}, IAN):
+        puesto = json.loads(A.nota_calc_insertar(0, "1+1", json.dumps(leido["lugar"]), "tinta:azul", json.dumps(tipografia)))
+        n = puesto["nuevo"]
+        assert n == antes and json.loads(A.nota_calc_info(0, n))["resultado"] == "2"
+        assert not json.loads(A.nota_calc_igual(0))["hay"]
+        A.editor_deshacer(0)
+        assert len(A._m().renglones(0)) == antes
+        A.editor_rehacer(0)
+        if tipografia is not IAN:
+            A.editor_deshacer(0)
+    sel = json.dumps([n])
+    marco = json.loads(A.nota_escalar_seleccion(0, sel, 1.5))["marco"]
+    girado = json.loads(A.nota_girar_seleccion(0, sel, 30))["marco"]
+    assert girado != marco
+    guardada = json.loads(A.editor_guardar())
+    A.editor_cerrar()
+    A.editor_abrir(guardada["escena"])
+    assert json.loads(A.nota_calc_info(0, n))["resultado"] == "2"
+    A.nota_eliminar_seleccion(0, sel)
+    assert len(A._m().renglones(0)) == antes
+    A.editor_deshacer(0)
+    assert json.loads(A.nota_calc_info(0, n))["ok"]
+    A.editor_cerrar()
 
 
 def test_sin_internet():

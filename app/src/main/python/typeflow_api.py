@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+import calculadora as Calc
 import cursiva as C
 import edicion as Ed
 import escena as E
@@ -633,7 +634,7 @@ def nota_borrador(p, puntos_json: str, radio: float) -> str:
         pag = m.escena.paginas[p]
         fuera, cajas = [], []
         for i, ren in enumerate(pag.renglones):
-            if ren.clase != "libre":
+            if ren.clase not in ("libre", "resultado"):
                 continue
             c = E.caja_renglon(ren)
             if c is None or c[2] < q[:, 0].min() - r or c[0] > q[:, 0].max() + r or c[3] < q[:, 1].min() - r or c[1] > q[:, 1].max() + r:
@@ -817,3 +818,258 @@ def nota_fondo(fondo_json: str) -> str:
         m._escritor = m._mate = None
         m.tocadas = set(range(len(m.escena.paginas)))
         return _js(m.estado(0))
+
+
+# ------------------------------------------------------------------ Free Notes: tamaño, giro y borrado de la selección
+def _indices_validos(m, p, indices_json):
+    return sorted({int(i) for i in json.loads(indices_json or "[]") if 0 <= int(i) < len(m.renglones(p))})
+
+
+def _transformar_seleccion(p, indices_json, escala=1.0, angulo=0.0) -> str:
+    with _CANDADO:
+        m, p = _m(), int(p)
+        indices = _indices_validos(m, p, indices_json)
+        if not indices:
+            return _js({"zona": None, "marco": None, "seleccion": []})
+        antes = E.unir_cajas(E.caja_renglon(m.renglones(p)[i]) for i in indices)
+        centro = ((antes[0] + antes[2]) / 2, (antes[1] + antes[3]) / 2)
+        m._registrar(p)
+        for i in indices:
+            ren = m.renglones(p)[i]
+            for letra in ren.letras():
+                letra.trazos = [T.fijar(t) for t in T.transformar(letra.trazos, escala, angulo, centro=centro)]
+                letra.esc *= escala
+            caja = E.caja_renglon(ren)
+            ren.x, ren.base, ren.cuerpo = float(caja[0]), float(caja[3]), ren.cuerpo * escala
+        despues = E.unir_cajas(E.caja_renglon(m.renglones(p)[i]) for i in indices)
+        return _js({"zona": m.zona(antes, despues), "marco": _nota_marco_seleccion(m, p, indices),
+                    "seleccion": indices, "deshacer": True, "rehacer": False})
+
+
+def nota_escalar_seleccion(p, indices_json: str, k: float) -> str:
+    return _transformar_seleccion(p, indices_json, escala=float(np.clip(float(k), 0.5, 2.0)))
+
+
+def nota_girar_seleccion(p, indices_json: str, grados: float) -> str:
+    return _transformar_seleccion(p, indices_json, angulo=float(grados))
+
+
+def nota_eliminar_seleccion(p, indices_json: str) -> str:
+    with _CANDADO:
+        m, p = _m(), int(p)
+        indices = _indices_validos(m, p, indices_json)
+        if not indices:
+            return _js({"zona": None})
+        cajas = [E.caja_renglon(m.renglones(p)[i]) for i in indices]
+        m._registrar(p)
+        for i in reversed(indices):
+            del m.renglones(p)[i]
+        return _js({"zona": m.zona(*cajas), "deshacer": True, "rehacer": False})
+
+
+# ------------------------------------------------------------------ Free Notes: calculadora
+def _tinta_de(ren):
+    """Puntos de todos los trazos de un renglón, como una matriz por trazo."""
+    return [t for letra in ren.letras() for t in letra.trazos if len(t)]
+
+
+def _referencia(trazos) -> float:
+    """Altura típica de las cifras de una operación."""
+    cajas = [Calc._caja(t) for t in trazos]
+    altos = [c[3] - c[1] for c in cajas if not Calc._plano(c)]
+    if altos:
+        return float(np.percentile(altos, 70))
+    return max(24.0, max(c[2] - c[0] for c in cajas)) if cajas else 40.0
+
+
+def _lectura(trazos, igual) -> dict:
+    """Lo que la app necesita para reconocer una operación manuscrita."""
+    est = Calc.estructura(trazos)
+    hojas = []
+    for ids in est["hojas"]:
+        c = E.unir_cajas(Calc._caja(trazos[i]) for i in ids)
+        hojas.append({"ancho": round(float(c[2] - c[0]), 1) + 1, "alto": round(float(c[3] - c[1]), 1) + 1,
+                      "trazos": [[round(float(v), 1) for v in trazos[i][:, :2].ravel()] for i in ids]})
+    caja = E.unir_cajas(Calc._caja(t) for t in trazos)
+    return {"hay": True, "plantilla": est["plantilla"], "hojas": hojas,
+            "lugar": {"caja": [float(v) for v in caja], "igual": [float(v) for v in igual] if igual else None,
+                      "alto": _referencia(trazos)}}
+
+
+def _ya_resuelta(m, p, igual) -> bool:
+    x0, y0, x1, y1 = igual
+    alto = max(x1 - x0, 20.0) * 2
+    for r in m.renglones(p):
+        c = E.caja_renglon(r) if r.clase == "resultado" else None
+        if c and c[0] < x1 + 2 * alto and c[2] > x1 and c[1] < y1 + alto and c[3] > y0 - alto:
+            return True
+    return False
+
+
+def nota_calc_igual(p) -> str:
+    """Si los dos últimos trazos forman un «=», devuelve la operación que tienen a la izquierda."""
+    with _CANDADO:
+        m, p = _m(), int(p)
+        rr = m.renglones(p)
+        nada = _js({"hay": False})
+        if len(rr) < 3 or rr[-1].clase != "libre" or rr[-2].clase != "libre":
+            return nada
+        a, b = _tinta_de(rr[-1]), _tinta_de(rr[-2])
+        if len(a) != 1 or len(b) != 1 or not Calc.es_igual(a[0], b[0]):
+            return nada
+        igual = E.unir_cajas([Calc._caja(a[0]), Calc._caja(b[0])])
+        if _ya_resuelta(m, p, igual):
+            return nada
+        libres = {i: np.concatenate(_tinta_de(r)) for i, r in enumerate(rr[:-2]) if r.clase == "libre" and _tinta_de(r)}
+        ids = Calc.renglon_del_igual(libres, igual)
+        trazos = [t for i in ids for t in _tinta_de(rr[i])]
+        if not trazos:
+            return nada
+        return _js(_lectura(trazos, igual))
+
+
+def nota_calc_seleccion(p, indices_json: str) -> str:
+    """La operación encerrada con el lazo: texto escrito con teclado o tinta por reconocer."""
+    with _CANDADO:
+        m, p = _m(), int(p)
+        rr = [m.renglones(p)[i] for i in _indices_validos(m, p, indices_json)]
+        manos = [t for r in rr if r.clase == "libre" for t in _tinta_de(r)]
+        escritos = [r for r in rr if r.clase in ("texto", "calculo")]
+        if escritos and not manos:
+            r = escritos[0]
+            if len(escritos) > 1:
+                raise ValueError("Encierra una sola operación a la vez.")
+            c = E.caja_renglon(r)
+            return _js({"hay": True, "texto": r.texto,
+                        "lugar": {"caja": [float(v) for v in c], "igual": None, "alto": float(c[3] - c[1]) * 0.75,
+                                  "conIgual": r.texto.rstrip().endswith("=")}})
+        if not manos:
+            raise ValueError("Encierra primero una operación escrita.")
+        if escritos:
+            raise ValueError("La selección mezcla texto y trazos a mano; encierra solo la operación.")
+        igual, fuera = None, set()
+        for i in range(len(manos)):
+            for j in range(i + 1, len(manos)):
+                if Calc.es_igual(manos[i], manos[j]):
+                    c = E.unir_cajas([Calc._caja(manos[i]), Calc._caja(manos[j])])
+                    if igual is None or c[0] > igual[0]:
+                        igual, fuera = c, {i, j}
+        # el igual solo cuenta como final de la operación si no hay nada a su derecha
+        if igual and any(Calc._caja(t)[0] > igual[2] for k, t in enumerate(manos) if k not in fuera):
+            raise ValueError("Hay algo escrito después del signo igual; encierra solo la operación.")
+        trazos = [t for k, t in enumerate(manos) if k not in fuera]
+        if not trazos:
+            raise ValueError("Falta la operación antes del signo igual.")
+        return _js(_lectura(trazos, igual))
+
+
+def nota_calc_resolver(plantilla: str, candidatos_json: str) -> str:
+    """Arma lo reconocido y lo resuelve. Nunca adivina: si no se entiende, lo dice."""
+    lectura = Calc.armar_lectura(plantilla, json.loads(candidatos_json))
+    return _resolver_texto(lectura["texto"], lectura["seguro"])
+
+
+def nota_calc_texto(texto: str) -> str:
+    return _resolver_texto(texto, True)
+
+
+def _resolver_texto(texto, seguro) -> str:
+    try:
+        d = Calc.resolver(texto)
+    except ValueError as e:
+        return _js({"ok": False, "leido": texto, "seguro": False, "error": str(e)})
+    return _js(dict(d, ok=True, leido=texto, seguro=seguro))
+
+
+def _letras_digitales(texto, x, base, alto, tinta):
+    """Cifras con la tipografía del teléfono, rellenas con pasadas finas para poder editarlas."""
+    try:
+        font = ImageFont.truetype("/system/fonts/Roboto-Regular.ttf", max(16, int(alto * 2.8)))
+    except OSError:
+        font = ImageFont.load_default(max(16, int(alto * 2.8)))
+    escala, cursor, letras = 2, x, []
+    arriba_cifra, abajo_cifra = font.getbbox("0")[1], font.getbbox("0")[3]
+    for ch in texto:
+        izq, arr, der, aba = font.getbbox(ch)
+        if ch != " " and der > izq and aba > arr:
+            mascara = Image.new("L", (der - izq, aba - arr), 0)
+            ImageDraw.Draw(mascara).text((-izq, -arr), ch, font=font, fill=255)
+            pix, trazos = np.asarray(mascara), []
+            for fila in range(pix.shape[0]):
+                activos = np.flatnonzero(pix[fila] >= 96)
+                if not len(activos):
+                    continue
+                for g in np.split(activos, np.where(np.diff(activos) > 1)[0] + 1):
+                    yy = base + (arr + fila - abajo_cifra) / escala
+                    trazos.append(T.fijar(np.array([[cursor + (izq + int(g[0])) / escala, yy, 0.72, 1.15],
+                                                    [cursor + (izq + int(g[-1]) + 1) / escala, yy, 0.72, 1.15]], np.float32)))
+            if trazos:
+                letras.append(E.Letra(ch, trazos, len(letras) + 1, tinta, "letra"))
+        cursor += float(font.getlength(ch)) / escala
+    return letras
+
+
+def nota_calc_insertar(p, texto: str, lugar_json: str, tinta: str, tipografia_json: str) -> str:
+    """Escribe el resultado junto a la operación, como un objeto aparte. La operación no se toca."""
+    with _CANDADO:
+        m, p = _m(), int(p)
+        d = Calc.resolver(texto)
+        lugar = json.loads(lugar_json)
+        tipografia = json.loads(tipografia_json or "{}")
+        ident = I.normalizar_id(tinta) if tinta else m.escena.tinta
+        x0, y0, x1, y1 = lugar["caja"]
+        igual = lugar.get("igual")
+        alto = float(np.clip(lugar.get("alto") or 40.0, 22.0, 180.0))
+        valor = d["resultado"]
+        signo = "≈" if d["aproximado"] else ""
+        if not igual and not lugar.get("conIgual"):
+            signo = signo or "="
+        if igual:
+            x, centro = igual[2] + 0.35 * alto, (igual[1] + igual[3]) / 2
+        else:
+            x, centro = x1 + 0.35 * alto, (y0 + y1) / 2
+
+        faltan = []
+        if tipografia.get("tipo") in ("propia", "incluida"):
+            conf = W.preparar({"fondo": m.escena.fondo, "tinta": ident, "tipografia": tipografia,
+                               "semilla": int(time.time() * 1000) % (2 ** 31 - 1) + 1})
+            conf["tamano_mate"] = 1.35 * alto / M.CAP     # las cifras de la letra miden menos que la mayúscula
+            mate = M.MathRenderer(conf)
+            caja = mate.render_line(signo + Calc.latex(valor))
+            ren = mate.a_renglon(caja, 0.0, 0.0)
+            faltan = sorted(mate.missing)
+            letras = ren.letras()
+        else:
+            letras = _letras_digitales(signo + valor, 0.0, 0.0, alto, None)
+            ren = E.Renglon("", [E.Palabra(valor, letras)])
+        if not letras:
+            raise ValueError("Esa letra no tiene los signos para escribir el resultado.")
+        for letra in letras:
+            letra.tinta = None if ident == m.escena.tinta else ident
+        c = E.caja_renglon(ren)
+        ancho, altura = c[2] - c[0], c[3] - c[1]
+        dx, dy = x - c[0], centro - (c[1] + c[3]) / 2
+        if x + ancho > m.escena.ancho - 8:                  # no cabe a la derecha: va debajo
+            dx = max(8.0, min(x1 - ancho, m.escena.ancho - ancho - 8)) - c[0]
+            dy = y1 + 0.35 * alto - c[1]
+        dy = min(dy, m.escena.alto - 8 - altura - c[1])
+        for letra in letras:
+            E.mover_letra(letra, dx, dy)
+        ren.texto = f"{d['expresion']} = {valor}"
+        ren.clase = "resultado"
+        ren.base, ren.x = float(c[3] + dy), float(c[0] + dx)
+        m._registrar(p)
+        m.renglones(p).append(ren)
+        indice = len(m.renglones(p)) - 1
+        return _cambio(p, m.zona(E.caja_renglon(ren)), nuevo=indice, faltan=faltan)
+
+
+def nota_calc_info(p, indice: int) -> str:
+    """Procedimiento de un resultado ya puesto en la hoja (también después de reabrir la nota)."""
+    with _CANDADO:
+        m, p = _m(), int(p)
+        rr = m.renglones(p)
+        i = int(indice)
+        if not 0 <= i < len(rr) or rr[i].clase != "resultado":
+            return _js({"ok": False})
+        return _resolver_texto(rr[i].texto.rsplit("=", 1)[0], True)

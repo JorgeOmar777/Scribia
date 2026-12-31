@@ -12,6 +12,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -130,7 +133,7 @@ internal fun PantallaNotas() {
 private enum class Util { Lapiz, Goma, Mano, Texto, Seleccionar, Inteligente }
 
 /** Un cuaderno abierto. Los trazos se ven al instante y el motor los repinta con su material en cuanto puede. */
-private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val alcance: CoroutineScope, private val avisar: (String) -> Unit, val esNueva: Boolean) {
+internal class SesionNota(private val n: Nucleo, val nota: Trabajo, private val alcance: CoroutineScope, private val avisar: (String) -> Unit, val esNueva: Boolean) {
     var imagen by mutableStateOf<Bitmap?>(null)
         private set
     var pagina by mutableStateOf(0)
@@ -150,6 +153,13 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     /** Trazos que ya se hicieron y el motor todavía no pinta. */
     val enCamino = mutableStateListOf<Trazo>()
     var vista: LienzoTinta? = null
+
+    /** Lo último que dijo la calculadora; null si no hay nada que mostrar. */
+    var calculo by mutableStateOf<AvisoCalculo?>(null)
+    var seleccionEsResultado by mutableStateOf(false)
+        private set
+    /** Cambia cuando se borra o se deshace algo: una lectura que venía en camino ya no se escribe. */
+    private var version = 0
 
     private val hojas = LinkedHashMap<Int, Bitmap>()
     private val atrasadas = HashSet<Int>()
@@ -209,6 +219,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
 
     fun borrar(puntos: FloatArray, radio: Float) {
         limpiarSeleccion()
+        version++; calculo = null
         val p = pagina
         lanzar {
             val a = JSONArray().apply { puntos.forEach { put(Math.round(it * 10) / 10.0) } }
@@ -219,6 +230,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
 
     fun historial(funcion: String) = lanzar {
         limpiarSeleccion()
+        version++; calculo = null
         val o = Motor.json(funcion, pagina)
         val p = o.optInt("pagina", pagina)
         if (p != pagina) mostrar(o.getJSONObject("estado"))
@@ -234,6 +246,125 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
         puedeDeshacer = true; puedeRehacer = false
         val faltan = o.optJSONArray("faltan").textos()
         if (faltan.isNotEmpty()) avisar("Tu letra no tiene: ${faltan.joinToString(" ")}")
+        tocada(pagina)
+    }
+
+    // ---------------------------------------------------------------- calculadora
+    /** Texto puesto con el teclado que termina en «=»: se resuelve como cualquier operación. */
+    fun textoYResolver(x: Float, y: Float, texto: String, tinta: String, letra: String) {
+        val p = pagina
+        lanzar {
+            limpiarSeleccion()
+            val o = Motor.json("editor_insertar", p, x, y, texto, false, tinta)
+            parchar(p, o)
+            puedeDeshacer = true; puedeRehacer = false
+            tocada(p)
+            val i = o.optInt("nuevo", -1)
+            if (i >= 0) {
+                val leido = Motor.json("nota_calc_seleccion", p, JSONArray().put(i).toString())
+                terminarCalculo(p, Motor.json("nota_calc_texto", leido.getString("texto")), leido.getJSONObject("lugar"), tinta, letra)
+            }
+        }
+    }
+
+    /** Tras una pausa: si lo último que se dibujó es un «=», lee lo que está a su izquierda y lo resuelve. */
+    fun resolverAlIgual(reconocedor: ReconocedorTinta, tinta: String, letra: String) =
+        calcular(reconocedor, tinta, letra, automatico = true) { p -> Motor.json("nota_calc_igual", p) }
+
+    /** La operación que se encerró con el lazo. */
+    fun resolverSeleccion(reconocedor: ReconocedorTinta, tinta: String, letra: String) {
+        val ids = JSONArray().apply { objetosSeleccionados.forEach { put(it) } }.toString()
+        calcular(reconocedor, tinta, letra, automatico = false) { p -> Motor.json("nota_calc_seleccion", p, ids) }
+    }
+
+    private fun calcular(reconocedor: ReconocedorTinta, tinta: String, letra: String, automatico: Boolean, leer: suspend (Int) -> JSONObject) {
+        val p = pagina
+        alcance.launch {
+            try {
+                var antes = 0
+                val o = candado.withLock { antes = version; leer(p) }
+                if (!o.getBoolean("hay")) return@launch
+                val r = if (o.has("texto")) candado.withLock { Motor.json("nota_calc_texto", o.getString("texto")) }
+                else {
+                    calculo = AvisoCalculo.Leyendo
+                    val lecturas = JSONArray()
+                    val hojasTinta = o.getJSONArray("hojas")
+                    val altoRenglon = o.getJSONObject("lugar").getDouble("alto").toFloat()
+                    withContext(Dispatchers.IO) {
+                        for (h in 0 until hojasTinta.length()) {
+                            val hoja = hojasTinta.getJSONObject(h)
+                            val lista = hoja.getJSONArray("trazos")
+                            val trazos = (0 until lista.length()).map { trazoPlano(lista.getJSONArray(it)) }
+                            val c = reconocedor.candidatos(trazos, hoja.getDouble("ancho").toFloat(), maxOf(hoja.getDouble("alto").toFloat(), altoRenglon))
+                            lecturas.put(JSONArray(c))
+                        }
+                    }
+                    candado.withLock { Motor.json("nota_calc_resolver", o.getString("plantilla"), lecturas.toString()) }
+                }
+                candado.withLock {
+                    if (antes != version) { calculo = null; return@withLock }
+                    if (!automatico) limpiarSeleccion()
+                    terminarCalculo(p, r, o.getJSONObject("lugar"), tinta, letra)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                android.util.Log.e("TypeflowNotas", "Falló un cálculo", e)
+                calculo = null
+                avisar(mensajeDe(e, "No se pudo leer la operación. La primera vez se necesita internet para descargar el modelo de escritura."))
+            }
+        }
+    }
+
+    /** Escribe el resultado solo si la lectura es segura; si no, pregunta. Se llama con el candado tomado. */
+    private suspend fun terminarCalculo(p: Int, r: JSONObject, lugar: JSONObject, tinta: String, letra: String) {
+        if (!r.getBoolean("ok") || !r.getBoolean("seguro")) {
+            calculo = AvisoCalculo.Revisar(r.getString("leido"), r.optString("error"), p, lugar, tinta, letra)
+            return
+        }
+        val o = Motor.json("nota_calc_insertar", p, r.getString("leido"), lugar.toString(), tinta, letra)
+        parchar(p, o)
+        puedeDeshacer = true; puedeRehacer = false
+        tocada(p)
+        cambios = true
+        val faltan = o.optJSONArray("faltan").textos()
+        if (faltan.isNotEmpty()) avisar("Tu letra no tiene: ${faltan.joinToString(" ")}")
+        calculo = AvisoCalculo.Hecho(Procedimiento.deJson(r))
+    }
+
+    /** La persona corrigió lo que se leyó. */
+    fun corregir(a: AvisoCalculo.Revisar, texto: String) = lanzar(modifica = false) {
+        val r = Motor.json("nota_calc_texto", texto)
+        terminarCalculo(a.pagina, r, a.lugar, a.tinta, a.letra)
+    }
+
+    fun verPasos() = lanzar(modifica = false) {
+        val i = objetosSeleccionados.singleOrNull() ?: return@lanzar
+        val r = Motor.json("nota_calc_info", pagina, i)
+        if (r.optBoolean("ok")) calculo = AvisoCalculo.Pasos(Procedimiento.deJson(r))
+    }
+
+    fun escalarSeleccion(k: Float) = cambiarSeleccion("nota_escalar_seleccion", k)
+    fun girarSeleccion(grados: Float) = cambiarSeleccion("nota_girar_seleccion", grados)
+
+    private fun cambiarSeleccion(funcion: String, valor: Float) = lanzar {
+        if (objetosSeleccionados.isEmpty()) return@lanzar
+        val ids = JSONArray().apply { objetosSeleccionados.forEach { put(it) } }
+        val o = Motor.json(funcion, pagina, ids.toString(), valor)
+        marcoSeleccion = o.optJSONArray("marco")?.let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
+        parchar(pagina, o)
+        puedeDeshacer = true; puedeRehacer = false
+        tocada(pagina)
+    }
+
+    fun eliminarSeleccion() = lanzar {
+        if (objetosSeleccionados.isEmpty()) return@lanzar
+        version++; calculo = null
+        val ids = JSONArray().apply { objetosSeleccionados.forEach { put(it) } }
+        val o = Motor.json("nota_eliminar_seleccion", pagina, ids.toString())
+        limpiarSeleccion()
+        parchar(pagina, o)
+        puedeDeshacer = true; puedeRehacer = false
         tocada(pagina)
     }
 
@@ -254,6 +385,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
     }
 
     fun irA(p: Int) = lanzar(modifica = false) {
+        version++; calculo = null
         objetosSeleccionados = emptyList(); marcoSeleccion = null
         mostrar(Motor.json("editor_estado", p))
     }
@@ -263,6 +395,7 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
         val o = Motor.json("nota_seleccionar", pagina, json.toString())
         objetosSeleccionados = o.optJSONArray("seleccion")?.let { a -> (0 until a.length()).map { a.getInt(it) } }.orEmpty()
         marcoSeleccion = o.optJSONArray("marco")?.let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
+        seleccionEsResultado = objetosSeleccionados.singleOrNull()?.let { Motor.json("nota_calc_info", pagina, it).optBoolean("ok") } == true
         vista?.invalidate()
     }
 
@@ -434,6 +567,20 @@ private fun Cuaderno(s: SesionNota) {
     var confirmarSalida by remember { mutableStateOf(false) }
     var autoguardado by remember(s.nota.id) { mutableStateOf(n.ajustes.autoGuardadoNota(s.nota.id)) }
     DisposableEffect(reconocedor) { onDispose { reconocedor.close() } }
+    var panelCalculo by remember { mutableStateOf(false) }
+    var calculoAuto by remember { mutableStateOf(n.ajustes.calculoAutomatico) }
+    var letraElegida by remember { mutableStateOf(n.ajustes.letraResultado) }
+    val letra = letraVigente(letraElegida, perfiles.map { it.ruta })
+    var marcaTinta by remember(s) { mutableIntStateOf(0) }
+    var trazoTerminado by remember(s) { mutableStateOf(false) }
+    // solo después de una pausa, y cualquier trazo nuevo vuelve a empezar la cuenta
+    LaunchedEffect(marcaTinta) {
+        if (trazoTerminado && calculoAuto) {
+            delay(1200)
+            trazoTerminado = false
+            s.resolverAlIgual(reconocedor, tinta, letra)
+        }
+    }
     LaunchedEffect(trazosInteligentes.size, util) {
         if (util == Util.Inteligente && trazosInteligentes.isNotEmpty()) {
             delay(1700)
@@ -476,6 +623,7 @@ private fun Cuaderno(s: SesionNota) {
         Barra(titulo?.titulo ?: s.nota.titulo, { solicitarSalida() }, if (s.paginas > 1) "Hoja ${s.pagina + 1} de ${s.paginas}" else null) {
             BotonIcono(Iconos.Deshacer, "Deshacer", { s.historial("editor_deshacer") }, habilitado = s.puedeDeshacer)
             BotonIcono(Iconos.Rehacer, "Rehacer", { s.historial("editor_rehacer") }, habilitado = s.puedeRehacer)
+            BotonIcono(Iconos.Calculo, "Calculadora inteligente", { panelCalculo = true })
             Menu(
                 listOf(
                     OpcionMenu("Exportar", Iconos.Compartir) { alcance.launch { runCatching { s.guardar() }; exportar = n.trabajos.uno(s.nota.id) } },
@@ -524,7 +672,8 @@ private fun Cuaderno(s: SesionNota) {
                     v.radioGoma = 30f
                     v.soloLapiz = soloLapiz
                     v.trazos = enCamino
-                    v.alTerminar = { x -> s.trazo(x, tinta, grosor) }
+                    v.alEmpezar = { trazoTerminado = false; marcaTinta++ }
+                    v.alTerminar = { x -> s.trazo(x, tinta, grosor); trazoTerminado = true; marcaTinta++ }
                     v.alTrazoInteligente = { x -> trazosInteligentes += x }
                     v.alBorrar = { p -> s.borrar(p, 30f) }
                     v.alTocar = { x, y -> escribirEn = x to y }
@@ -538,13 +687,25 @@ private fun Cuaderno(s: SesionNota) {
         DisposableEffect(s) { onDispose { s.vista = null } }
         Raya()
         Column(Modifier.fillMaxWidth().background(Tf.c.superficie).navigationBarsPadding()) {
+            TarjetaCalculo(s.calculo, s)
             AnimatedVisibility(s.objetosSeleccionados.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (s.objetosSeleccionados.size == 1) "1 objeto seleccionado" else "${s.objetosSeleccionados.size} objetos seleccionados",
-                        style = Tf.t.nota, color = Tf.c.texto, modifier = Modifier.weight(1f)
-                    )
-                    BotonIcono(Iconos.Cerrar, "Quitar selección", { s.limpiarSeleccion() })
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (s.objetosSeleccionados.size == 1) "1 objeto seleccionado" else "${s.objetosSeleccionados.size} objetos seleccionados",
+                            style = Tf.t.nota, color = Tf.c.texto, modifier = Modifier.weight(1f)
+                        )
+                        BotonIcono(Iconos.Cerrar, "Quitar selección", { s.limpiarSeleccion() })
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                        if (s.seleccionEsResultado) BotonTexto("Ver pasos", { s.verPasos() })
+                        else BotonTexto("Resolver", { s.resolverSeleccion(reconocedor, tinta, letra) })
+                        BotonTexto("Más chico", { s.escalarSeleccion(1f / 1.2f) })
+                        BotonTexto("Más grande", { s.escalarSeleccion(1.2f) })
+                        BotonIcono(Iconos.Reiniciar, "Girar a la izquierda", { s.girarSeleccion(-15f) })
+                        BotonIcono(Iconos.Girar, "Girar a la derecha", { s.girarSeleccion(15f) })
+                        BotonIcono(Iconos.Eliminar, "Borrar la selección", { s.eliminarSeleccion() })
+                    }
                 }
             }
             AnimatedVisibility(paleta) {
@@ -605,9 +766,20 @@ private fun Cuaderno(s: SesionNota) {
     escribirEn?.let { (x, y) ->
         DialogoTecladoNota(s.nota.config, tinta, { texto ->
             escribirEn = null
-            s.texto(x, y, texto, false, tinta)
+            if (calculoAuto && texto.trimEnd().endsWith("=")) s.textoYResolver(x, y, texto, tinta, letra)
+            else s.texto(x, y, texto, false, tinta)
         }, { escribirEn = null })
     }
+    if (panelCalculo) PanelCalculadora(
+        automatico = calculoAuto,
+        onAutomatico = { calculoAuto = it; n.ajustes.calculoAutomatico = it },
+        letra = letra,
+        propias = perfiles.map { it.nombre to it.ruta },
+        onLetra = { letraElegida = it; n.ajustes.letraResultado = it },
+        onLazo = { panelCalculo = false; util = Util.Seleccionar; avisar("Rodea la operación y toca Resolver") },
+        onCerrar = { panelCalculo = false }
+    )
+    DialogosCalculo(s.calculo, s)
     if (hoja) Panel("Cambiar la hoja", { hoja = false }) {
         val fondos by n.fondos.todos.collectAsState()
         SelectorHoja(fondos.firstOrNull { it.nombre == titulo?.fondo }?.id.orEmpty(), { id -> hoja = false; n.fondos.buscar(id)?.let { s.fondo(it) } }, borde = 0)

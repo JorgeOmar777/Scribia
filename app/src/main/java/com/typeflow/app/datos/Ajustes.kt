@@ -137,6 +137,14 @@ internal class Ajustes(context: Context) {
     fun esNotaNueva(id: Long): Boolean = p.getBoolean("nota_nueva_$id", false)
     fun finalizarNotaNueva(id: Long) { p.edit().remove("nota_nueva_$id").apply() }
 
+    /** Calculadora de Free Notes: resolver sola al terminar con «=» y con qué letra escribir (se recuerda). */
+    var calculoAutomatico: Boolean
+        get() = p.getBoolean("calculo_automatico", true)
+        set(v) = p.edit().putBoolean("calculo_automatico", v).apply()
+    var letraResultado: String
+        get() = p.getString("letra_resultado", "")!!
+        set(v) = p.edit().putString("letra_resultado", v).apply()
+
     var practicarGuia: Boolean
         get() = p.getBoolean("guia", true)
         set(v) = p.edit().putBoolean("guia", v).apply()

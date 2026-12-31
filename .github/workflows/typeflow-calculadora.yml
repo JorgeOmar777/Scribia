@@ -1,0 +1,60 @@
+name: APK de prueba de la calculadora
+
+# Solo compila, corre las pruebas y deja el APK para probarlo en el teléfono. No toca «typeflow-latest».
+on:
+  push:
+    branches: [feature/calculadora-freenotes]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: typeflow-calculadora-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      TYPEFLOW_WORKER_URL: ${{ vars.TYPEFLOW_WORKER_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Probar el motor
+        run: |
+          python -m pip install -q numpy==1.26.2 Pillow==11.0.0
+          python -m compileall -q app/src/main/python
+          python tools/test_python_core.py
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.5.0"
+      # La misma llave que el APK publicado: así se instala encima sin borrar notas ni tipografías.
+      - name: Recuperar la firma de pruebas
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: typeflow-firma-pruebas-v1
+          fail-on-cache-miss: true
+      - name: Pruebas locales y APK
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Publicar el APK de prueba
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp app/build/outputs/apk/debug/app-debug.apk TypeFlow-calculadora.apk
+          TAG=typeflow-calculadora
+          NOTAS="APK de prueba con la Calculadora Inteligente. Commit ${GITHUB_SHA}."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" TypeFlow-calculadora.apk --clobber
+            gh release edit "$TAG" --notes "$NOTAS" --prerelease
+          else
+            gh release create "$TAG" TypeFlow-calculadora.apk --target "$GITHUB_SHA" --title "TypeFlow - prueba de la calculadora" --notes "$NOTAS" --prerelease
+          fi
