@@ -218,6 +218,21 @@ private class SesionNota(private val n: Nucleo, val nota: Trabajo, private val a
         tocada(pagina)
     }
 
+    fun calculo(x: Float, y: Float, texto: String, usarArial: Boolean, tinta: String, config: JSONObject) = lanzar {
+        val tamano = config.optDouble("tamano", 0.62).toFloat()
+        val o = if (usarArial) {
+            Motor.json("nota_insertar_normal", pagina, x, y, texto, tamano, tinta, "Roboto")
+        } else {
+            Motor.json("nota_configurar_estilo", config.getJSONObject("tipografia").toString(), tamano.toDouble())
+            Motor.json("editor_insertar", pagina, x, y, texto, true, tinta)
+        }
+        parchar(pagina, o)
+        puedeDeshacer = true; puedeRehacer = false
+        val faltan = o.optJSONArray("faltan").textos()
+        if (faltan.isNotEmpty()) avisar("A tu letra le faltan: ${faltan.joinToString(" ")}")
+        tocada(pagina)
+    }
+
     fun irA(p: Int) = lanzar { mostrar(Motor.json("editor_estado", p)) }
 
     fun hojaNueva() = lanzar {
@@ -321,6 +336,7 @@ private fun Cuaderno(s: SesionNota) {
     val alcance = rememberCoroutineScope()
     val titulo by remember(s) { n.trabajos.observar(s.nota.id) }.collectAsState(s.nota)
     val tintas by n.tintas.collectAsState()
+    val estilo by n.ajustes.estilo.collectAsState()
     var util by rememberSaveable { mutableStateOf(Util.Lapiz) }
     var tinta by rememberSaveable { mutableStateOf(s.nota.tinta) }
     var grosor by rememberSaveable { mutableFloatStateOf(1.2f) }
@@ -332,6 +348,7 @@ private fun Cuaderno(s: SesionNota) {
     var eliminar by remember { mutableStateOf(false) }
     var quitar by remember { mutableStateOf(false) }
     var escribirEn by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var calculadora by rememberSaveable { mutableStateOf(false) }
     BackHandler(paleta) { paleta = false }
 
     Column(Modifier.fillMaxSize()) {
@@ -404,6 +421,7 @@ private fun Cuaderno(s: SesionNota) {
                 BotonIcono(Iconos.Lapiz, "Escribir", { util = Util.Lapiz }, m, activo = util == Util.Lapiz)
                 BotonIcono(Iconos.Goma, "Borrar trazos", { util = Util.Goma }, m, activo = util == Util.Goma)
                 BotonIcono(Iconos.Texto, "Poner texto con mi letra", { util = Util.Texto; avisar("Toca la hoja donde quieras el texto") }, m, activo = util == Util.Texto)
+                BotonIcono(Iconos.Calculo, "Cálculo instantáneo", { calculadora = true }, m, activo = calculadora)
                 BotonIcono(Iconos.Mover, "Mover la hoja", { util = Util.Mano }, m, activo = util == Util.Mano)
                 Box(
                     m.height(48.dp).clip(RoundedCornerShape(12.dp)).background(if (paleta) Tf.c.azulTinte else Color.Transparent).clickable { paleta = !paleta }.semantics { contentDescription = "Lápiz, tinta y grosor" },
@@ -415,6 +433,20 @@ private fun Cuaderno(s: SesionNota) {
         }
     }
     escribirEn?.let { (x, y) -> DialogoInsertar(calculoInicial = false, permiteCalculo = true, { t, calculo -> escribirEn = null; s.texto(x, y, t, calculo, tinta) }, { escribirEn = null }) }
+    if (calculadora) DialogoCalculoInstantaneo(
+        onInsertar = { resultado, usarArial ->
+            calculadora = false
+            val (x, y) = s.centro()
+            alcance.launch {
+                runCatching {
+                    val config = n.trabajos.configuracion(estilo, File(""), congelar = false)
+                    s.calculo(x, y, resultado, usarArial, tinta, config)
+                }.onFailure { avisar(mensajeDe(it, "No se pudo insertar el cálculo.")) }
+            }
+        },
+        onCerrar = { calculadora = false }
+    )
+
     if (hoja) Panel("Cambiar la hoja", { hoja = false }) {
         val fondos by n.fondos.todos.collectAsState()
         SelectorHoja(fondos.firstOrNull { it.nombre == titulo?.fondo }?.id.orEmpty(), { id -> hoja = false; n.fondos.buscar(id)?.let { s.fondo(it) } }, borde = 0)

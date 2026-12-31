@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 import cursiva as C
 import edicion as Ed
@@ -640,6 +640,85 @@ def nota_borrador(p, puntos_json: str, radio: float) -> str:
         for i in reversed(fuera):
             del pag.renglones[i]
         return _js({"zona": m.zona(*cajas), "deshacer": True, "rehacer": False})
+
+
+
+def nota_insertar_normal(p, x, y, texto: str, tamano: float, tinta: str = "", fuente: str = "Roboto") -> str:
+    """Inserta texto sans serif del sistema como trazos editables (no como imagen pegada)."""
+    with _CANDADO:
+        m, p = _m(), int(p)
+        geo = (m.escena.config or {}).get("geometria") or F.geometria(m.escena.fondo)
+        sep, y0 = float(geo["interlineado"]), float(geo["primera"])
+        x, y = (float(v) for v in m.proy.a_hoja([[float(x), float(y)]])[0])
+        if m.escena.fondo.get("tipo") == "foto" or F._tiene_lineas(m.escena.fondo):
+            y = y0 + round((y + 0.18 * sep - y0) / sep) * sep
+        else:
+            y += 0.3 * sep
+
+        rutas = {
+            "Roboto": "/system/fonts/Roboto-Regular.ttf",
+            "Roboto Medium": "/system/fonts/Roboto-Medium.ttf",
+        }
+        ruta = rutas.get(fuente, rutas["Roboto"])
+        escala = 2
+        px = max(16, int(sep * max(0.2, min(1.4, float(tamano))) * escala))
+        try:
+            font = ImageFont.truetype(ruta, px)
+        except OSError:
+            font = ImageFont.load_default()
+
+        pagina = m.escena.paginas[p]
+        cursor, letras = x, []
+        linea = str(texto).replace(chr(13), "").replace(chr(10), " ").strip()
+        for ch in linea:
+            if ch == " ":
+                cursor += float(font.getlength(" ")) / escala
+                continue
+            izquierda, arriba, derecha, abajo = font.getbbox(ch)
+            ancho, alto = max(1, derecha - izquierda), max(1, abajo - arriba)
+            mascara = Image.new("L", (ancho, alto), 0)
+            ImageDraw.Draw(mascara).text((-izquierda, -arriba), ch, font=font, fill=255)
+            pix = np.asarray(mascara)
+            trazos = []
+            for fila in range(alto):
+                activos = np.flatnonzero(pix[fila] >= 96)
+                if not len(activos):
+                    continue
+                cortes = np.where(np.diff(activos) > 1)[0] + 1
+                for grupo in np.split(activos, cortes):
+                    if len(grupo) < 1:
+                        continue
+                    yy = y + (arriba + fila) / escala
+                    x0 = cursor + (izquierda + int(grupo[0])) / escala
+                    x1 = cursor + (izquierda + int(grupo[-1]) + 1) / escala
+                    trazos.append(np.array([[x0, yy, 0.72, 1.15], [x1, yy, 0.72, 1.15]], dtype=np.float64))
+            if trazos:
+                letra = E.Letra(ch, trazos, int(np.random.randint(1, 2**31 - 1)),
+                                I.normalizar_id(tinta) if tinta else None, "letra")
+                letras.append(letra)
+            cursor += float(font.getlength(ch)) / escala
+
+        if not letras:
+            return _js({"zona": None, "pagina": p, "estado": m.estado(p)})
+        m._registrar(p)
+        palabras = [E.Palabra(linea, letras)]
+        ren = E.Renglon(linea, palabras, base=y, x=x, cuerpo=1.0, clase="texto")
+        indice = next((k for k, q in enumerate(pagina.renglones) if q.base > ren.base), len(pagina.renglones))
+        pagina.renglones.insert(indice, ren)
+        return _cambio(p, m.zona(E.caja_renglon(ren)), nuevo=indice, faltan=[])
+
+
+def nota_configurar_estilo(tipografia_json: str, tamano: float) -> str:
+    """Actualiza la tipografía del motor de la nota para una inserción manuscrita."""
+    with _CANDADO:
+        m = _m()
+        tipografia = json.loads(tipografia_json or "{}")
+        if tipografia.get("tipo") not in ("propia", "incluida"):
+            raise ValueError("La tipografía seleccionada no es válida.")
+        m.escena.config["tipografia"] = tipografia
+        m.escena.config["tamano"] = max(0.2, min(2.0, float(tamano)))
+        m._escritor = m._mate = None
+        return _js({"ok": True})
 
 
 def nota_fondo(fondo_json: str) -> str:
