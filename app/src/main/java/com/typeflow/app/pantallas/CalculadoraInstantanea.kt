@@ -40,6 +40,7 @@ import com.typeflow.app.motor.Motor
 import com.typeflow.app.ui.Tf
 import java.io.File
 import java.math.BigDecimal
+import java.math.MathContext
 import kotlin.math.pow
 
 /**
@@ -47,8 +48,6 @@ import kotlin.math.pow
  * «Calcular»: resolver() se ejecuta en el mismo cambio de texto que actualiza el campo.
  */
 internal object CalculadoraInstantanea {
-    private val precision = MathContext.DECIMAL128
-
     fun resolver(entrada: String): String? {
         val original = entrada.trim().substringBefore('=').trim()
         if (original.isEmpty() || original.length > 120) return null
@@ -61,6 +60,7 @@ internal object CalculadoraInstantanea {
     }
 
     private class Parser(private val texto: String) {
+        private val precision = MathContext.DECIMAL128
         private var i = 0
 
         fun leer(): BigDecimal {
