@@ -15,6 +15,15 @@ val escapedWorkerUrl = typeflowWorkerUrl
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 
+// Google OAuth Web client ID. Public OAuth client identifier, not a secret.
+val googleWebClientId = providers.gradleProperty("typeflowGoogleWebClientId")
+    .orElse(providers.environmentVariable("TYPEFLOW_GOOGLE_WEB_CLIENT_ID"))
+    .getOrElse("")
+    .trim()
+val escapedGoogleWebClientId = googleWebClientId
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 // Los teléfonos usan arm64-v8a. El emulador de GitHub Actions necesita x86_64: -PtypeflowAbi=x86_64
 val typeflowAbi = providers.gradleProperty("typeflowAbi").getOrElse("arm64-v8a")
 
@@ -29,6 +38,7 @@ android {
         versionCode = 20
         versionName = "1.0.0-prueba"
         buildConfigField("String", "TYPEFLOW_WORKER_URL", "\"$escapedWorkerUrl\"")
+        buildConfigField("String", "TYPEFLOW_GOOGLE_WEB_CLIENT_ID", "\"$escapedGoogleWebClientId\"")
         ndk { abiFilters += typeflowAbi.split(",").map { it.trim() } }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -84,6 +94,12 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Google sign-in via Android Credential Manager. The ID token will be verified by our Cloudflare API.
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
